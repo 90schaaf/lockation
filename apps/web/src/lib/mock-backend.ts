@@ -3,7 +3,7 @@ import {
   parseScenarios,
   type Scenario,
   type ScenarioAction,
-  scenarioConfig,
+  effectiveConfig,
   ScenarioSchema,
   AppError,
   type CheckinPurpose,
@@ -380,8 +380,8 @@ export class MockBackend implements Backend {
   private demoSession(store: DemoStore, config = parseConfigOrDefault(store.config), scenarios = this.scenariosOf(store)): DemoSession {
     const raw = store.state;
     const probe = raw ? loadState(raw, config, this.now(), this.now()) : initialState(config, this.now());
-    if (!config.scenarios.enabled) return { sessionId: 'demo', config, state: probe, isSelfLock: false, locked: true, store };
-    const effective = scenarioConfig(config, scenarios, probe);
+    if (!config.scenarios.enabled && !config.seal.enabled) return { sessionId: 'demo', config, state: probe, isSelfLock: false, locked: true, store };
+    const effective = effectiveConfig(config, scenarios, probe, false);
     const state = raw ? loadState(raw, effective, this.now(), this.now()) : initialState(effective, this.now());
     return { sessionId: 'demo', config: effective, globalConfig: config, scenarios, state, isSelfLock: false, locked: true, store };
   }
@@ -396,6 +396,13 @@ export class MockBackend implements Backend {
   async configGet() {
     const s = this.load();
     return { config: parseConfigOrDefault(s.config), scenarios: this.scenariosOf(s), role: 'keyholder' as const, sessionId: s.state && !this.builder ? 'demo' : null };
+  }
+
+  async sealAction(action: 'confirmPlaces' | 'peek') {
+    return this.run(async () => {
+      const d = await this.session_();
+      return this.app.sealAction(d, d.store.role, action);
+    });
   }
 
   async scenarioAction(action: ScenarioAction) {

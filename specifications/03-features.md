@@ -573,7 +573,7 @@ independent of the travel rules. While the mode is `vehicle`:
 The safety notes say "toys never run in a vehicle"; the limit (detection needs a stretch over 15 km/h) is named in the
 guide.
 
-### F29 – Sealed rules
+### F29 – Sealed rules (implemented)
 
 `config.seal {enabled, peek {allowed, cost}}` – set before the lock starts, cannot be switched off while it runs.
 
@@ -587,6 +587,10 @@ guide.
 - **Settings page during the lock** (the wearer on self-locks): blocked. With `peek.allowed`, "🔏 Peek at the rules"
   on the lock page opens it for 15 minutes and applies `peek.cost` (e.g. +2 h); logged, keyholder notified.
 - The keyholder (on locks with one) sees everything; the seal only hides from the wearer.
+- Implementation: `effectiveConfig` (no zones / rules before the confirmation; self-locks skip it), one confirmation for
+  the lock's and the scenarios' places (`confirmAllPlaces`, `/api/seal {action: confirmPlaces | peek}`), history /
+  log entries reduced to the cost (consequence sources hidden), `settingsOpenForWearer` for the settings page (looking
+  only – saving stays closed for the wearer), the seal cannot be removed while the lock runs (`seal_locked`).
 
 AC: 1. A sealed lock shows the wearer no roles, rules or causes – only costs, deadlines, targets and warnings. 2. The seal
 cannot be removed during the lock. 3. Peeking applies its cost once per peek and opens the settings for 15 minutes.
@@ -887,7 +891,7 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F26 | Surprise zones | F26 (new) |
 | F27 | Toy control (XToys) | F27 |
 | F28 | Random scenarios (settings files) | F28 |
-| F29 | Sealed rules | F29 (specified) |
+| F29 | Sealed rules | F29 |
 | F30 | Random teasing sessions | F30 (specified) |
 | F31 | Invisible leash | F31 (specified) |
 | F32 | Hot / cold with toys | F32 (specified) |

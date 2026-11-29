@@ -177,6 +177,8 @@ export const LockationStateSchema = z.object({
   /** Summary of the last configuration change during the lock, shown to the wearer until acknowledged. */
   rulesChanged: z.object({ at: iso, summary: z.array(z.string()).max(50) }).optional(),
   freezeUntil: iso.optional(),
+  /** F29 – sealed rules: peeking at the settings. */
+  seal: z.object({ peekUntil: iso.optional(), peeks: z.number().int().default(0) }).default({}),
   /** F28 – random scenarios: the active one, the next trigger times and the recent draws. */
   scenario: z
     .object({

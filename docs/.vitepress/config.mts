@@ -28,6 +28,7 @@ export default defineConfig({
             { text: 'Notifications', link: '/guide/notifications' },
             { text: 'Toys (XToys)', link: '/guide/toys' },
             { text: 'Random scenarios', link: '/guide/scenarios' },
+            { text: 'Self-lock specials', link: '/guide/specials' },
             { text: 'Configuring a lock', link: '/guide/configuration' },
             { text: 'Rules explained', link: '/guide/rules' },
             { text: 'Privacy & fairness', link: '/guide/privacy' },

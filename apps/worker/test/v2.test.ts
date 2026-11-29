@@ -266,6 +266,58 @@ describe('random scenarios (F28)', () => {
   });
 });
 
+describe('sealed rules (F29)', () => {
+  const sealed = {
+    ...config,
+    rules: { ...config.rules, forbidden: { enabled: true, firstWarningAfterMinutes: null, firstPenaltyAfterMinutes: 0, repeatWarningAfterMinutes: null, onEnter: [{ type: 'add_time', seconds: 3600 }] } },
+    seal: { enabled: true, peek: { allowed: true, cost: [{ type: 'add_time', seconds: 7200 }] } },
+    disclaimer: ACC,
+  };
+  const checkinAt = (p: { lat: number; lng: number }) => post('/api/checkin', { mainToken: 'wearer-token', fix: { lat: p.lat, lng: p.lng, accuracy: 10, timestamp: now.getTime() }, purpose: 'general' });
+  const addTime = (s: number) => fake.calls.filter((c) => c.body?.action?.name === 'add_time' && c.body?.action?.params === s).length;
+
+  it('nothing applies before the places are confirmed; the wearer sees no roles or causes; peek at a cost; the seal stays', async () => {
+    fake.addSession('s1', sealed as any);
+    let wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.seal).toMatchObject({ placesConfirmed: false, peek: { allowed: true, cost: 'add 2h' } });
+    expect(wv.seal.placesToConfirm.map((p: any) => p.name).sort()).toEqual(['Bar', 'Fountain', 'Home']);
+    expect(wv.rules.map((r: any) => r.rule)).toEqual(['seal']);
+    expect(wv.zones).toEqual([]); // nothing applies yet – the places are in the confirmation
+    // the forbidden bar does nothing yet
+    await checkinAt(BAR);
+    expect(addTime(3600)).toBe(0);
+    wv = (await (await post('/api/seal', { mainToken: 'wearer-token', action: 'confirmPlaces' })).json()) as any;
+    expect(wv.seal.placesConfirmed).toBe(true);
+    expect(wv.zones.map((z: any) => [z.name, z.kinds])).toEqual([
+      ['Home', []],
+      ['Bar', []],
+    ]); // zones without their roles
+    now = at(10);
+    await checkinAt(BAR);
+    expect(addTime(3600)).toBe(1);
+    const log = fake.calls.filter((c) => c.path.endsWith('/logs/custom')).map((c) => c.body.description).join('\n');
+    expect(log).toContain('🔏 A sealed rule was triggered: add 1h.');
+    expect(log).not.toMatch(/forbidden/i);
+    wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(JSON.stringify(wv.history)).not.toMatch(/forbidden/i);
+    const kv = (await (await post('/api/session', { mainToken: 'kh-token' })).json()) as any;
+    expect(kv.rules.map((r: any) => r.rule)).toContain('forbidden'); // the keyholder sees everything
+
+    // the settings page: closed for the wearer – a peek opens it for 15 minutes (+2 h)
+    fake.configTokens.set('w-cfg', { config: sealed, role: 'wearer', sessionId: 's1' });
+    expect((await post('/api/config/get', { configToken: 'w-cfg' })).status).toBe(403);
+    expect((await post('/api/seal', { mainToken: 'wearer-token', action: 'peek' })).status).toBe(200);
+    expect(addTime(7200)).toBe(1);
+    expect((await post('/api/config/get', { configToken: 'w-cfg' })).status).toBe(200);
+    expect((await post('/api/config/save', { configToken: 'w-cfg', config: sealed })).status).toBe(403); // looking only
+    now = at(26);
+    expect((await post('/api/config/get', { configToken: 'w-cfg' })).status).toBe(403);
+    // nobody can remove the seal during the lock
+    fake.configTokens.set('kh-cfg', { config: sealed, role: 'keyholder', sessionId: 's1' });
+    expect((await post('/api/config/save', { configToken: 'kh-cfg', config: { ...sealed, seal: { enabled: false } } })).status).toBe(403);
+  });
+});
+
 describe('settings export of a running lock', () => {
   it('the keyholder gets the whole settings file (without the disclaimer acceptance); the wearer does not', async () => {
     const r = await post('/api/config/export', { mainToken: 'kh-token' });

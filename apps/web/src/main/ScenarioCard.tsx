@@ -1,6 +1,6 @@
 import type { SessionView } from '@lockation/core';
 import { useState } from 'preact/hooks';
-import { LeafletMap, ZONE_COLORS } from '../components/LeafletMap.js';
+import { PlacesConfirm } from './PlacesConfirm.js';
 import type { Backend } from '../lib/backend.js';
 import { clockTime, formatCountdown, useNow } from '../lib/time-ui.js';
 
@@ -32,25 +32,12 @@ export function ScenarioCard({ view, backend, onView, onError }: { view: Session
         {left !== undefined && <span class="badge">{left > 0 ? formatCountdown(left) : 'ending'}</span>}
       </h2>
       {S.placesToConfirm && S.placesToConfirm.length > 0 && (
-        <div class="stack" data-testid="scenario-confirm">
-          <p style={{ margin: 0 }}>
-            <strong>Before the scenarios start:</strong> these are the places they may send you to. What each place does stays a secret – please check that you know them
-            and can reach them safely.
-          </p>
-          <LeafletMap
-            circles={S.placesToConfirm.map((p, i) => ({ id: `p${i}`, lat: p.lat, lng: p.lng, radiusM: p.radiusM, color: ZONE_COLORS.neutral, label: p.name }))}
-            fitKey={`confirm-${S.placesToConfirm.length}`}
-            height="240px"
-          />
-          <ul class="small" style={{ margin: 0, paddingLeft: '18px' }}>
-            {S.placesToConfirm.map((p) => (
-              <li key={`${p.lat},${p.lng}`}>{p.name} <span class="muted">(radius {p.radiusM} m)</span></li>
-            ))}
-          </ul>
-          <button class="primary" disabled={busy} data-testid="scenario-confirm-places" onClick={() => act(() => backend.scenarioAction({ type: 'confirmPlaces' }))}>
-            ✓ I know these places and can reach them
-          </button>
-        </div>
+        <PlacesConfirm
+          places={S.placesToConfirm}
+          busy={busy}
+          intro="Before the scenarios start: these are the places they may send you to. What each place does stays a secret – please check that you know them and can reach them safely."
+          onConfirm={() => act(() => backend.scenarioAction({ type: 'confirmPlaces' }))}
+        />
       )}
       {S.trackingNeeded && view.role === 'wearer' && (
         <p class="small warn-text" style={{ margin: 0 }} data-testid="scenario-tracking-needed">

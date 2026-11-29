@@ -496,6 +496,14 @@ export const LockationConfigSchema = z
     notifications: z.object({ keyholder: KeyholderNotifySchema }).default({}),
     /** Keyholder accepted the disclaimer (checked on save, not on read – old configs stay readable). */
     disclaimer: z.object({ version: z.number().int().min(1), acceptedAt: z.string().max(40) }).optional(),
+    /** F29 – sealed rules: the wearer sees no rules or causes (only costs, deadlines, targets, warnings). */
+    seal: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** The wearer may open the settings for 15 minutes – at a cost. */
+        peek: z.object({ allowed: z.boolean().default(false), cost: ConsequenceListSchema }).default({}),
+      })
+      .default({}),
     /** F28 – name and description of a scenario file (scenario builder); ignored by a normal lock. */
     meta: z.object({ name: z.string().max(60).optional(), description: z.string().max(500).optional() }).optional(),
   })
