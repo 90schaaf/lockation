@@ -42,9 +42,11 @@ const gym: Scenario = ScenarioSchema.parse({ id: 'gym', name: 'Gym day', icon: '
 const house: Scenario = ScenarioSchema.parse({ id: 'house', name: 'House arrest', mystery: true, config: houseFile });
 const all = [gym, house];
 const ctx = (at: Date, rng = () => 0.1) => ({ now: at, sessionId: 's1', evalId: `e${at.getTime()}`, rng });
+/** Places confirmed and OwnTracks set up (House arrest uses background tracking). */
 const confirmed = () => {
   const s = initialState(lock, T0);
   s.scenario.confirmedPlaces = unconfirmedScenarioPlaces(all, s, false).map((p) => p.key);
+  s.tracking = { ...s.tracking, deviceUser: 'dev', pairedAt: T0.toISOString(), verifiedAt: T0.toISOString() };
   return s;
 };
 
@@ -62,7 +64,9 @@ describe('F28 scenarios = settings files', () => {
 
   it('while active, the whole file applies – except timezone, privacy, disclaimer and scenario settings of the lock', () => {
     const s = initialState(lock, T0);
-    expect(scenarioConfig(lock, all, s)).toBe(lock); // base
+    const b = scenarioConfig(lock, all, s); // base – plus penalty-free tracking, because a scenario uses it
+    expect(b.zones).toBe(lock.zones);
+    expect(b.tracking).toMatchObject({ enabled: true, onHeartbeatMissed: [] });
     s.scenario.activeId = 'house';
     const c = scenarioConfig(lock, all, s);
     expect(c.zones.map((z) => z.id)).toEqual(['home']);
@@ -92,7 +96,7 @@ describe('F28 the wearer confirms the places first', () => {
     const s = initialState(lock, T0);
     expect(unconfirmedScenarioPlaces(all, s, false).map((p) => p.name).sort()).toEqual(['Gym', 'Home']);
     expect(drawableScenarios(all, s, false)).toEqual([]);
-    expect(drawableScenarios(all, s, true)).toEqual(all); // self-lock: the wearer made them
+    expect(drawableScenarios(all, s, true).map((x) => x.id)).toEqual(['gym']); // self-lock: no confirmation, but House arrest needs tracking
     expect(allowedScenarioActions(lock, s, 'wearer', false, all)).toEqual(['confirmPlaces']);
     const v = buildSessionView({ role: 'wearer', isSelfLock: false, config: lock, state: s, history: [], now: T0, global: lock, scenarios: all });
     expect(v.scenario?.placesToConfirm?.map((p) => Object.keys(p).sort())).toEqual([
@@ -108,6 +112,7 @@ describe('F28 the wearer confirms the places first', () => {
 
   it('a new place (replaced file) must be confirmed before its scenario can be drawn', () => {
     const s = confirmed();
+    void s;
     const moved = ScenarioSchema.parse({ ...gym, config: { ...gymFile, zones: [{ ...zones.gym, lat: GYM.lat + 0.01, roles: ['reward'] }] } });
     expect(drawableScenarios([moved, house], s, false).map((x) => x.id)).toEqual(['house']);
     expect(unconfirmedScenarioPlaces([moved, house], s, false)).toHaveLength(1);
@@ -246,5 +251,22 @@ describe('F28 giving up a scenario', () => {
     expect(applyScenarioAction(allow, list, h, { type: 'giveUp' }, 'wearer', false, ctx(minutes(T0, 5))).state.scenario.activeId).not.toBe('hunt');
     const toBase = { ...allow, scenarios: { ...allow.scenarios, afterTimer: 'base' as const } };
     expect(applyScenarioAction(toBase, list, s, { type: 'giveUp' }, 'wearer', false, ctx(minutes(T0, 10))).state.scenario.activeId).toBeUndefined();
+  });
+});
+
+describe('F28 scenarios with background tracking', () => {
+  it('are drawn only after OwnTracks is set up; until then tracking runs without penalties; then the first one is drawn', () => {
+    const s = initialState(lock, T0);
+    s.scenario.confirmedPlaces = unconfirmedScenarioPlaces(all, s, false).map((p) => p.key);
+    expect(drawableScenarios(all, s, false).map((x) => x.id)).toEqual(['gym']);
+    expect(scenarioConfig(lock, [house], s).tracking).toMatchObject({ enabled: true, heartbeatMinutes: house.config.tracking.heartbeatMinutes, onHeartbeatMissed: [] });
+    const v = buildSessionView({ role: 'wearer', isSelfLock: false, config: scenarioConfig(lock, [house], s), state: s, history: [], now: T0, global: lock, scenarios: [house] });
+    expect(v.scenario?.trackingNeeded).toBe(true);
+    expect(v.tracking).toBeDefined(); // the 📡 card is there to set it up
+    expect(() => applyScenarioAction(lock, [house], s, { type: 'draw' }, 'keyholder', false, ctx(T0))).toThrow(/OwnTracks/);
+    // set up → the cron draws the first scenario ("at the start")
+    s.tracking = { ...s.tracking, deviceUser: 'dev', pairedAt: T0.toISOString(), verifiedAt: minutes(T0, 2).toISOString() };
+    const r = evaluateScenarioTick(lock, [house], s, ctx(minutes(T0, 3)))!;
+    expect(r.state.scenario.activeId).toBe('house');
   });
 });

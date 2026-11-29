@@ -523,6 +523,11 @@ Up to **30 scenarios** per lock; Lockation draws one, it applies for a while, th
   (`confirmPlaces`). Only scenarios whose places are all confirmed are drawn (`drawableScenarios`, position keys in
   `state.scenario.confirmedPlaces`); a replaced file with new places waits for a new confirmation. With "at the start",
   confirming draws the first scenario. Self-locks skip this. The keyholder sees whether the places are confirmed.
+- **Background tracking:** a scenario whose file uses tracking is only drawn once OwnTracks is set up and has sent a
+  location (`trackingReady`; also on self-locks). While the rules that apply have no tracking but some scenario does,
+  tracking stays on **without penalties** (settings of the first such scenario, `onHeartbeatMissed: []`), so the 📡 card
+  is there, pairing works and the phone keeps reporting. With "at the start", the cron draws the first scenario as soon
+  as one becomes drawable (`trackingNeeded` in the view).
 - **Giving up:** the wearer may give up the active scenario – always on self-locks, otherwise with
   `scenarios.wearerCanGiveUp`. The scenario's `onGiveUp` applies instead of `onEnd`; running hunts / missions / holds
   end without `onForcedEnd`; then like a timer that ran out (`afterTimer`). Keyholder notice, history entry `gaveUp`.

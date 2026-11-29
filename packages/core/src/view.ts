@@ -1,5 +1,5 @@
 /** View models sent to the browser, Chaster metadata (F12) and privacy helpers (F9). */
-import { activeScenario, allowedScenarioActions, type ScenarioAction, unconfirmedScenarioPlaces } from './scenarios.js';
+import { activeScenario, allowedScenarioActions, type ScenarioAction, scenarioNeedsTracking, trackingReady, unconfirmedScenarioPlaces } from './scenarios.js';
 import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
@@ -374,6 +374,8 @@ export interface ScenarioView {
   placesToConfirm?: { name: string; lat: number; lng: number; radiusM: number }[];
   /** The wearer confirmed all places (self-locks: always). */
   placesConfirmed: boolean;
+  /** Scenarios use background tracking, but OwnTracks is not set up yet. */
+  trackingNeeded: boolean;
   history: { name: string; at: string; endedAt?: string; by: string; gaveUp?: boolean }[];
 }
 
@@ -452,6 +454,8 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
       // The wearer confirms the places before the scenarios start (names and positions only – no roles).
       ...(role === 'wearer' && unconfirmed.length ? { placesToConfirm: unconfirmed.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng, radiusM: p.radiusM })) } : {}),
       placesConfirmed: !unconfirmed.length,
+      // Some scenario uses background tracking and OwnTracks is not ready yet (set it up on the 📡 card).
+      trackingNeeded: (scenarios ?? []).some(scenarioNeedsTracking) && !trackingReady(state),
       ...(role === 'keyholder' && !isSelfLock
         ? { list: (scenarios ?? []).map((x) => ({ id: x.id, name: x.name, icon: x.icon, weight: x.weight, timerMinutes: x.timerMinutes, mystery: x.mystery })), nextDrawAt: next }
         : {}),

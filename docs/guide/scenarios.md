@@ -60,6 +60,11 @@ they do** – and confirms *"I know these places and can reach them"*. Until the
 replaced with new places, its scenario can only be drawn once the wearer has confirmed them too. On self-locks this step
 is skipped.
 
+**Background tracking:** if a scenario uses background tracking, the wearer sets up OwnTracks (📡 card) and sends a
+first location – scenarios with tracking are only drawn after that (on self-locks, too). Until then, and whenever the
+rules that apply have no tracking, Lockation keeps tracking on **without penalties**, so the phone keeps reporting and a
+missing signal costs nothing there.
+
 ## Storage
 
 The scenarios are stored on the Lockation server (30 files are too large for the Chaster configuration). A running lock

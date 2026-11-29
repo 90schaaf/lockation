@@ -52,6 +52,15 @@ export function ScenarioCard({ view, backend, onView, onError }: { view: Session
           </button>
         </div>
       )}
+      {S.trackingNeeded && view.role === 'wearer' && (
+        <p class="small warn-text" style={{ margin: 0 }} data-testid="scenario-tracking-needed">
+          📡 Some scenarios use background tracking – please set up OwnTracks on the 📡 card below and send a first location. Until then only scenarios without
+          tracking are drawn, and a missing signal costs nothing.
+        </p>
+      )}
+      {S.trackingNeeded && view.role === 'keyholder' && (
+        <p class="small warn-text" style={{ margin: 0 }}>📡 The wearer has not set up background tracking yet – scenarios with tracking are not drawn before that.</p>
+      )}
       {!S.placesConfirmed && view.role === 'keyholder' && (
         <p class="small warn-text" style={{ margin: 0 }} data-testid="scenario-waiting">⏳ Waiting for the wearer to confirm the places of the scenarios – no scenario is drawn before that.</p>
       )}
