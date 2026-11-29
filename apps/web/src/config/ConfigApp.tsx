@@ -106,7 +106,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
 
   // F17 – reachability of every zone and checkpoint
   // (F28: the places of the shown rule set first, then those of the base and the other scenarios.)
-  const allPlaces = config && stored ? uniquePlaces([config, ...(editingSc ? [resolvePlaces(stored)] : []), ...scenarios.filter((s) => s !== editingSc).map((s) => withScenario(stored, s))]) : [];
+  const allPlaces = config && stored ? uniquePlaces([config, ...(editingSc ? [resolvePlaces(stored)] : []), ...(stored.scenarios.enabled ? scenarios.filter((s) => s !== editingSc).map((s) => withScenario(stored, s)) : [])]) : [];
   const places: PlaceRef[] = allPlaces.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, radiusM: p.radiusM }));
   const reach = useReachability(places, checker, (id, status) => {
     // Moving / resizing re-checks; a confirmation whose reasons no longer match is cleared.
@@ -131,7 +131,8 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   // F28 – problems of the base / the other scenarios (the shown one is on the tabs).
   const scenarioIssues = useMemo(() => {
     const out: Record<string, number> = {};
-    if (!stored || !scenarios.length) return out;
+    // Switched off: the scenarios are neither used nor shown – so they are not checked either.
+    if (!stored || !stored.scenarios.enabled || !scenarios.length) return out;
     const r = parseScenarios(scenarios, stored);
     if (!r.ok) {
       for (const i of r.issues) {
@@ -155,11 +156,11 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       throw new Error('invalid');
     }
     const list = scenariosRef.current;
-    if (list.length && !parseScenarios(list, v.config).ok) {
+    if (v.config.scenarios.enabled && list.length && !parseScenarios(list, v.config).ok) {
       setSaveMsg('Please fix the problems in the scenarios (🎲 Scenarios tab).');
       throw new Error('invalid');
     }
-    const open = unconfirmedPlaces(uniquePlaces([cfg, ...list.map((s) => withScenario(v.config, s))]), reachRef.current);
+    const open = unconfirmedPlaces(uniquePlaces([cfg, ...(v.config.scenarios.enabled ? list.map((s) => withScenario(v.config, s)) : [])]), reachRef.current);
     if (open.length) {
       setSaveMsg(`Safety check: please confirm or move ${open.map((p) => `"${p.name}"`).join(', ')} (${open.length === 1 ? 'it looks' : 'they look'} out of reach).`);
       throw new Error('unconfirmed_reachability');
@@ -169,7 +170,8 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       throw new Error('disclaimer');
     }
     try {
-      await backend.configSave(v.config, list.length || v.config.scenarios.enabled ? list : undefined);
+      // Switched off: the stored scenarios stay as they are.
+      await backend.configSave(v.config, v.config.scenarios.enabled ? list : undefined);
       setServerIssues(undefined);
       setSaveMsg('Saved ✓');
     } catch (e) {

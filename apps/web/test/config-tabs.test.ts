@@ -358,3 +358,12 @@ describe('toys in the demo (F27)', () => {
     }
   });
 });
+
+describe('scenario checks only when scenarios are on (F28)', () => {
+  it('older demo data (no shared places, scenarios off) shows no scenario problems', async () => {
+    const { el, unmount } = await mount((c) => ({ ...c, places: [], zones: c.zones.map((z) => ({ ...z, shared: undefined })), scenarios: { ...c.scenarios, enabled: false } }));
+    expect(el.querySelector('[data-testid="tab-issues-scenarios"]')).toBeNull();
+    expect(el.querySelector('[data-testid="issue-summary"]')).toBeNull();
+    unmount();
+  });
+});

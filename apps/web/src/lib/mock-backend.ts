@@ -368,7 +368,8 @@ export class MockBackend implements Backend {
 
   private scenariosOf(store: DemoStore, config: LockationConfig): Scenario[] {
     if (!config.scenarios.enabled) return [];
-    const raw = store.scenarios ?? demoScenarios();
+    // Demo data from before scenarios has none (the examples need the demo's shared places – see "Reset around me").
+    const raw = store.scenarios ?? [];
     return raw.flatMap((r) => {
       const p = ScenarioSchema.safeParse(r);
       return p.success ? [p.data] : [];
