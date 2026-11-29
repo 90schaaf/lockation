@@ -1,5 +1,6 @@
 /** View models sent to the browser, Chaster metadata (F12) and privacy helpers (F9). */
-import { activeRoles, forbiddenTimings, type LockationConfig, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
+import { activeScenario, allowedScenarioActions, type ScenarioAction, scenarioNeedsTracking, trackingReady, unconfirmedScenarioPlaces } from './scenarios.js';
+import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
 import { earliestDeadline, effectivePrivacy, type LockationState, nextHeartbeatFrom, requiredSlots } from './state.js';
@@ -26,7 +27,7 @@ export interface ZoneView {
 }
 
 export interface RuleSummary {
-  rule: 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'mission' | 'surprise' | 'toy' | 'tracking' | 'zoneActions';
+  rule: 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'mission' | 'surprise' | 'toy' | 'tracking' | 'zoneActions' | 'scenario';
   title: string;
   lines: string[];
 }
@@ -93,6 +94,8 @@ export interface SessionView {
     terrainNote?: string;
     deadline?: string;
   };
+  /** F28 – random scenarios. */
+  scenario?: ScenarioView;
   /** F5 – travel: the detected mode and the counters / rules per mode. */
   travel?: { mode: 'still' | 'foot' | 'vehicle'; since?: string; vehicleKmh: number; modes: TravelModeView[] };
   /** F27 – toy control: connection status and the wearer's toys (never the Webhook ID). */
@@ -351,6 +354,31 @@ export interface BuildViewInput {
   state: LockationState;
   history: CheckinRecord[];
   now: Date;
+  /** F28 – the stored configuration and the scenarios (when enabled). */
+  global?: LockationConfig;
+  scenarios?: Scenario[];
+}
+
+/** F28 – the scenario part of the lock page. */
+export interface ScenarioView {
+  active?: { id: string; name: string; icon?: string; description?: string; since?: string; endsAt?: string; mystery: boolean; rulesHidden: boolean; giveUpCost?: string };
+  /** No scenario active: the base rules apply (`useBase`) or nothing but the global settings. */
+  base: boolean;
+  useBase: boolean;
+  /** What this viewer may do now. */
+  actions: ScenarioAction['type'][];
+  /** Keyholder: all scenarios (for "pick"), next draw times and the recent draws. */
+  list?: { id: string; name: string; icon?: string; weight: number; timerMinutes?: number; mystery: boolean }[];
+  nextDrawAt?: string;
+  /** Wearer: places of the scenarios still to confirm (no roles). */
+  placesToConfirm?: { name: string; lat: number; lng: number; radiusM: number }[];
+  /** The wearer confirmed all places (self-locks: always). */
+  placesConfirmed: boolean;
+  /** Scenarios use background tracking, but OwnTracks is not set up yet. */
+  trackingNeeded: boolean;
+  /** Then no scenario at all is drawn (default); otherwise only those without tracking. */
+  trackingFirst: boolean;
+  history: { name: string; at: string; endedAt?: string; by: string; gaveUp?: boolean }[];
 }
 
 const reachNote = (ack: { reasons: string[] } | undefined) => (ack ? `${ack.reasons.join(', ')} – confirmed as intentional by the keyholder` : undefined);
@@ -365,7 +393,7 @@ export interface TravelModeView {
   forbidden?: { active: boolean; since?: string; penalties: number; nextPenaltyAt?: string; graceMinutes: number };
 }
 
-export function buildSessionView({ role, isSelfLock, config, state, history, now }: BuildViewInput): SessionView {
+export function buildSessionView({ role, isSelfLock, config, state, history, now, global, scenarios }: BuildViewInput): SessionView {
   const privacy = effectivePrivacy(config, state);
 
   const zones: ZoneView[] = config.zones.map((z) => {
@@ -410,6 +438,33 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
     forbiddenVisits: [],
     rulesChanged: state.rulesChanged,
   };
+  if (global?.scenarios.enabled) {
+    const sc = activeScenario(global, scenarios ?? [], state);
+    // The wearer of a secret scenario sees neither its rules nor the roles of its zones (zones stay on the map).
+    const hidden = !!sc && role === 'wearer' && (sc.mystery || !sc.showRules);
+    if (hidden) {
+      view.rules = [{ rule: 'scenario', title: `Scenario "${sc.name}"`, lines: [sc.mystery ? '🕵️ A mystery – the rules are secret. The zones on the map can do something.' : 'The rules of this scenario are not shown.'] }, ...view.rules.filter((r) => r.rule === 'tracking' || r.rule === 'toy')];
+      if (sc.mystery) view.zones = view.zones.map((z) => ({ ...z, kinds: [], windows: [], windowActive: false, surprise: undefined }));
+    }
+    const next = [state.scenario.nextScheduledAt, state.scenario.nextRandomAt].filter(Boolean).sort()[0];
+    const unconfirmed = unconfirmedScenarioPlaces(scenarios ?? [], state, isSelfLock);
+    view.scenario = {
+      ...(sc ? { active: { id: sc.id, name: sc.name, icon: sc.icon, description: sc.description, since: state.scenario.since, endsAt: state.scenario.endsAt, mystery: sc.mystery, rulesHidden: hidden, giveUpCost: sc.onGiveUp.length ? sc.onGiveUp.map(describeConsequence).join(', ') : 'nothing' } } : {}),
+      base: !sc,
+      useBase: global.scenarios.useBase,
+      actions: role === 'wearer' || role === 'keyholder' ? allowedScenarioActions(global, state, role, isSelfLock, scenarios ?? []) : [],
+      // The wearer confirms the places before the scenarios start (names and positions only – no roles).
+      ...(role === 'wearer' && unconfirmed.length ? { placesToConfirm: unconfirmed.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng, radiusM: p.radiusM })) } : {}),
+      placesConfirmed: !unconfirmed.length,
+      // Some scenario uses background tracking and OwnTracks is not ready yet (set it up on the 📡 card).
+      trackingNeeded: (scenarios ?? []).some(scenarioNeedsTracking) && !trackingReady(state),
+      trackingFirst: global.scenarios.trackingFirst,
+      ...(role === 'keyholder' && !isSelfLock
+        ? { list: (scenarios ?? []).map((x) => ({ id: x.id, name: x.name, icon: x.icon, weight: x.weight, timerMinutes: x.timerMinutes, mystery: x.mystery })), nextDrawAt: next }
+        : {}),
+      history: state.scenario.history.slice(-10).reverse().map((h) => ({ name: h.name, at: h.at, endedAt: h.endedAt, by: h.by, gaveUp: h.gaveUp })),
+    };
+  }
   const la = state.lastAccepted;
   if (la && (role === 'wearer' || (role === 'keyholder' && privacy === 'exact'))) {
     view.lastPosition = { lat: la.lat, lng: la.lng, accuracy: la.accuracy, at: la.at, approximate: privacy !== 'exact' };

@@ -1,5 +1,10 @@
 /** F13 – demo backend: runs the real rule engine in the browser, persisted in localStorage. */
 import {
+  parseScenarios,
+  type Scenario,
+  type ScenarioAction,
+  scenarioConfig,
+  ScenarioSchema,
   AppError,
   type CheckinPurpose,
   type CheckinRecord,
@@ -38,9 +43,17 @@ export interface DemoStore {
   toyWebhook?: string;
   /** Demo: really send toy actions to the wearer's toys. */
   toyReal?: boolean;
+  /** F28 – the demo's scenarios (the worker keeps them in D1). */
+  scenarios?: unknown[];
 }
 
 const KEY = 'lockation-demo-v1';
+const BUILDER_KEY = 'lockation-builder-v1';
+
+/** The scenario builder starts empty (only the disclaimer is needed to add places). */
+function emptyStore(): DemoStore {
+  return { config: parseConfigOrDefault({ version: 2, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }), history: [], log: [], role: 'keyholder' };
+}
 
 export interface StorageLike {
   getItem(k: string): string | null;
@@ -144,7 +157,77 @@ export function demoConfig(center = { lat: 47.3769, lng: 8.5417 }): LockationCon
     antiCheat: { minIntervalSeconds: 5, maxSpeedKmh: 400, maxFixAgeSeconds: 600 },
     privacy: { coordinates: 'exact' },
     notifications: { keyholder: { penalty: true, forbiddenEntered: true, reward: true } },
+    // F28 – the example scenarios: confirm their places on the lock page, then draw one (🎲). The base applies until then.
+    scenarios: { enabled: true, useBase: true, whileBusy: 'end', triggers: { atStart: false, keyholder: true, wearer: true } },
   });
+}
+
+/** F28 – the demo's example pack: three settings files around the demo centre, as exported from a normal setup. */
+export function demoScenarios(center = { lat: 47.3769, lng: 8.5417 }): Scenario[] {
+  const off = (dLat: number, dLng: number) => ({ lat: center.lat + dLat, lng: center.lng + dLng });
+  const files = [
+    {
+      id: 'gym-day',
+      name: 'Gym day',
+      icon: '🏋️',
+      description: 'Get to the gym and stay at least 20 minutes – every 500 m on foot counts.',
+      weight: 2,
+      timerMinutes: 240,
+      onEnd: [{ type: 'log', message: 'Gym day is over.' }],
+      config: {
+        zones: [
+          { id: 'gym', name: 'Gym', ...off(0.006, 0.008), radiusM: 120, roles: ['reward'], reward: { dwellMinutes: 20 } },
+          { id: 'juice', name: 'Juice bar', ...off(0.007, 0.004), radiusM: 80, actions: { onEnter: [{ type: 'remove_time', seconds: 600 }] } },
+        ],
+        rules: {
+          reward: { enabled: true, onEnter: [{ type: 'remove_time', seconds: 3600 }] },
+          travel: { enabled: true, foot: { goals: { enabled: true, stepKm: 0.5, onStep: [{ type: 'remove_time', seconds: 600 }] } } },
+        },
+        tracking: { enabled: true, heartbeatMinutes: 180, onHeartbeatMissed: [{ type: 'add_time', seconds: 1800 }] },
+      },
+    },
+    {
+      id: 'house-arrest',
+      name: 'House arrest',
+      icon: '🏠',
+      description: 'Stay at home. What happens if you leave is a secret.',
+      weight: 1,
+      timerMinutes: 120,
+      mystery: true,
+      onStart: [{ type: 'freeze', durationMinutes: 120 }],
+      config: {
+        zones: [{ id: 'home', name: 'Home', ...off(0, 0), radiusM: 150, roles: ['required'], required: { stayWindows: [{ start: '00:00', end: '23:59' }] } }],
+        rules: { required: { enabled: true, intervalMinutes: 60, onMissed: [{ type: 'add_time', seconds: 1800 }], onOutsideDuringWindow: [{ type: 'add_time', seconds: 3600 }] } },
+        tracking: { enabled: true, heartbeatMinutes: 60, onHeartbeatMissed: [{ type: 'add_time', seconds: 1800 }] },
+      },
+    },
+    {
+      id: 'hunt-day',
+      name: 'Hunt day',
+      icon: '🧭',
+      description: 'A random route of checkpoints – find them all.',
+      weight: 1,
+      config: {
+        rules: {
+          hunt: {
+            enabled: true,
+            reveal: 'map',
+            random: { enabled: true, min: 2, max: 3 },
+            checkpoints: [
+              { id: 'h1', name: 'North', ...off(0.004, 0), radiusM: 80, hint: 'Somewhere north.' },
+              { id: 'h2', name: 'East', ...off(0.004, 0.006), radiusM: 80, hint: 'Head east.' },
+              { id: 'h3', name: 'South', ...off(-0.004, 0.002), radiusM: 80, hint: 'Now south.' },
+            ],
+            onCheckpoint: [{ type: 'remove_time', seconds: 600 }],
+            onComplete: [{ type: 'remove_time', seconds: 3600 }],
+          },
+        },
+      },
+    },
+  ];
+  const r = parseScenarios(files);
+  if (!r.ok) throw new Error(`demo scenarios: ${JSON.stringify(r.issues)}`);
+  return r.scenarios;
 }
 
 /** A demo "lock session": the shared application service works on this, the adapter keeps it in localStorage. */
@@ -158,12 +241,16 @@ interface DemoSession extends LockSession {
  */
 export class MockBackend implements Backend {
   readonly demo = true;
+  /** F28 – scenario builder (`config.html?builder`): an empty setup in this browser, only to export settings files. */
+  readonly builder: boolean;
   private app: LockationApp<DemoSession>;
 
   constructor(
     private storage: StorageLike = window.localStorage,
     private now: () => Date = () => new Date(),
+    opts: { builder?: boolean } = {},
   ) {
+    this.builder = !!opts.builder;
     const self = this;
     this.app = new LockationApp<DemoSession>({
       now: () => self.now(),
@@ -221,20 +308,25 @@ export class MockBackend implements Backend {
 
   load(): DemoStore {
     try {
-      const raw = this.storage.getItem(KEY);
+      const raw = this.storage.getItem(this.key);
       if (raw) return JSON.parse(raw) as DemoStore;
     } catch {
       /* ignore */
     }
-    return { config: demoConfig(), history: [], log: [], role: 'wearer' };
+    return this.builder ? emptyStore() : { config: demoConfig(), scenarios: demoScenarios(), history: [], log: [], role: 'wearer' };
+  }
+
+  private get key() {
+    return this.builder ? BUILDER_KEY : KEY;
   }
 
   save(s: DemoStore) {
-    this.storage.setItem(KEY, JSON.stringify(s));
+    this.storage.setItem(this.key, JSON.stringify(s));
   }
 
   reset(center?: { lat: number; lng: number }) {
-    this.save({ config: demoConfig(center), history: [], log: [], role: this.load().role });
+    if (this.builder) return this.save(emptyStore());
+    this.save({ config: demoConfig(center), scenarios: demoScenarios(center), history: [], log: [], role: this.load().role });
   }
 
   setRole(role: Role) {
@@ -249,9 +341,7 @@ export class MockBackend implements Backend {
   /** Load the demo session and simulate the cron (every request runs a tick, like the worker's 1-minute cron). */
   private async session_(): Promise<DemoSession> {
     const store = this.load();
-    const config = parseConfigOrDefault(store.config);
-    const state = store.state ? loadState(store.state, config, this.now(), this.now()) : initialState(config, this.now());
-    const d: DemoSession = { sessionId: 'demo', config, state, isSelfLock: false, locked: true, store };
+    const d = this.demoSession(store);
     await this.app.tick(d, { hadState: !!store.state });
     store.state = d.state;
     this.save(store);
@@ -286,24 +376,53 @@ export class MockBackend implements Backend {
     return this.app.downgradePrivacy(d, d.store.role);
   }
 
-  async configGet() {
-    const s = this.load();
-    return { config: parseConfigOrDefault(s.config), role: 'keyholder' as const, sessionId: s.state ? 'demo' : null };
+  /** The demo lock as the app service sees it (F28: the active scenario's settings file on top of the lock). */
+  private demoSession(store: DemoStore, config = parseConfigOrDefault(store.config), scenarios = this.scenariosOf(store)): DemoSession {
+    const raw = store.state;
+    const probe = raw ? loadState(raw, config, this.now(), this.now()) : initialState(config, this.now());
+    if (!config.scenarios.enabled) return { sessionId: 'demo', config, state: probe, isSelfLock: false, locked: true, store };
+    const effective = scenarioConfig(config, scenarios, probe);
+    const state = raw ? loadState(raw, effective, this.now(), this.now()) : initialState(effective, this.now());
+    return { sessionId: 'demo', config: effective, globalConfig: config, scenarios, state, isSelfLock: false, locked: true, store };
   }
 
-  async configSave(config: LockationConfig) {
+  private scenariosOf(store: DemoStore): Scenario[] {
+    return (store.scenarios ?? []).flatMap((r) => {
+      const p = ScenarioSchema.safeParse(r);
+      return p.success ? [p.data] : [];
+    });
+  }
+
+  async configGet() {
+    const s = this.load();
+    return { config: parseConfigOrDefault(s.config), scenarios: this.scenariosOf(s), role: 'keyholder' as const, sessionId: s.state && !this.builder ? 'demo' : null };
+  }
+
+  async scenarioAction(action: ScenarioAction) {
+    return this.run(async () => {
+      const d = await this.session_();
+      return this.app.scenarioAction(d, d.store.role, action);
+    });
+  }
+
+  async configSave(config: LockationConfig, scenarios?: Scenario[]) {
     return this.run(async () => {
       const parsed = parseConfig(config);
       if (!parsed.ok) throw new AppError(400, 'invalid_config', 'The configuration is invalid.', parsed.issues);
       const store = this.load();
       const before = parseConfigOrDefault(store.config);
       LockationApp.checkSave(before, parsed.config, false); // the demo lock may switch privacy freely
+      const was = store.state && !this.builder ? this.demoSession(store, before) : undefined;
+      if (scenarios) {
+        const sc = parseScenarios(scenarios);
+        if (!sc.ok) throw new AppError(400, 'invalid_config', 'A scenario is invalid.', sc.issues);
+        store.scenarios = sc.scenarios;
+      }
       store.config = parsed.config;
       this.save(store);
-      if (store.state) {
+      if (was) {
         // The demo "lock" keeps running – like the worker, tell the wearer what changed.
-        const d: DemoSession = { sessionId: 'demo', config: parsed.config, state: loadState(store.state, parsed.config, this.now(), this.now()), isSelfLock: false, locked: true, store };
-        await this.app.announceChanges(d, before);
+        await this.app.announceChanges(this.demoSession(store), was.config);
       }
     });
   }

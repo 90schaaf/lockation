@@ -489,6 +489,68 @@ AC: 1. Bad accuracy → rejected, rules not evaluated, state unchanged except `l
 rejected. 3. An impossible jump is handled per `onImplausible`. 4. `random` uses an injected RNG. 5. Faster than
 `minIntervalSeconds` → `rate_limited`. 6. Live verification only with `auto`, at random times around the average.
 
+### F28 – Random scenarios (settings files)
+
+> Status 2026-11-30: implemented. Replaces a first design with an in-page scenario editor and shared places (rejected as
+> too complicated to set up).
+
+Up to **30 scenarios** per lock; Lockation draws one, it applies for a while, the next follows.
+
+- **A scenario is a settings file** (F24 export of a normal setup) plus `{id, name, icon?, description?, weight,
+  timerMinutes?, showRules, mystery, onStart, onEnd, onGiveUp}`. While active, the **whole file applies** – except `timezone`,
+  `privacy`, `disclaimer` and `scenarios`, which come from the lock (`withScenario`). A file's own `disclaimer` /
+  `scenarios` are dropped on import.
+- **Import:** several settings files at once (each → one scenario, named after the file) or a **pack**
+  `{lockationScenarioPack: 1, scenarios}` (export of all scenarios; the demo has an example pack). Invalid files are
+  rejected with the reason. A preview (`summarizeScenario`) shows zones with their roles and the rules in use. Per
+  scenario: download the file, replace it (metadata stays), delete.
+- **Building files outside a lock:** `config.html?builder` – an empty local setup (separate browser storage) with the
+  scenario's **name** and optional **description** (`config.meta {name?, description?}`, carried in the file and taken
+  over on import; not part of the rules), and "🆕 Start new scenario" next to "⬇ Export scenario". "Download" of a
+  scenario writes its name / description back into `meta`.
+- **Lock settings** `config.scenarios {enabled, set?, useBase, triggers {atStart, schedule {daily HH:MM | every N h},
+  random {avg minutes ± 50 %}, keyholder, wearer}, afterTimer (draw | base), whileBusy (block | end), onForcedEnd,
+  trackingFirst, wearerCanGiveUp}`.
+  `useBase`: the lock's normal setup applies while no scenario is active (otherwise no zones / rules).
+- **Drawing:** weighted, never the same twice in a row. Keyholder: draw / pick / end; wearer: draw while none is active
+  (self-locks: only that – picking would defeat the randomness). A scheduled / random draw that cannot replace the
+  active scenario is skipped (not caught up); a timer that cannot end now is retried after 5 min.
+- **Switching** starts the rules fresh (required deadlines, hunt, missions, surprise zones, travel periods, toy actions
+  that keep running); lock start, tracking, toys and counters stay; presence is kept for zones with the same id. A
+  running hunt / mission / surprise hold blocks the switch or is ended (`onForcedEnd`). `onEnd` of the old and
+  `onStart` of the new scenario apply. Travel periods and "start after N minutes" count from the scenario start.
+- **The wearer confirms the places** before scenarios are drawn: all zones and hunt checkpoints of all scenarios (name,
+  position, radius – no roles, `placesToConfirm`) on a map and a list; "I know these places and can reach them"
+  (`confirmPlaces`). Only scenarios whose places are all confirmed are drawn (`drawableScenarios`, position keys in
+  `state.scenario.confirmedPlaces`); a replaced file with new places waits for a new confirmation. With "at the start",
+  confirming draws the first scenario. Self-locks skip this. The keyholder sees whether the places are confirmed.
+- **Background tracking:** a scenario whose file uses tracking is only drawn once OwnTracks is set up and has sent a
+  location (`trackingReady`; also on self-locks). By default (`scenarios.trackingFirst`, on) **no scenario at all** is
+  drawn before that as soon as any scenario uses tracking; switched off, the ones without tracking run meanwhile. While the rules that apply have no tracking but some scenario does,
+  tracking stays on **without penalties** (settings of the first such scenario, `onHeartbeatMissed: []`), so the 📡 card
+  is there, pairing works and the phone keeps reporting. With "at the start", the cron draws the first scenario as soon
+  as one becomes drawable (`trackingNeeded` in the view).
+- **Giving up:** the wearer may give up the active scenario – always on self-locks, otherwise with
+  `scenarios.wearerCanGiveUp`. The scenario's `onGiveUp` applies instead of `onEnd`; running hunts / missions / holds
+  end without `onForcedEnd`; then like a timer that ran out (`afterTimer`). Keyholder notice, history entry `gaveUp`.
+- **Visibility:** the wearer always sees name, icon, description and timer (lock-page card, push on every draw); the
+  rules unless `showRules` is off; **mystery** hides the rules and shows zones without roles. The keyholder sees
+  everything plus the next draw time.
+- **Storage:** D1 `scenario_sets` (per configuration / shared-lock template, referenced by `config.scenarios.set`) and
+  `session_scenarios` (a running lock's own copy, deleted at the session end; migration 0003). Replacing files during a
+  lock changes only the lock's copy; if the active scenario changed, the wearer sees the "rules changed" summary.
+- **API:** `/api/config/get|save` carry `scenarios`; `/api/scenario {mainToken, action: draw | pick {id} | end |
+  confirmPlaces}`. Keyholder notice kind `scenario`.
+
+**Later:** success / failure, unlock after X scenarios, deck mode, reroll tokens (incl. the wheel of
+fortune), voting with Chaster login.
+
+AC: 1. An imported settings file applies completely while its scenario is active (timezone / privacy from the lock).
+2. Nothing is drawn before the wearer confirmed the places; the confirmation shows no roles. 3. Weighted draws never
+repeat the same scenario twice in a row. 4. A draw that cannot replace the active scenario is skipped. 5. A pack
+exported from one lock imports into another with all scenarios. 6. Edits of a shared template never change a running
+lock's scenarios.
+
 ---
 
 ## Location sources
@@ -706,4 +768,5 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F24 | Settings import / export | F11 (new ID) |
 | F25 | Surprise missions | F25 (new) |
 | F26 | Surprise zones | F26 (new) |
-| F27 | Toy control (XToys) | F27 (planned) |
+| F27 | Toy control (XToys) | F27 |
+| F28 | Random scenarios (settings files) | F28 |

@@ -142,6 +142,7 @@ export const ZoneSchema = z.object({
 });
 export type Zone = z.infer<typeof ZoneSchema>;
 
+
 export const CheckpointSchema = z.object({
   id,
   name: z.string().min(1).max(60),
@@ -386,6 +387,8 @@ export const KeyholderNotifySchema = z
     mission: z.boolean().default(true),
     surprise: z.boolean().default(true),
     toys: z.boolean().default(true),
+    /** F28 – a scenario was drawn / ended. */
+    scenario: z.boolean().default(true),
     reward: z.boolean().default(false),
     verification: z.boolean().default(true),
     /** F5 – a forbidden travel mode (e.g. vehicle) was detected. */
@@ -394,30 +397,107 @@ export const KeyholderNotifySchema = z
   .default({});
 export type KeyholderNotifyKind = keyof z.infer<typeof KeyholderNotifySchema>;
 
+/** All rules of a lock (or of one scenario, F28). `toy` is global – a scenario's own `toy` is ignored. */
+export const RulesSchema = z
+  .object({
+    required: RequiredRuleSchema,
+    forbidden: ForbiddenRuleSchema,
+    reward: RewardRuleSchema,
+    travel: TravelRuleSchema,
+    hunt: HuntRuleSchema,
+    mission: MissionRuleSchema,
+    surprise: SurpriseRuleSchema,
+    toy: ToyRuleSchema,
+  })
+  .default({});
+export type Rules = z.infer<typeof RulesSchema>;
+
+/** F28 – random scenarios: at most this many per lock. */
+export const MAX_SCENARIOS = 30;
+
+/** F28 – the scenario settings of the lock (the scenarios themselves are stored by the worker, see `set`). */
+export const ScenarioSettingsSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    /** Reference to the stored scenario set (written by the worker on save). */
+    set: z.object({ id: z.string().min(1).max(64), version: z.number().int().min(0) }).optional(),
+    /** The lock's own setup ("Base") applies while no scenario is active. Off = no zones and rules then. */
+    useBase: z.boolean().default(true),
+    triggers: z
+      .object({
+        atStart: z.boolean().default(true),
+        schedule: z
+          .object({
+            enabled: z.boolean().default(false),
+            /** `daily` at `time` (lock timezone), or every `everyHours` from the lock start. */
+            mode: z.enum(['daily', 'hours']).default('daily'),
+            time: hhmm.default('08:00'),
+            everyHours: z.number().int().min(1).max(720).default(24),
+          })
+          .default({}),
+        random: z.object({ enabled: z.boolean().default(false), everyMinutes: z.number().int().min(15).max(10_080).default(480) }).default({}),
+        keyholder: z.boolean().default(true),
+        /** The wearer may draw the next scenario while none is active. */
+        wearer: z.boolean().default(false),
+      })
+      .default({}),
+    /** When a scenario's timer runs out: draw the next one, or back to the base. */
+    afterTimer: z.enum(['draw', 'base']).default('draw'),
+    /** Something of the old scenario still runs (hunt, mission, surprise hold): block the switch, or end it. */
+    whileBusy: z.enum(['block', 'end']).default('block'),
+    /** Applied when a switch ends something that was still running (`whileBusy: end`). */
+    onForcedEnd: ConsequenceListSchema,
+    /** A scenario uses background tracking: no scenario at all is drawn before OwnTracks is set up (safe default). */
+    trackingFirst: z.boolean().default(true),
+    /** The wearer may give up the active scenario (self-locks: always). */
+    wearerCanGiveUp: z.boolean().default(false),
+  })
+  .default({});
+export type ScenarioSettings = z.infer<typeof ScenarioSettingsSchema>;
+
+/**
+ * F28 – one scenario: a complete settings file (exported from a normal setup) plus name, weight, timer and visibility.
+ * While it is active, its whole configuration applies – except what is the same for the whole lock: timezone, privacy,
+ * disclaimer and the scenario settings (taken from the lock).
+ */
+export const ScenarioSchema = z.object({
+  id,
+  name: z.string().min(1).max(60),
+  icon: z.string().max(8).optional(),
+  description: z.string().max(500).optional(),
+  weight: z.number().int().min(1).max(100).default(1),
+  /** Ends after this long (then: next draw or base). */
+  timerMinutes: z.number().int().min(5).max(43_200).optional(),
+  /** The wearer sees the rules of the scenario. */
+  showRules: z.boolean().default(true),
+  /** Mystery: rules hidden, zones shown without their roles. */
+  mystery: z.boolean().default(false),
+  onStart: ConsequenceListSchema,
+  onEnd: ConsequenceListSchema,
+  /** When the wearer gives it up (instead of `onEnd`). */
+  onGiveUp: ConsequenceListSchema,
+  /** The settings file (validated like a configuration). */
+  config: z.lazy((): z.ZodType<LockationConfig, z.ZodTypeDef, unknown> => LockationConfigSchema),
+});
+export type Scenario = z.infer<typeof ScenarioSchema>;
+export type ScenarioInput = z.input<typeof ScenarioSchema>;
+
 export const LockationConfigSchema = z
   .object({
     version: z.literal(CONFIG_VERSION).default(CONFIG_VERSION),
     timezone: z.string().min(1).max(64).default('UTC'),
     matchMode: MatchModeSchema.default('lenient'),
     zones: z.array(ZoneSchema).max(MAX_PLACES).default([]),
-    rules: z
-      .object({
-        required: RequiredRuleSchema,
-        forbidden: ForbiddenRuleSchema,
-        reward: RewardRuleSchema,
-        travel: TravelRuleSchema,
-        hunt: HuntRuleSchema,
-        mission: MissionRuleSchema,
-        surprise: SurpriseRuleSchema,
-        toy: ToyRuleSchema,
-      })
-      .default({}),
+    rules: RulesSchema,
+    scenarios: ScenarioSettingsSchema,
     tracking: TrackingSchema,
     antiCheat: AntiCheatSchema,
     privacy: PrivacySchema,
     notifications: z.object({ keyholder: KeyholderNotifySchema }).default({}),
     /** Keyholder accepted the disclaimer (checked on save, not on read – old configs stay readable). */
     disclaimer: z.object({ version: z.number().int().min(1), acceptedAt: z.string().max(40) }).optional(),
+    /** F28 – name and description of a scenario file (scenario builder); ignored by a normal lock. */
+    meta: z.object({ name: z.string().max(60).optional(), description: z.string().max(500).optional() }).optional(),
   })
   .superRefine((cfg, ctx) => {
     const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
@@ -571,6 +651,14 @@ export function parseConfig(input: unknown): ParseConfigResult {
     ok: false,
     issues: res.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
   };
+}
+
+/** F28 – a settings file as the configuration of a scenario: its own scenario settings and disclaimer are dropped. */
+export function importableConfig(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  // The scenario's own name / description (`meta`) become the scenario's – they are not part of its rules.
+  const { disclaimer: _d, scenarios: _s, meta: _m, ...rest } = raw as Record<string, unknown>;
+  return rest;
 }
 
 /** Lenient variant for stored configs: falls back to defaults instead of failing hard. */

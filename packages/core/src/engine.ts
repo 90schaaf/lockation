@@ -15,6 +15,7 @@ import {
   type Zone,
   zonesWithRole,
 } from './config.js';
+import { scenarioDueTimes } from './scenarios.js';
 import { type DesiredToyEffect, type KeptToyEffect, targetsOverlap, type ToyConsequence } from './toys.js';
 import { appliesAt, type Consequence, describeConsequence, formatDuration, scaleConsequence } from './consequences.js';
 import { distanceBand, haversineM, isInside, roundCoord } from './geo.js';
@@ -879,6 +880,11 @@ function evalReward(config: LockationConfig, state: LockationState, inside: Set<
 }
 
 // ---------- F5 travel ----------
+/** Start of the current rule set: the active scenario's start (F28), otherwise the lock start. */
+export function rulesStart(state: LockationState): number {
+  return Date.parse(state.scenario.since ?? state.startedAt);
+}
+
 // ---------- F5 travel: on foot / by vehicle ----------
 
 /** Locations worse than this are ignored for travel. */
@@ -1028,7 +1034,7 @@ function rollRequired(config: LockationConfig, state: LockationState, mode: Trav
   const p = state.travel[mode].period;
   if (!config.rules.travel.enabled || !r.enabled || p.done) return;
   const len = r.everyDays * 24 * 60 * MINUTE;
-  const start = Date.parse(state.startedAt);
+  const start = rulesStart(state);
   for (let guard = 0; guard < 10 && now.getTime() >= start + (p.index + 1) * len; guard++) {
     const missing = r.km - p.km;
     const what = `${r.km} km ${MODE_TEXT[mode].on}`;
@@ -1127,7 +1133,7 @@ function travelDueTimes(config: LockationConfig, state: LockationState): number[
   for (const m of TRAVEL_MODES) {
     const r = t[m].required;
     const p = state.travel[m].period;
-    if (r.enabled && !p.done) out.push(Date.parse(state.startedAt) + (p.index + 1) * r.everyDays * 24 * 60 * MINUTE);
+    if (r.enabled && !p.done) out.push(rulesStart(state) + (p.index + 1) * r.everyDays * 24 * 60 * MINUTE);
     const f = t[m].forbidden;
     const v = state.travel[m].violation;
     if (f.enabled && v) out.push(Date.parse(v.since) + f.graceMinutes * MINUTE + v.penalties * f.repeatEveryMinutes * MINUTE);
@@ -1140,7 +1146,7 @@ export function travelPeriodEnd(config: LockationConfig, state: LockationState, 
   const r = config.rules.travel[mode].required;
   const p = state.travel[mode].period;
   if (!r.enabled || p.done) return undefined;
-  return new Date(Date.parse(state.startedAt) + (p.index + 1) * r.everyDays * 24 * 60 * MINUTE);
+  return new Date(rulesStart(state) + (p.index + 1) * r.everyDays * 24 * 60 * MINUTE);
 }
 
 /** Track timed freezes so the tick can unfreeze them. */
@@ -1350,6 +1356,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
   for (const r of Object.values(state.toy.running)) push(Date.parse(r.resumeAt ?? r.refreshAt));
   for (const k of Object.values(state.toy.kept)) if (k.endsAt) push(Date.parse(k.endsAt));
   for (const x of travelDueTimes(config, state)) push(x);
+  for (const x of scenarioDueTimes(config, state)) push(x);
   const m = config.rules.mission;
   if (m.enabled) {
     const a = state.mission.active;
@@ -1381,7 +1388,7 @@ export function huntScheduledStart(config: LockationConfig, state: LockationStat
   const h = config.rules.hunt;
   if (h.start !== 'scheduled') return undefined;
   if (h.startAt && Number.isFinite(Date.parse(h.startAt))) return new Date(h.startAt);
-  if (h.startAfterMinutes !== undefined) return new Date(Date.parse(state.startedAt) + h.startAfterMinutes * MINUTE);
+  if (h.startAfterMinutes !== undefined) return new Date(rulesStart(state) + h.startAfterMinutes * MINUTE);
   return undefined;
 }
 
