@@ -199,7 +199,9 @@ describe('F14 OwnTracks format helpers', () => {
     expect(parseOwnTracks({ _type: 'location', lat: 47.1, lon: 8.2, acc: 12, tst: 1_780_000_000, tid: 'LO' }, config)).toEqual({
       fix: { lat: 47.1, lng: 8.2, accuracy: 12, timestamp: 1_780_000_000_000 },
     });
-    const tr = parseOwnTracks({ _type: 'transition', event: 'leave', desc: 'Bar', tst: 1_780_000_100, wtst: 1, acc: 20, lat: 47.39, lon: 8.515 }, config);
+    // F5: the phone's GPS speed (km/h)
+    expect(parseOwnTracks({ _type: 'location', lat: 47.1, lon: 8.2, acc: 12, tst: 1_780_000_000, vel: 42 }, config)?.fix?.speedKmh).toBe(42);
+    const tr =parseOwnTracks({ _type: 'transition', event: 'leave', desc: 'Bar', tst: 1_780_000_100, wtst: 1, acc: 20, lat: 47.39, lon: 8.515 }, config);
     expect(tr?.transition).toEqual({ event: 'leave', zoneId: 'bar', at: 1_780_000_100_000 });
     expect(parseOwnTracks({ _type: 'transition', event: 'enter', desc: 'Unknown', tst: 5, wtst: 1, acc: 1 }, config)).toEqual({
       fix: undefined,

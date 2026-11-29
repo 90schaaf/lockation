@@ -122,7 +122,11 @@ export function demoConfig(center = { lat: 47.3769, lng: 8.5417 }): LockationCon
       reward: { enabled: true, maxPerDay: 1, onEnter: [{ type: 'remove_time', seconds: 1800 }] },
       surprise: { enabled: true },
       toy: { enabled: true, onEmergencyStop: [{ type: 'add_time', seconds: 7200 }] },
-      travel: { enabled: true, stepKm: 1, onStep: [{ type: 'remove_time', seconds: 300 }] },
+      travel: {
+        enabled: true,
+        foot: { goals: { enabled: true, stepKm: 1, onStep: [{ type: 'remove_time', seconds: 300 }] }, required: { enabled: true, km: 2, everyDays: 1, onMissed: [{ type: 'add_time', seconds: 3600 }] } },
+        vehicle: { forbidden: { enabled: true, graceMinutes: 5, repeatEveryMinutes: 15, onDetected: [{ type: 'add_time', seconds: 1800 }] } },
+      },
       hunt: {
         enabled: true,
         reveal: 'all',

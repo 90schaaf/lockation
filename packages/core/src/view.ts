@@ -1,7 +1,7 @@
 /** View models sent to the browser, Chaster metadata (F12) and privacy helpers (F9). */
-import { activeRoles, forbiddenTimings, type LockationConfig, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets } from './config.js';
+import { activeRoles, forbiddenTimings, type LockationConfig, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
-import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, visibleCheckpoints } from './engine.js';
+import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
 import { earliestDeadline, effectivePrivacy, type LockationState, nextHeartbeatFrom, requiredSlots } from './state.js';
 import { activeWindowStart, formatLocalTime, formatWindow, MINUTE } from './time.js';
 
@@ -93,7 +93,8 @@ export interface SessionView {
     terrainNote?: string;
     deadline?: string;
   };
-  travel?: { totalKm: number; pendingKm: number; stepKm: number; kmToday: number; dailyCapKm: number };
+  /** F5 – travel: the detected mode and the counters / rules per mode. */
+  travel?: { mode: 'still' | 'foot' | 'vehicle'; since?: string; vehicleKmh: number; modes: TravelModeView[] };
   /** F27 – toy control: connection status and the wearer's toys (never the Webhook ID). */
   toys?: {
     connected: boolean;
@@ -231,14 +232,27 @@ export function summarizeRules(config: LockationConfig): RuleSummary[] {
     out.push({ rule: 'reward', title: 'Reward zones', lines });
   }
   if (travel.enabled) {
-    out.push({
-      rule: 'travel',
-      title: 'Travel goals',
-      lines: [
-        `Every ${travel.stepKm} km travelled: ${list(travel.onStep)}.`,
-        `Counted: at most ${travel.maxKmPerCheckin} km per check-in and ${travel.dailyCapKm} km per day.`,
-      ],
-    });
+    const lines = [`Only background locations count, without GPS noise: 🚶 on foot (walking, running) up to ${travel.vehicleKmh} km/h, 🚗 vehicle above (bike, bus, car, train …).`];
+    for (const m of TRAVEL_MODES) {
+      const r = travel[m];
+      const icon = m === 'foot' ? '🚶' : '🚗';
+      const on = m === 'foot' ? 'on foot' : 'by vehicle';
+      if (r.goals.enabled) lines.push(`${icon} Every ${r.goals.stepKm} km ${on}: ${list(r.goals.onStep)}${r.goals.dailyCapKm ? ` (at most ${r.goals.dailyCapKm} km per day count)` : ''}.`);
+      if (r.required.enabled) {
+        const q = r.required;
+        const when = q.repeat ? (q.everyDays === 1 ? 'every day (24 h from the lock start)' : `every ${q.everyDays} days`) : `within the first ${q.everyDays === 1 ? 'day' : `${q.everyDays} days`}`;
+        lines.push(`${icon} At least ${q.km} km ${on} ${when} – otherwise: ${list(q.onMissed)}${q.perMissingKm ? ' per missing km' : ''}.`);
+      }
+      if (r.forbidden.enabled) {
+        const f = r.forbidden;
+        const allowed = [
+          ...(f.allowedWindows.length ? [`allowed ${f.allowedWindows.map((w) => `${w.start}–${w.end}`).join(', ')}`] : []),
+          ...(f.allowanceKmPerDay ? [`${f.allowanceKmPerDay} km per day allowed`] : []),
+        ];
+        lines.push(`${icon} ${m === 'foot' ? 'Moving on foot' : 'Travelling by vehicle'} is not allowed${allowed.length ? ` (${allowed.join('; ')})` : ''}: ${f.graceMinutes ? `after ${f.graceMinutes} min warning ` : ''}${list(f.onDetected)}, again every ${fmtMinutes(f.repeatEveryMinutes)} while it lasts.`);
+      }
+    }
+    out.push({ rule: 'travel', title: 'Travel', lines });
   }
   if (hunt.enabled) {
     out.push({
@@ -340,6 +354,16 @@ export interface BuildViewInput {
 }
 
 const reachNote = (ack: { reasons: string[] } | undefined) => (ack ? `${ack.reasons.join(', ')} – confirmed as intentional by the keyholder` : undefined);
+
+/** One travel mode on the lock page (only modes with a rule). */
+export interface TravelModeView {
+  mode: 'foot' | 'vehicle';
+  totalKm: number;
+  kmToday: number;
+  goal?: { stepKm: number; pendingKm: number; dailyCapKm?: number };
+  required?: { km: number; doneKm: number; everyDays: number; repeat: boolean; periodEnd?: string; done: boolean };
+  forbidden?: { active: boolean; since?: string; penalties: number; nextPenaltyAt?: string; graceMinutes: number };
+}
 
 export function buildSessionView({ role, isSelfLock, config, state, history, now }: BuildViewInput): SessionView {
   const privacy = effectivePrivacy(config, state);
@@ -526,13 +550,33 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
 
   const t = config.rules.travel;
   if (t.enabled) {
-    view.travel = {
-      totalKm: round2(state.travel.totalKm),
-      pendingKm: round2(state.travel.pendingKm),
-      stepKm: t.stepKm,
-      kmToday: round2(state.travel.kmToday),
-      dailyCapKm: t.dailyCapKm,
-    };
+    const modes: TravelModeView[] = [];
+    for (const m of TRAVEL_MODES) {
+      const r = t[m];
+      const s = state.travel[m];
+      if (!r.goals.enabled && !r.required.enabled && !r.forbidden.enabled) continue;
+      const v = s.violation;
+      const end = travelPeriodEnd(config, state, m);
+      modes.push({
+        mode: m,
+        totalKm: round2(s.totalKm),
+        kmToday: round2(s.kmToday),
+        ...(r.goals.enabled ? { goal: { stepKm: r.goals.stepKm, pendingKm: round2(s.pendingKm), dailyCapKm: r.goals.dailyCapKm } } : {}),
+        ...(r.required.enabled ? { required: { km: r.required.km, doneKm: round2(s.period.km), everyDays: r.required.everyDays, repeat: r.required.repeat, periodEnd: end?.toISOString(), done: s.period.done } } : {}),
+        ...(r.forbidden.enabled
+          ? {
+              forbidden: {
+                active: !!v,
+                since: v?.since,
+                penalties: v?.penalties ?? 0,
+                nextPenaltyAt: v ? new Date(Date.parse(v.since) + (r.forbidden.graceMinutes + v.penalties * r.forbidden.repeatEveryMinutes) * 60_000).toISOString() : undefined,
+                graceMinutes: r.forbidden.graceMinutes,
+              },
+            }
+          : {}),
+      });
+    }
+    view.travel = { mode: state.travel.motion.mode, since: state.travel.motion.since, vehicleKmh: t.vehicleKmh, modes };
   }
   return view;
 }

@@ -145,15 +145,73 @@ Every zone, whatever its role (neutral too), can have `actions {onEnter, onLeave
 AC: 1. Enter and leave fire once per visit. 2. Leave before the minimum stay does nothing. 3. Cooldown respected.
 4. Works for neutral zones.
 
-### F5 – Travel goals
+### F5 – Travel: on foot and by vehicle
 
-Rule `rules.travel`: `stepKm` (1), `maxKmPerCheckin` (50), `dailyCapKm` (100), `onStep`. The distance between
-consecutive accepted observations is added to `pendingKm` (capped). For every full `stepKm`, `onStep` applies; time
-consequences are scaled by the number of steps, other types apply once per observation. Background locations give real
-routes instead of straight lines.
+> Status 2026-11-29: specified (replaces the former "every accepted location adds its straight-line distance").
 
-AC: 1. 2.5 km with step 1 km → 2 steps, 0.5 km carried over. 2. Caps respected. 3. An implausible-speed observation adds
-no distance.
+Lockation tells **🚶 on foot** (walking and running) from **🚗 vehicle** (bike, e-scooter, bus, tram, car, train, …) and
+counts only real movement, not GPS noise. Travel needs **background tracking** (enabling travel switches it on, and
+OwnTracks is provisioned in *move* mode). Only background locations count; manual check-ins do not.
+
+**Counting (always on)**
+
+- **Accuracy:** locations worse than ±50 m are ignored for travel.
+- **Minimum step:** Lockation keeps the last *counted* point (anchor). A new location counts only once it is at least
+  `max(50 m, 2 × (accuracy of the anchor + accuracy of the location))` away (reported accuracies are 68 % radii, doubled
+  ≈ 95 %); then the straight-line distance is added and the
+  anchor moves. Noise inside the accuracy circles never adds up.
+- **Gaps:** if the anchor is older than 15 min, the stretch cannot be verified (bus?) – not counted, the anchor restarts.
+- **Speed:** of a stretch = the OwnTracks speed of the location (`vel`, GPS) if present and higher, otherwise distance /
+  time. Below 1 km/h a counted stretch is treated as drift (anchor moves, nothing counted).
+
+**Mode detection** (`still`, `foot`, `vehicle`)
+
+- A stretch over `vehicleKmh` (default **15 km/h**) is *fast*. A first fast location is only a *candidate* (the anchor
+  stays). **Vehicle** is confirmed when the next location is fast again and at least **200 m** from the anchor; that
+  distance then counts for the vehicle. A GPS outlier jumps back – the candidate is dropped and counts for nothing.
+- While in a vehicle, slow stretches (bus stop, traffic jam, a train in a station) still count for the vehicle. Only after
+  `backOnFootMinutes` (default **3 min**) without fast stretches the wearer is **on foot** again.
+- No movement beyond the minimum step for 3 min → `still`. No location for 15 min → `still` (unknown).
+- Bikes and e-scooters are vehicles (over 15 km/h). Very fast runners (over 15 km/h) can be misdetected.
+- Mode changes are logged ("🚗 Vehicle detected", "🚶 On foot again") and make the location notable (history).
+
+**Rules per mode** – `rules.travel.foot` and `rules.travel.vehicle`, each with any combination of:
+
+1. **Goals (counter):** `goals {enabled, stepKm, dailyCapKm?, onStep}` – for every full `stepKm` in this mode, `onStep`
+   applies (time consequences scaled by the number of steps, others once per location). `dailyCapKm` caps what counts per
+   day (lock timezone).
+2. **Required distance:** `required {enabled, km, everyDays (1–365), repeat, onMissed, perMissingKm}` – periods of
+   `everyDays × 24 h` from the lock start (`repeat: false` = only the first period, i.e. "within the first N days"). At the
+   end of a period with less than `km` in this mode, `onMissed` applies – once, or with `perMissingKm` time consequences
+   scaled by the missing kilometres (rounded up). Periods missed while Lockation was not evaluating are caught up (max 10).
+3. **Forbidden:** `forbidden {enabled, graceMinutes (0–60), repeatEveryMinutes (5–1440), onDetected (with "when"),
+   allowedWindows, allowanceKmPerDay?}` – when the mode is detected outside the allowed time windows and beyond the daily
+   allowance (if set):
+   - with a grace period, the wearer is warned first (push, high priority: "🚗 Vehicle detected – get off within 5 min,
+     otherwise: …"), the first penalty applies after the grace period if the mode lasts;
+   - then repeats every `repeatEveryMinutes` while it lasts (penalty n, `when` every / every n-th / only n-th);
+   - ends when the mode ends (logged). The keyholder is notified (new switch `travelMode`, on by default).
+   - Built for both modes; the editor offers "forbidden" for vehicles only (on foot: no good use yet – GPS cannot see
+     movement below ~50 m, so "don't move" inside a zone is not detectable).
+
+**Visible**
+
+- Lock page, card 🚶 Travel: current mode (🧍 / 🚶 / 🚗 since …), per mode: total, today, next goal, required progress
+  (`3.2 of 5 km, period ends …`), an active vehicle warning / penalty.
+- Rule summary per mode; config changes are summarised ("Travel rules changed").
+
+**State** `travel {day, motion {mode, since?, lastAt?, anchor? {lat, lng, at, acc}, candidate?, slowSince?}, foot, vehicle}`,
+per mode `{totalKm, kmToday, pendingKm, period {index, km}, violation? {since, penalties, warnedAt?}}`. `nextDueAt` covers
+period ends, grace / repeat times and the 15-min staleness of the motion.
+
+**Later (noted):** hunts and surprise missions "on foot only" (a vehicle trip to the target fails it), and predefined
+trips between zones (from zone A to zone B, on foot / no vehicle) – the mode detection is designed to be reused there.
+
+AC: 1. Standing still with ±40 m jitter adds no distance. 2. A train ride counts for the vehicle, not on foot, including
+its stops. 3. A single GPS outlier (fast jump) counts for nothing and does not switch the mode. 4. 2.5 km on foot with a
+1 km step → 2 steps, 0.5 km carried over. 5. A missed required distance applies `onMissed` once per period (scaled with
+`perMissingKm`). 6. A forbidden vehicle warns first (grace), then penalises and repeats while it lasts; allowed windows
+and the daily allowance are respected. 7. Travel needs background tracking (validated; switched on by the editor).
 
 ### F6 – Scavenger hunt
 
@@ -626,7 +684,7 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F2 | Required check-in | F2 (per-zone deadlines, stay windows) |
 | F3 | Forbidden zones | F3 (escalation timeline) |
 | F4 | Reward zones | F4 (per zone) |
-| F5 | Travel goals | F5 |
+| F5 | Travel: on foot and by vehicle | F5 |
 | F6 | Scavenger hunt | F6 (reveal, order, start / pause / end) |
 | F7 | Consequences | F7 (`when` scheduling) |
 | F8 | Anti-cheat | F8 (incl. live verification pictures) |

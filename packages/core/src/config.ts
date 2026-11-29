@@ -215,13 +215,57 @@ export const TrackingSchema = z
   })
   .default({});
 
+/** F5 – travel modes: on foot (walking, running) and vehicle (bike, bus, car, train, …). */
+export const TRAVEL_MODES = ['foot', 'vehicle'] as const;
+export type TravelMode = (typeof TRAVEL_MODES)[number];
+
+const TravelModeRuleSchema = z
+  .object({
+    /** Counter: every full `stepKm` in this mode, `onStep` applies. */
+    goals: z
+      .object({
+        enabled: z.boolean().default(false),
+        stepKm: z.number().min(0.1).max(1000).default(1),
+        dailyCapKm: z.number().min(0.1).max(10_000).optional(),
+        onStep: ConsequenceListSchema,
+      })
+      .default({}),
+    /** At least `km` in this mode per period of `everyDays` × 24 h from the lock start (`repeat: false` = first period only). */
+    required: z
+      .object({
+        enabled: z.boolean().default(false),
+        km: z.number().min(0.1).max(10_000).default(5),
+        everyDays: z.number().int().min(1).max(365).default(1),
+        repeat: z.boolean().default(true),
+        onMissed: ConsequenceListSchema,
+        /** Time consequences scaled by the missing kilometres (rounded up). */
+        perMissingKm: z.boolean().default(false),
+      })
+      .default({}),
+    /** This mode is not allowed: warning (grace), then penalties repeating while it lasts. */
+    forbidden: z
+      .object({
+        enabled: z.boolean().default(false),
+        graceMinutes: z.number().int().min(0).max(60).default(0),
+        repeatEveryMinutes: z.number().int().min(5).max(1440).default(15),
+        onDetected: ConsequenceListSchema,
+        allowedWindows: z.array(WindowSchema).max(MAX_WINDOWS).default([]),
+        allowanceKmPerDay: z.number().min(0.1).max(10_000).optional(),
+      })
+      .default({}),
+  })
+  .default({});
+export type TravelModeRule = z.infer<typeof TravelModeRuleSchema>;
+
 const TravelRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
-    stepKm: z.number().min(0.1).max(1000).default(1),
-    maxKmPerCheckin: z.number().min(0.1).max(10_000).default(50),
-    dailyCapKm: z.number().min(0.1).max(10_000).default(100),
-    onStep: ConsequenceListSchema,
+    /** Faster than this = vehicle (bikes included). */
+    vehicleKmh: z.number().min(8).max(60).default(15),
+    /** Slow this long after a vehicle = on foot again (bus stops and jams stay "vehicle"). */
+    backOnFootMinutes: z.number().int().min(1).max(30).default(3),
+    foot: TravelModeRuleSchema,
+    vehicle: TravelModeRuleSchema,
   })
   .default({});
 
@@ -344,6 +388,8 @@ export const KeyholderNotifySchema = z
     toys: z.boolean().default(true),
     reward: z.boolean().default(false),
     verification: z.boolean().default(true),
+    /** F5 – a forbidden travel mode (e.g. vehicle) was detected. */
+    travelMode: z.boolean().default(true),
   })
   .default({});
 export type KeyholderNotifyKind = keyof z.infer<typeof KeyholderNotifySchema>;
@@ -442,6 +488,12 @@ export const LockationConfigSchema = z
       issue(['antiCheat', 'liveVerificationEveryHours'], 'random verification pictures need "live tracking only"');
     }
     if (R.hunt.enabled && R.hunt.checkpoints.length === 0) issue(['rules', 'hunt', 'checkpoints'], 'add at least one checkpoint');
+    if (R.travel.enabled) {
+      if (!cfg.tracking.enabled) issue(['rules', 'travel', 'enabled'], 'travel needs background tracking (only background locations can tell walking from a vehicle)');
+      if (!TRAVEL_MODES.some((m) => R.travel[m].goals.enabled || R.travel[m].required.enabled || R.travel[m].forbidden.enabled)) {
+        issue(['rules', 'travel', 'enabled'], 'enable at least one goal, required distance or forbidden mode');
+      }
+    }
     if (R.toy.enabled) {
       if (R.toy.onEmergencyStop.some((c) => c.type === 'toy')) issue(['rules', 'toy', 'onEmergencyStop'], 'the emergency stop cannot trigger toy actions');
       // "Keep running until leaving / back / released" needs background tracking to notice where the wearer is.
@@ -608,7 +660,8 @@ export function owntracksMonitoring(cfg: LockationConfig): 1 | 2 {
   if (m === 'move') return 2;
   if (m === 'significant') return 1;
   const forbidden = cfg.rules.forbidden.enabled && zonesWithRole(cfg, 'forbidden').length > 0;
-  return cfg.tracking.heartbeatMinutes < 60 || forbidden || owntracksLocatorInterval(cfg) < 300 ? 2 : 1;
+  // Travel needs frequent locations to tell walking from a vehicle.
+  return cfg.tracking.heartbeatMinutes < 60 || forbidden || cfg.rules.travel.enabled || owntracksLocatorInterval(cfg) < 300 ? 2 : 1;
 }
 
 /** Zones a surprise mission may send the wearer to: the selected ones (or all), never forbidden zones. */

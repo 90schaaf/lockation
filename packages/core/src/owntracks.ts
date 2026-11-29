@@ -110,6 +110,8 @@ interface OwnTracksMessage {
   lat?: unknown;
   lon?: unknown;
   acc?: unknown;
+  /** Speed in km/h (GPS). */
+  vel?: unknown;
   tst?: unknown;
   event?: unknown;
   desc?: unknown;
@@ -131,7 +133,7 @@ export function parseOwnTracks(body: unknown, config: LockationConfig, state?: L
   if (tst === undefined) return undefined;
   const fix =
     lat !== undefined && lng !== undefined && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
-      ? { lat, lng, accuracy: num(m.acc) ?? 0, timestamp: Math.round(tst * 1000) }
+      ? { lat, lng, accuracy: num(m.acc) ?? 0, timestamp: Math.round(tst * 1000), ...(num(m.vel) !== undefined && num(m.vel)! >= 0 ? { speedKmh: num(m.vel)! } : {}) }
       : undefined;
   // OwnTracks trigger "u" = the user tapped publish (manual send).
   if (m._type === 'location') return fix ? { fix, ...(m.t === 'u' ? { manual: true } : {}) } : undefined;

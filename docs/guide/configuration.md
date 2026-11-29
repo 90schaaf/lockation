@@ -40,7 +40,7 @@ Each tab has an **enabled** switch and lists its zones; open a zone to override 
   windows ("only during"), own timings and an **extra punishment**; each consequence can be scheduled *every time / every n-th /
   only the n-th*. The tab shows what a 1-hour stay would cost.
 - 🏆 **Reward** – cooldown, overall maximum per day, minimum stay, reward. Per zone: own cooldown, maximum per day, minimum stay and an extra reward.
-- 🚶 **Travel** – *step size* = km per reward; *max per check-in* = the most one check-in can add (stops a train ride from collecting many rewards); *daily cap* = km counted per day. The tab shows a worked example for your values; details in [Rules explained](./rules#travel-goals).
+- 🚶 **Travel** – per mode (🚶 on foot, 🚗 vehicle): *goals* (every X km), a *required distance* per period and – for vehicles – *forbidden* with warning, repeats, allowed times and a daily allowance. Uses background tracking. Details in [Rules explained](./rules#travel).
 - 🧭 **Hunt** – tap the map to place checkpoints **in order** and give each a hint. Choose *in order* or *any order* and the
   reveal mode (default *hint + pin all on the map*, which has no wrong guesses). With **Random route** the checkpoints become
   a pool: at the start, *at least … at most …* of them are drawn in random order – hunts become possible on self-locks.
@@ -64,7 +64,7 @@ Choose a type and press **Add**:
 
 | Consequence | Notes |
 |-------------|-------|
-| ➕ Add time / ➖ Remove time | In minutes. Travel goals multiply this by the number of steps. |
+| ➕ Add time / ➖ Remove time | In minutes. Travel goals multiply this by the number of goals reached at once (a required distance optionally by the missing km). |
 | ❄️ Freeze | Optional duration – Lockation unfreezes automatically afterwards. Without a duration the lock stays frozen until an *Unfreeze* consequence (e.g. on the next successful check-in). |
 | 🔥 Unfreeze | Great as "on successful check-in". |
 | 🪵 Pillory | 5 minutes to 24 hours, with a reason. Requires the Pillory extension on the lock. |

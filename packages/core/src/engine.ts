@@ -10,6 +10,8 @@ import {
   type LockationConfig,
   matchModeOf,
   missionTargets,
+  TRAVEL_MODES,
+  type TravelMode,
   type Zone,
   zonesWithRole,
 } from './config.js';
@@ -36,6 +38,8 @@ export interface Fix {
   accuracy: number;
   /** Epoch ms when the device obtained the fix. */
   timestamp: number;
+  /** Speed measured by the device (GPS), km/h – OwnTracks `vel`. */
+  speedKmh?: number;
 }
 
 export type CheckinPurpose = 'general' | 'hunt';
@@ -126,6 +130,8 @@ export interface TrackedResult extends CheckinResult {
 
 /** Sources whose consequences count as a penalty (keyholder "penalty applied" notification). */
 const PENALTY_SOURCES = new Set([
+  'travel.required.onMissed',
+  'travel.forbidden.onDetected',
   'required.onMissed',
   'required.onOutside',
   'required.onOutsideDuringWindow',
@@ -382,11 +388,13 @@ export function evaluateTracked(config: LockationConfig, prevState: LockationSta
   const t = input.transition;
   const forced = t?.zoneId ? { event: t.event, zoneId: t.zoneId } : undefined;
   const forcedCheckpoint = t?.checkpointId && t.event === 'enter' ? t.checkpointId : undefined;
-  runRules(config, state, fix, at, ctx, plan, record, { source: 'tracked', purpose: 'general', countDistance: true, forced, forcedCheckpoint });
+  const ro: RuleOpts = { source: 'tracked', purpose: 'general', countDistance: true, forced, forcedCheckpoint };
+  runRules(config, state, fix, at, ctx, plan, record, ro);
+  evalTravelRules(config, state, now, plan);
   if (fix) storeLastAccepted(config, state, fix, now);
 
   const presenceAfter = Object.keys(state.presence).sort().join(',');
-  const notable = plan.list.length > 0 || plan.notices.length > 0 || presenceAfter !== presenceBefore || huntBefore !== `${state.hunt.index}:${state.hunt.status}`;
+  const notable = !!ro.travelSwitched || plan.list.length > 0 || plan.notices.length > 0 || presenceAfter !== presenceBefore || huntBefore !== `${state.hunt.index}:${state.hunt.status}`;
   if (presenceAfter !== presenceBefore) {
     const names = zonesById(config);
     const was = new Set(presenceBefore ? presenceBefore.split(',') : []);
@@ -405,6 +413,8 @@ interface RuleOpts {
   source: ObservationSource;
   purpose: CheckinPurpose;
   countDistance: boolean;
+  /** Out: the travel mode switched to / from vehicle (makes the location notable). */
+  travelSwitched?: boolean;
   forced?: { event: 'enter' | 'leave'; zoneId: string };
   forcedCheckpoint?: string;
 }
@@ -438,7 +448,7 @@ function runRules(config: LockationConfig, state: LockationState, fix: Fix | und
   evalForbidden(config, state, inside, left, zones, rctx, plan, o.source, ctx.now);
   evalReward(config, state, inside, left, zones, rctx, plan, o.source);
   evalMission(config, state, inside, rctx, plan);
-  if (fix && o.countDistance) evalTravel(config, state, fix, rctx, plan);
+  if (fix && o.countDistance && o.source === 'tracked') o.travelSwitched = evalTravelMotion(config, state, fix, at, plan);
 }
 
 /**
@@ -869,27 +879,268 @@ function evalReward(config: LockationConfig, state: LockationState, inside: Set<
 }
 
 // ---------- F5 travel ----------
-function evalTravel(config: LockationConfig, state: LockationState, fix: Fix, ctx: EvalContext, plan: Planner) {
-  const t = config.rules.travel;
-  if (!t.enabled || !state.lastAccepted) return;
-  const today = dayKey(ctx.now, config.timezone);
-  if (state.travel.day !== today) {
-    state.travel.day = today;
-    state.travel.kmToday = 0;
-  }
-  let km = haversineM(state.lastAccepted, fix) / 1000;
-  km = Math.min(km, t.maxKmPerCheckin, Math.max(0, t.dailyCapKm - state.travel.kmToday));
-  if (km <= 0) return;
-  state.travel.kmToday += km;
-  state.travel.totalKm += km;
-  state.travel.pendingKm += km;
-  const steps = Math.floor(state.travel.pendingKm / t.stepKm + 1e-9);
-  state.travel.pendingKm = Math.max(0, state.travel.pendingKm - steps * t.stepKm);
-  plan.event(`Travelled ${km.toFixed(2)} km (total ${state.travel.totalKm.toFixed(2)} km).`);
+// ---------- F5 travel: on foot / by vehicle ----------
+
+/** Locations worse than this are ignored for travel. */
+export const TRAVEL_MAX_ACCURACY_M = 50;
+/**
+ * A location counts only once it is at least this far from the last counted point – or both accuracy radii doubled
+ * (the reported accuracy is a 68 % radius; doubled ≈ 95 %), whichever is more.
+ */
+export const TRAVEL_MIN_STEP_M = 50;
+/** An older last counted point cannot verify the stretch (bus?) – it is not counted. */
+export const TRAVEL_MAX_GAP_MINUTES = 15;
+/** Two fast locations in a row at least this far from the last counted point confirm a vehicle (an outlier never does). */
+export const VEHICLE_CONFIRM_M = 200;
+/** Slower counted stretches are drift. */
+export const FOOT_MIN_KMH = 1;
+
+const MODE_TEXT: Record<TravelMode, { icon: string; on: string }> = { foot: { icon: '🚶', on: 'on foot' }, vehicle: { icon: '🚗', on: 'by vehicle' } };
+
+function rollTravelDay(config: LockationConfig, state: LockationState, at: Date) {
+  const today = dayKey(at, config.timezone);
+  if (state.travel.day === today) return;
+  state.travel.day = today;
+  for (const m of TRAVEL_MODES) state.travel[m].kmToday = 0;
+}
+
+/** Count `km` for a mode: totals, today, the required period and the goals (steps). */
+function addTravelKm(config: LockationConfig, state: LockationState, mode: TravelMode, km: number, at: Date, plan: Planner) {
+  const rule = config.rules.travel[mode];
+  const ms = state.travel[mode];
+  rollRequired(config, state, mode, at, plan);
+  const before = ms.period.km;
+  ms.totalKm += km;
+  ms.kmToday += km;
+  ms.period.km += km;
+  plan.event(`${MODE_TEXT[mode].icon} ${km.toFixed(2)} km ${MODE_TEXT[mode].on} (total ${ms.totalKm.toFixed(2)} km).`);
+  const r = rule.required;
+  if (r.enabled && !ms.period.done && before < r.km && ms.period.km >= r.km) plan.event(`${MODE_TEXT[mode].icon} Required ${r.km} km ${MODE_TEXT[mode].on} reached for this period.`);
+  const g = rule.goals;
+  if (!g.enabled) return;
+  const forGoal = g.dailyCapKm !== undefined ? Math.min(km, Math.max(0, g.dailyCapKm - (ms.kmToday - km))) : km;
+  if (forGoal <= 0) return;
+  ms.pendingKm += forGoal;
+  const steps = Math.floor(ms.pendingKm / g.stepKm + 1e-9);
+  ms.pendingKm = Math.max(0, ms.pendingKm - steps * g.stepKm);
   if (steps > 0) {
-    plan.add('travel.onStep', t.onStep, steps);
-    plan.event(`${steps} travel goal${steps > 1 ? 's' : ''} of ${t.stepKm} km reached.`);
+    plan.add('travel.onStep', g.onStep, steps, `:travel:${mode}`);
+    plan.event(`${steps} travel goal${steps > 1 ? 's' : ''} of ${g.stepKm} km ${MODE_TEXT[mode].on} reached.`);
   }
+}
+
+/**
+ * F5 – one background location: filter GPS noise, detect the mode (still / on foot / vehicle) and count the distance.
+ * Pure on `state`; returns whether the mode switched to or from "vehicle" (makes the location notable).
+ */
+function evalTravelMotion(config: LockationConfig, state: LockationState, fix: Fix, at: Date, plan: Planner): boolean {
+  const t = config.rules.travel;
+  if (!t.enabled) return false;
+  rollTravelDay(config, state, at);
+  const mo = state.travel.motion;
+  const before = mo.mode;
+  if (fix.accuracy > TRAVEL_MAX_ACCURACY_M) return false;
+  const now = at.getTime();
+  const a = mo.anchor;
+  if (a && now <= Date.parse(a.at)) return false; // an older location (queued) – already past it
+  mo.lastAt = at.toISOString();
+  const point = { lat: fix.lat, lng: fix.lng, at: at.toISOString(), acc: fix.accuracy };
+  const setMode = (m: LockationState['travel']['motion']['mode']) => {
+    if (mo.mode === m) return;
+    if (m === 'vehicle') plan.event(`🚗 Vehicle detected (faster than ${t.vehicleKmh} km/h).`);
+    else if (mo.mode === 'vehicle' && m === 'foot') plan.event('🚶 On foot again.');
+    else if (mo.mode === 'vehicle') plan.event('🧍 Out of the vehicle (standing still).');
+    mo.mode = m;
+    mo.since = at.toISOString();
+  };
+  const switched = () => (before === 'vehicle') !== (mo.mode === 'vehicle');
+  const kmh = (from: { lat: number; lng: number; at: string }) => {
+    const sec = (now - Date.parse(from.at)) / 1000;
+    return sec > 0 ? Math.max((haversineM(from, fix) / sec) * 3.6, fix.speedKmh ?? 0) : 0;
+  };
+  const backOnFoot = t.backOnFootMinutes * MINUTE;
+  if (!a) {
+    mo.anchor = point;
+    return false;
+  }
+  const dt = now - Date.parse(a.at);
+  if (dt > TRAVEL_MAX_GAP_MINUTES * MINUTE) {
+    plan.event(`Travel: no usable location for ${Math.round(dt / MINUTE)} min – that stretch is not counted.`);
+    mo.anchor = point;
+    mo.candidate = undefined;
+    mo.slowSince = undefined;
+    setMode('still');
+    return switched();
+  }
+  const d = haversineM(a, fix);
+  if (d < Math.max(TRAVEL_MIN_STEP_M, 2 * (a.acc + fix.accuracy))) {
+    // Within the GPS noise: not moved (a fast candidate came back – it was an outlier).
+    mo.candidate = undefined;
+    if (mo.mode === 'vehicle') {
+      mo.slowSince ??= a.at;
+      if (now - Date.parse(mo.slowSince) >= backOnFoot) {
+        mo.slowSince = undefined;
+        setMode('still');
+      }
+    } else if (mo.mode === 'foot' && dt >= backOnFoot) setMode('still');
+    return switched();
+  }
+  const km = d / 1000;
+  if (kmh(a) > t.vehicleKmh) {
+    mo.slowSince = undefined;
+    if (mo.mode === 'vehicle') {
+      mo.anchor = point;
+      addTravelKm(config, state, 'vehicle', km, at, plan);
+      return switched();
+    }
+    // Not yet a vehicle: a first fast location is only a candidate (the counted point stays). Confirmed when the next
+    // location is fast again and at least VEHICLE_CONFIRM_M away – an outlier that jumps back never is.
+    const c = mo.candidate;
+    if (c && kmh(c) > t.vehicleKmh && d >= VEHICLE_CONFIRM_M) {
+      mo.candidate = undefined;
+      mo.anchor = point;
+      setMode('vehicle');
+      addTravelKm(config, state, 'vehicle', km, at, plan);
+    } else mo.candidate = point;
+    return switched();
+  }
+  mo.candidate = undefined; // slow from the counted point: a pending fast candidate was an outlier
+  mo.anchor = point;
+  if (mo.mode === 'vehicle') {
+    // Slow in a vehicle (bus stop, jam, station): still the vehicle – until slow long enough.
+    mo.slowSince ??= a.at;
+    if (now - Date.parse(mo.slowSince) < backOnFoot) {
+      addTravelKm(config, state, 'vehicle', km, at, plan);
+      return switched();
+    }
+    mo.slowSince = undefined;
+    setMode('foot');
+  }
+  if ((d / (dt / 1000)) * 3.6 < FOOT_MIN_KMH) return switched(); // drift
+  setMode('foot');
+  addTravelKm(config, state, 'foot', km, at, plan);
+  return switched();
+}
+
+/** Required distance: close every ended period (missed → consequences, scaled per missing km), max 10 at once. */
+function rollRequired(config: LockationConfig, state: LockationState, mode: TravelMode, now: Date, plan: Planner) {
+  const r = config.rules.travel[mode].required;
+  const p = state.travel[mode].period;
+  if (!config.rules.travel.enabled || !r.enabled || p.done) return;
+  const len = r.everyDays * 24 * 60 * MINUTE;
+  const start = Date.parse(state.startedAt);
+  for (let guard = 0; guard < 10 && now.getTime() >= start + (p.index + 1) * len; guard++) {
+    const missing = r.km - p.km;
+    const what = `${r.km} km ${MODE_TEXT[mode].on}`;
+    if (missing > 1e-9) {
+      const factor = r.perMissingKm ? Math.ceil(missing - 1e-9) : 1;
+      const cons = r.onMissed.map((c) => scaleConsequence(c, factor));
+      plan.addStable('travel.required.onMissed', cons, `travel-req:${mode}:${p.index}`);
+      plan.event(`${MODE_TEXT[mode].icon} Required ${what} missed (${p.km.toFixed(2)} km)${cons.length ? `: ${list(cons)}` : ''}.`);
+      plan.notify({ audience: 'keyholder', kind: 'requiredMissed', title: 'Lockation: required distance missed', message: `The wearer did ${p.km.toFixed(2)} of ${what} in this period.`, key: `travel-req:${mode}:${p.index}` });
+    }
+    if (!r.repeat) {
+      p.done = true;
+      return;
+    }
+    p.index += 1;
+    p.km = 0;
+  }
+  // more than 10 periods behind: jump to the current one
+  const current = Math.floor((now.getTime() - start) / len);
+  if (current > p.index) {
+    p.index = current;
+    p.km = 0;
+  }
+}
+
+/** Forbidden mode (e.g. vehicle): warn (grace), then penalise and repeat while it lasts; allowed windows / allowance. */
+function evalForbiddenMode(config: LockationConfig, state: LockationState, mode: TravelMode, now: Date, plan: Planner) {
+  const f = config.rules.travel[mode].forbidden;
+  const ms = state.travel[mode];
+  const text = MODE_TEXT[mode];
+  if (!config.rules.travel.enabled || !f.enabled) {
+    ms.violation = undefined;
+    return;
+  }
+  const inWindow = f.allowedWindows.length > 0 && !!activeWindowStart(f.allowedWindows, now, config.timezone);
+  const overAllowance = f.allowanceKmPerDay === undefined || ms.kmToday > f.allowanceKmPerDay;
+  const active = state.travel.motion.mode === mode && !inWindow && overAllowance;
+  if (!active) {
+    if (ms.violation) plan.event(`${text.icon} No longer ${text.on}.`);
+    ms.violation = undefined;
+    return;
+  }
+  const nowIso = now.toISOString();
+  if (!ms.violation) {
+    ms.violation = { since: nowIso, penalties: 0 };
+    const label = mode === 'vehicle' ? 'Vehicle' : 'Moving on foot';
+    plan.event(`${text.icon} ${label} – not allowed${f.graceMinutes ? ` (${f.graceMinutes} min to stop)` : ''}.`);
+    if (f.graceMinutes) {
+      plan.notify({
+        audience: 'wearer',
+        title: mode === 'vehicle' ? '🚗 Vehicle detected' : '🚶 Moving on foot',
+        message: `${mode === 'vehicle' ? 'Travelling by vehicle' : 'Moving on foot'} is not allowed. Stop within ${f.graceMinutes} min, otherwise: ${list(f.onDetected)}.`,
+        priority: 'high',
+        key: `travel-forb:${mode}:${nowIso}`,
+      });
+    }
+    plan.notify({ audience: 'keyholder', kind: 'travelMode', title: `Lockation: ${mode === 'vehicle' ? 'vehicle' : 'movement on foot'} detected`, message: `The wearer is ${text.on} (not allowed)${f.graceMinutes ? ` – ${f.graceMinutes} min grace` : ''}.`, key: `travel-forb:${mode}:${nowIso}` });
+  }
+  const v = ms.violation;
+  const since = Date.parse(v.since);
+  for (let steps = 0; steps < 10; steps++) {
+    const due = since + f.graceMinutes * MINUTE + v.penalties * f.repeatEveryMinutes * MINUTE;
+    if (due > now.getTime()) break;
+    const n = v.penalties + 1;
+    const cons = f.onDetected.filter((c) => appliesAt(c, n));
+    plan.addStable('travel.forbidden.onDetected', cons, `travel-forb:${mode}:${v.since}:${n}`);
+    plan.event(`${text.icon} Still ${text.on} – penalty ${n}${cons.length ? `: ${list(cons)}` : ''}.`);
+    v.penalties = n;
+  }
+}
+
+/** Time-based travel rules (after every observation and on every tick): staleness, required periods, forbidden modes. */
+function evalTravelRules(config: LockationConfig, state: LockationState, now: Date, plan: Planner) {
+  if (!config.rules.travel.enabled) return;
+  rollTravelDay(config, state, now);
+  const mo = state.travel.motion;
+  if (mo.mode !== 'still' && mo.lastAt && now.getTime() - Date.parse(mo.lastAt) > TRAVEL_MAX_GAP_MINUTES * MINUTE) {
+    mo.mode = 'still';
+    mo.since = now.toISOString();
+    mo.candidate = undefined;
+    mo.slowSince = undefined;
+  }
+  for (const m of TRAVEL_MODES) {
+    rollRequired(config, state, m, now, plan);
+    evalForbiddenMode(config, state, m, now, plan);
+  }
+}
+
+/** Next times the travel rules need an evaluation without a new location. */
+function travelDueTimes(config: LockationConfig, state: LockationState): number[] {
+  const t = config.rules.travel;
+  if (!t.enabled) return [];
+  const out: number[] = [];
+  const mo = state.travel.motion;
+  if (mo.mode !== 'still' && mo.lastAt) out.push(Date.parse(mo.lastAt) + TRAVEL_MAX_GAP_MINUTES * MINUTE + MINUTE);
+  for (const m of TRAVEL_MODES) {
+    const r = t[m].required;
+    const p = state.travel[m].period;
+    if (r.enabled && !p.done) out.push(Date.parse(state.startedAt) + (p.index + 1) * r.everyDays * 24 * 60 * MINUTE);
+    const f = t[m].forbidden;
+    const v = state.travel[m].violation;
+    if (f.enabled && v) out.push(Date.parse(v.since) + f.graceMinutes * MINUTE + v.penalties * f.repeatEveryMinutes * MINUTE);
+  }
+  return out;
+}
+
+/** End of the current required period of a mode (for the view). */
+export function travelPeriodEnd(config: LockationConfig, state: LockationState, mode: TravelMode): Date | undefined {
+  const r = config.rules.travel[mode].required;
+  const p = state.travel[mode].period;
+  if (!r.enabled || p.done) return undefined;
+  return new Date(Date.parse(state.startedAt) + (p.index + 1) * r.everyDays * 24 * 60 * MINUTE);
 }
 
 /** Track timed freezes so the tick can unfreeze them. */
@@ -1040,6 +1291,7 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
     }
   }
 
+  evalTravelRules(config, state, now, plan);
   trackFreeze(state, plan.list.filter((p) => p.source !== 'freeze.expired'), now);
   return { state, consequences: plan.list, events: plan.events, notices: plan.finish() };
 }
@@ -1097,6 +1349,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
   if (config.rules.surprise.enabled) for (const st of Object.values(state.surprise.zones)) if (st.active) push(Date.parse(st.active.until));
   for (const r of Object.values(state.toy.running)) push(Date.parse(r.resumeAt ?? r.refreshAt));
   for (const k of Object.values(state.toy.kept)) if (k.endsAt) push(Date.parse(k.endsAt));
+  for (const x of travelDueTimes(config, state)) push(x);
   const m = config.rules.mission;
   if (m.enabled) {
     const a = state.mission.active;

@@ -184,6 +184,35 @@ describe('session end', () => {
   });
 });
 
+describe('travel: forbidden vehicle over OwnTracks (F5)', () => {
+  it('detects a bus ride (OwnTracks vel), warns the wearer, tells the keyholder and penalises after the grace period', async () => {
+    fake.addSession('s1', {
+      ...config,
+      tracking: { ...(config as any).tracking, enabled: true },
+      rules: { ...config.rules, travel: { enabled: true, vehicle: { forbidden: { enabled: true, graceMinutes: 5, repeatEveryMinutes: 10, onDetected: [{ type: 'add_time', seconds: 1800 }] } } } },
+    } as any);
+    const p = await pair();
+    const w = await subscribe('wearer-token');
+    const k = await subscribe('kh-token');
+    ntfy.sent = [];
+    const north = (m: number) => ({ lat: HOME.lat + m / 111_195, lng: HOME.lng });
+    for (let i = 0; i <= 4; i++) {
+      now = new Date(at(0).getTime() + i * 30_000);
+      await post('/track/owntracks', { ...loc(north(i * 300), now), vel: 36 }, basic(p.username, p.password));
+    }
+    expect(ntfy.sent).toContainEqual(expect.objectContaining({ topic: w.topic, title: '🚗 Vehicle detected' }));
+    now = at(3);
+    await runCron(env, o(), 40, { full: false }); // keyholder notices go out with the cron
+    expect(ntfy.sent.some((n: any) => n.topic === k.topic && /vehicle detected/i.test(n.title + n.message))).toBe(true);
+    expect(fake.calls.some((c) => c.body?.action?.name === 'add_time')).toBe(false); // still in the grace period
+    now = at(6.5);
+    await post('/track/owntracks', { ...loc(north(4000), now), vel: 40 }, basic(p.username, p.password));
+    expect(fake.calls.some((c) => c.body?.action?.name === 'add_time' && c.body?.action?.params === 1800)).toBe(true);
+    const v = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(v.travel).toMatchObject({ mode: 'vehicle', modes: [{ mode: 'vehicle', forbidden: { active: true, penalties: 1 } }] });
+  });
+});
+
 describe('settings export of a running lock', () => {
   it('the keyholder gets the whole settings file (without the disclaimer acceptance); the wearer does not', async () => {
     const r = await post('/api/config/export', { mainToken: 'kh-token' });

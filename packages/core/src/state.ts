@@ -7,6 +7,18 @@ import { adjustForQuietHours, isInQuietHours, MINUTE } from './time.js';
 
 const iso = z.string();
 
+const TravelModeStateSchema = z
+  .object({
+    totalKm: z.number().default(0),
+    kmToday: z.number().default(0),
+    pendingKm: z.number().default(0),
+    /** Required distance: current period (index from the lock start) and its kilometres; `done` = no further period. */
+    period: z.object({ index: z.number().int().default(0), km: z.number().default(0), done: z.boolean().default(false) }).default({}),
+    /** Forbidden mode detected since; penalties applied so far. */
+    violation: z.object({ since: iso, penalties: z.number().int().default(0) }).optional(),
+  })
+  .default({});
+
 /** One required check-in deadline ("slot"): `*` = anywhere, else a zone id. */
 const SlotSchema = z.object({
   lastValidAt: iso.optional(),
@@ -55,12 +67,24 @@ export const LockationStateSchema = z.object({
       countByZone: z.record(z.number()).default({}),
     })
     .default({}),
+  /** F5 – travel: mode detection (anchor = last counted point) and the counters per mode. */
   travel: z
     .object({
-      pendingKm: z.number().default(0),
-      totalKm: z.number().default(0),
       day: z.string().default(''),
-      kmToday: z.number().default(0),
+      motion: z
+        .object({
+          mode: z.enum(['still', 'foot', 'vehicle']).default('still'),
+          since: iso.optional(),
+          lastAt: iso.optional(),
+          anchor: z.object({ lat: z.number(), lng: z.number(), at: iso, acc: z.number() }).optional(),
+          /** A first fast location, not yet confirmed as vehicle (a GPS outlier if the next one comes back). */
+          candidate: z.object({ lat: z.number(), lng: z.number(), at: iso, acc: z.number() }).optional(),
+          /** In a vehicle: slow since (back on foot after `backOnFootMinutes`). */
+          slowSince: iso.optional(),
+        })
+        .default({}),
+      foot: TravelModeStateSchema,
+      vehicle: TravelModeStateSchema,
     })
     .default({}),
   hunt: z

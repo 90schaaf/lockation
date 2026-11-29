@@ -75,7 +75,7 @@ export function diffConfig(before: LockationConfig, after: LockationConfig): str
   }
   if (R1.forbidden.enabled && !same(R0.forbidden.onEnter, R1.forbidden.onEnter)) out.push(`Forbidden zones penalty: ${cons(R1.forbidden.onEnter)}.`);
   if (R1.reward.enabled && !same(R0.reward, R1.reward) && R0.reward.enabled) out.push('Reward settings changed.');
-  if (R1.travel.enabled && !same(R0.travel, R1.travel) && R0.travel.enabled) out.push(`Travel goals: every ${R1.travel.stepKm} km: ${cons(R1.travel.onStep)}.`);
+  if (R1.travel.enabled && !same(R0.travel, R1.travel) && R0.travel.enabled) out.push('Travel rules changed (see the rules).');
   if (R1.hunt.enabled && R0.hunt.enabled && !same(R0.hunt, R1.hunt)) {
     // Never reveal hidden checkpoints – only say that something changed.
     if (!same(R0.hunt.checkpoints, R1.hunt.checkpoints)) out.push('Hunt checkpoints changed.');
@@ -106,5 +106,5 @@ export function diffConfig(before: LockationConfig, after: LockationConfig): str
 }
 
 function label(k: string): string {
-  return { required: 'Required zones', forbidden: 'Forbidden zones', reward: 'Reward zones', travel: 'Travel goals', hunt: 'Scavenger hunt', mission: 'Surprise missions', surprise: 'Surprise zones', toy: 'Toy control' }[k] ?? k;
+  return { required: 'Required zones', forbidden: 'Forbidden zones', reward: 'Reward zones', travel: 'Travel', hunt: 'Scavenger hunt', mission: 'Surprise missions', surprise: 'Surprise zones', toy: 'Toy control' }[k] ?? k;
 }
