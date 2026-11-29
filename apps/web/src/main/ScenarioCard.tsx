@@ -95,6 +95,16 @@ export function ScenarioCard({ view, backend, onView, onError }: { view: Session
               </button>
             </>
           )}
+          {S.actions.includes('giveUp') && a && (
+            <button
+              class="danger"
+              disabled={busy}
+              data-testid="scenario-give-up"
+              onClick={() => confirm(`Give up "${a.name}"?\n\nThis costs: ${a.giveUpCost ?? 'nothing'}.`) && act(() => backend.scenarioAction({ type: 'giveUp' }))}
+            >
+              🏳 Give up this scenario
+            </button>
+          )}
           {S.actions.includes('end') && a && (
             <button disabled={busy} data-testid="scenario-end" onClick={() => confirm(`End "${a.name}"?`) && act(() => backend.scenarioAction({ type: 'end' }))}>
               End{S.useBase ? ' (back to the base)' : ''}
@@ -110,7 +120,7 @@ export function ScenarioCard({ view, backend, onView, onError }: { view: Session
             {S.history.map((h) => (
               <li key={h.at}>
                 {h.name} – {clockTime(h.at, view.timezone, now)} {BY[h.by] ?? h.by}
-                {h.endedAt ? `, ended ${clockTime(h.endedAt, view.timezone, now)}` : ' (active)'}
+                {h.endedAt ? `, ${h.gaveUp ? 'given up' : 'ended'} ${clockTime(h.endedAt, view.timezone, now)}` : ' (active)'}
               </li>
             ))}
           </ul>

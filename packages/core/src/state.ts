@@ -190,7 +190,7 @@ export const LockationStateSchema = z.object({
       /** Places of the scenarios the wearer confirmed (position keys) – only those scenarios are drawn. */
       confirmedPlaces: z.array(z.string()).max(1000).default([]),
       placesConfirmedAt: iso.optional(),
-      history: z.array(z.object({ id: z.string(), name: z.string(), at: iso, endedAt: iso.optional(), by: z.string() })).max(50).default([]),
+      history: z.array(z.object({ id: z.string(), name: z.string(), at: iso, endedAt: iso.optional(), by: z.string(), gaveUp: z.boolean().optional() })).max(50).default([]),
     })
     .default({}),
   checkinCount: z.number().default(0),

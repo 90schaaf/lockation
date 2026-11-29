@@ -212,3 +212,39 @@ describe('F28 files and packs', () => {
     expect(summarizeScenario(gym.config)).toBe('1 zone: 🏆 Gym');
   });
 });
+
+describe('F28 giving up a scenario', () => {
+  const quitter = ScenarioSchema.parse({ ...gym, onGiveUp: [addHour] });
+  const hunt = ScenarioSchema.parse({ id: 'hunt', name: 'Hunt day', config: { rules: { hunt: { enabled: true, checkpoints: [{ id: 'c1', name: 'C1', ...GYM, radiusM: 80 }] } } } });
+  const list = [quitter, house, hunt];
+  const confirmedAll = () => {
+    const s = initialState(lock, T0);
+    s.scenario.confirmedPlaces = unconfirmedScenarioPlaces(list, s, false).map((p) => p.key);
+    return s;
+  };
+
+  it('self-locks: always; other locks only when the keyholder allows it', () => {
+    const s = switchScenario(lock, list, confirmedAll(), 'gym', 'start', ctx(T0)).state;
+    expect(allowedScenarioActions(lock, s, 'wearer', true, list)).toContain('giveUp');
+    expect(allowedScenarioActions(lock, s, 'wearer', false, list)).not.toContain('giveUp');
+    const allow = { ...lock, scenarios: { ...lock.scenarios, wearerCanGiveUp: true } };
+    expect(allowedScenarioActions(allow, s, 'wearer', false, list)).toContain('giveUp');
+    expect(allowedScenarioActions(allow, s, 'keyholder', false, list)).not.toContain('giveUp');
+    expect(() => applyScenarioAction(lock, list, s, { type: 'giveUp' }, 'wearer', false, ctx(T0))).toThrow(ScenarioNotAllowed);
+  });
+
+  it('the punishment instead of "when it ends"; works while a hunt runs; then the next draw', () => {
+    const allow = { ...lock, scenarios: { ...lock.scenarios, wearerCanGiveUp: true } };
+    const s = switchScenario(allow, list, confirmedAll(), 'gym', 'start', ctx(T0)).state;
+    const r = applyScenarioAction(allow, list, s, { type: 'giveUp' }, 'wearer', false, ctx(minutes(T0, 10)));
+    expect(r.consequences.map((c) => c.consequence)).toEqual([addHour]); // not gym's onEnd (remove 1h)
+    expect(r.events.join(' ')).toMatch(/gave up the scenario "Gym day"/);
+    expect(r.notices.map((n) => n.title)).toContain('Lockation: scenario given up');
+    expect(r.state.scenario.history[0]).toMatchObject({ id: 'gym', gaveUp: true });
+    expect(r.state.scenario.activeId).not.toBe('gym'); // afterTimer: draw
+    const h = switchScenario(allow, list, confirmedAll(), 'hunt', 'start', ctx(T0)).state; // the hunt runs
+    expect(applyScenarioAction(allow, list, h, { type: 'giveUp' }, 'wearer', false, ctx(minutes(T0, 5))).state.scenario.activeId).not.toBe('hunt');
+    const toBase = { ...allow, scenarios: { ...allow.scenarios, afterTimer: 'base' as const } };
+    expect(applyScenarioAction(toBase, list, s, { type: 'giveUp' }, 'wearer', false, ctx(minutes(T0, 10))).state.scenario.activeId).toBeUndefined();
+  });
+});

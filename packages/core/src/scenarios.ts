@@ -13,7 +13,7 @@ import type { EvalContext, EvalResult, Notice, PlannedConsequence } from './engi
 import { initialState, type LockationState } from './state.js';
 import { localParts, MINUTE, parseHHMM, zonedWallTimeToUtc } from './time.js';
 
-export type ScenarioTrigger = 'start' | 'schedule' | 'random' | 'keyholder' | 'wearer' | 'timer' | 'wheel';
+export type ScenarioTrigger = 'start' | 'schedule' | 'random' | 'keyholder' | 'wearer' | 'timer' | 'wheel' | 'giveUp';
 
 const BY: Record<ScenarioTrigger, string> = {
   start: 'at the lock start',
@@ -23,6 +23,7 @@ const BY: Record<ScenarioTrigger, string> = {
   wearer: 'by the wearer',
   timer: 'after the timer',
   wheel: 'by the wheel of fortune',
+  giveUp: 'after the wearer gave up',
 };
 
 /** A scenario's settings file on top of the lock: everything applies, except timezone, privacy, disclaimer and scenarios. */
@@ -148,6 +149,7 @@ export function switchScenario(
   toId: string | null,
   by: ScenarioTrigger,
   ctx: EvalContext,
+  opts: { giveUp?: boolean } = {},
 ): EvalResult {
   const now = ctx.now;
   const S = global.scenarios;
@@ -156,7 +158,8 @@ export function switchScenario(
   const next = toId ? scenarios.find((s) => s.id === toId) : undefined;
   if (toId && !next) throw new ScenarioBlocked(`Unknown scenario "${toId}".`);
   // At the lock start nothing runs yet (an auto-started hunt of the base has just been created).
-  const busy = by === 'start' ? undefined : scenarioBusy(oldConfig, prev);
+  // Giving up always works: what still runs simply ends with the scenario.
+  const busy = by === 'start' || opts.giveUp ? undefined : scenarioBusy(oldConfig, prev);
   if (busy && S.whileBusy === 'block') throw new ScenarioBlocked(`The scenario cannot change now – ${busy}.`);
 
   const consequences: PlannedConsequence[] = [];
@@ -164,7 +167,11 @@ export function switchScenario(
   const notices: Notice[] = [];
   const key = `${ctx.sessionId}:scenario:${now.toISOString()}`;
   const add = (source: string, cs: Consequence[]) => cs.forEach((c, i) => consequences.push({ consequence: c, source, idempotencyKey: `${key}:${source}:${i}` }));
-  if (old) {
+  if (old && opts.giveUp) {
+    add('scenario.onGiveUp', old.onGiveUp);
+    events.push(`🏳 The wearer gave up the scenario "${old.name}"${old.onGiveUp.length ? `: ${list(old.onGiveUp)}` : ''}.`);
+    notices.push({ audience: 'keyholder', kind: 'scenario', title: 'Lockation: scenario given up', message: `The wearer gave up "${old.name}"${old.onGiveUp.length ? ` – ${list(old.onGiveUp)}` : ''}.`, priority: 'default', key: `scenario:giveup:${now.toISOString()}` });
+  } else if (old) {
     add('scenario.onEnd', old.onEnd);
     events.push(`🎲 Scenario "${old.name}" ended${old.onEnd.length ? `: ${list(old.onEnd)}` : ''}.`);
   }
@@ -181,7 +188,7 @@ export function switchScenario(
   state.scenario.endsAt = next?.timerMinutes ? new Date(now.getTime() + next.timerMinutes * MINUTE).toISOString() : undefined;
   const last = state.scenario.history.at(-1);
   const history = [...state.scenario.history];
-  if (last && !last.endedAt) history[history.length - 1] = { ...last, endedAt: now.toISOString() };
+  if (last && !last.endedAt) history[history.length - 1] = { ...last, endedAt: now.toISOString(), ...(opts.giveUp ? { gaveUp: true } : {}) };
   if (next) history.push({ id: next.id, name: next.name, at: now.toISOString(), by });
   state.scenario.history = history.slice(-50);
   const newConfig = scenarioConfig(global, scenarios, state);
@@ -302,7 +309,7 @@ export function evaluateScenarioTick(global: LockationConfig, scenarios: Scenari
 }
 
 /** Who may do what with the scenarios right now. */
-export type ScenarioAction = { type: 'draw' } | { type: 'pick'; id: string } | { type: 'end' } | { type: 'confirmPlaces' };
+export type ScenarioAction = { type: 'draw' } | { type: 'pick'; id: string } | { type: 'end' } | { type: 'confirmPlaces' } | { type: 'giveUp' };
 
 export function allowedScenarioActions(global: LockationConfig, state: LockationState, role: 'wearer' | 'keyholder', selfLock: boolean, scenarios: Scenario[] = []): ScenarioAction['type'][] {
   if (!global.scenarios.enabled) return [];
@@ -315,6 +322,8 @@ export function allowedScenarioActions(global: LockationConfig, state: Lockation
     if (drawable) out.push('draw', 'pick');
     if (state.scenario.activeId) out.push('end');
   } else if (role === 'wearer' && T.wearer && !state.scenario.activeId && drawable) out.push('draw');
+  // Giving up: always on self-locks, otherwise when the keyholder allows it.
+  if (role === 'wearer' && state.scenario.activeId && (selfLock || global.scenarios.wearerCanGiveUp)) out.push('giveUp');
   return out;
 }
 
@@ -352,6 +361,14 @@ export function applyScenarioAction(
       }
     }
     return { state, consequences: [], events, notices };
+  }
+  if (action.type === 'giveUp') {
+    // Like a timer that ran out: the next scenario, or back to the normal setup.
+    const pool = drawableScenarios(scenarios, prev, selfLock);
+    const next = global.scenarios.afterTimer === 'draw' && pool.length ? (drawScenario(pool, prev, rng)?.id ?? null) : null;
+    const r = switchScenario(global, scenarios, prev, next, 'giveUp', ctx, { giveUp: true });
+    planScenarioTriggers(global, r.state, ctx.now, rng);
+    return r;
   }
   if (!scenarios.length) throw new ScenarioBlocked('There are no scenarios.');
   const pool = drawableScenarios(scenarios, prev, selfLock);

@@ -134,7 +134,11 @@ export function ScenariosTab({ config, edit, commands, scenarios, demo }: TabPro
           <input type="checkbox" checked={T.wearer} onChange={(e) => edit((d) => { d.scenarios.triggers.wearer = checked(e); })} />
           The wearer can draw the next scenario while none is active
         </label>
-        <span class="small muted">Weighted draw – never the same scenario twice in a row.</span>
+        <label class="check">
+          <input type="checkbox" checked={S.wearerCanGiveUp} onChange={(e) => edit((d) => { d.scenarios.wearerCanGiveUp = checked(e); })} />
+          The wearer can give up the active scenario – with that scenario's "when given up" consequences (self-locks: always)
+        </label>
+        <span class="small muted">Weighted draw – never the same scenario twice in a row. After giving up: like a timer that ran out (see below).</span>
       </div>
 
       <h3>Between and while switching</h3>
@@ -185,9 +189,10 @@ function ScenarioRow({ s, commands, update, remove, replace }: { s: Scenario; co
         <span>🕵️ <strong>Mystery</strong> – only name and description; the zones are shown without their roles</span>
       </label>
       <details class="small">
-        <summary>When it starts / ends ({s.onStart.length + s.onEnd.length})</summary>
+        <summary>When it starts / ends / is given up ({s.onStart.length + s.onEnd.length + s.onGiveUp.length})</summary>
         <ConsequenceEditor label="When it starts" value={s.onStart} commands={commands} onChange={(v) => update((x) => { x.onStart = v; })} />
         <ConsequenceEditor label="When it ends" value={s.onEnd} commands={commands} onChange={(v) => update((x) => { x.onEnd = v; })} />
+        <ConsequenceEditor label="When the wearer gives it up (instead of “when it ends”)" value={s.onGiveUp} commands={commands} onChange={(v) => update((x) => { x.onGiveUp = v; })} />
       </details>
       <div class="row">
         <button onClick={() => downloadSettingsFile(scenarioFile(s), `${s.name}.json`)} title="Download the settings file – edit it in the normal setup and replace it here">⬇ Download</button>

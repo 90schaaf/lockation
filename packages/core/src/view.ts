@@ -361,7 +361,7 @@ export interface BuildViewInput {
 
 /** F28 – the scenario part of the lock page. */
 export interface ScenarioView {
-  active?: { id: string; name: string; icon?: string; description?: string; since?: string; endsAt?: string; mystery: boolean; rulesHidden: boolean };
+  active?: { id: string; name: string; icon?: string; description?: string; since?: string; endsAt?: string; mystery: boolean; rulesHidden: boolean; giveUpCost?: string };
   /** No scenario active: the base rules apply (`useBase`) or nothing but the global settings. */
   base: boolean;
   useBase: boolean;
@@ -374,7 +374,7 @@ export interface ScenarioView {
   placesToConfirm?: { name: string; lat: number; lng: number; radiusM: number }[];
   /** The wearer confirmed all places (self-locks: always). */
   placesConfirmed: boolean;
-  history: { name: string; at: string; endedAt?: string; by: string }[];
+  history: { name: string; at: string; endedAt?: string; by: string; gaveUp?: boolean }[];
 }
 
 const reachNote = (ack: { reasons: string[] } | undefined) => (ack ? `${ack.reasons.join(', ')} – confirmed as intentional by the keyholder` : undefined);
@@ -445,7 +445,7 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
     const next = [state.scenario.nextScheduledAt, state.scenario.nextRandomAt].filter(Boolean).sort()[0];
     const unconfirmed = unconfirmedScenarioPlaces(scenarios ?? [], state, isSelfLock);
     view.scenario = {
-      ...(sc ? { active: { id: sc.id, name: sc.name, icon: sc.icon, description: sc.description, since: state.scenario.since, endsAt: state.scenario.endsAt, mystery: sc.mystery, rulesHidden: hidden } } : {}),
+      ...(sc ? { active: { id: sc.id, name: sc.name, icon: sc.icon, description: sc.description, since: state.scenario.since, endsAt: state.scenario.endsAt, mystery: sc.mystery, rulesHidden: hidden, giveUpCost: sc.onGiveUp.length ? sc.onGiveUp.map(describeConsequence).join(', ') : 'nothing' } } : {}),
       base: !sc,
       useBase: global.scenarios.useBase,
       actions: role === 'wearer' || role === 'keyholder' ? allowedScenarioActions(global, state, role, isSelfLock, scenarios ?? []) : [],
@@ -455,7 +455,7 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
       ...(role === 'keyholder' && !isSelfLock
         ? { list: (scenarios ?? []).map((x) => ({ id: x.id, name: x.name, icon: x.icon, weight: x.weight, timerMinutes: x.timerMinutes, mystery: x.mystery })), nextDrawAt: next }
         : {}),
-      history: state.scenario.history.slice(-10).reverse().map((h) => ({ name: h.name, at: h.at, endedAt: h.endedAt, by: h.by })),
+      history: state.scenario.history.slice(-10).reverse().map((h) => ({ name: h.name, at: h.at, endedAt: h.endedAt, by: h.by, gaveUp: h.gaveUp })),
     };
   }
   const la = state.lastAccepted;

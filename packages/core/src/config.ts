@@ -447,6 +447,8 @@ export const ScenarioSettingsSchema = z
     whileBusy: z.enum(['block', 'end']).default('block'),
     /** Applied when a switch ends something that was still running (`whileBusy: end`). */
     onForcedEnd: ConsequenceListSchema,
+    /** The wearer may give up the active scenario (self-locks: always). */
+    wearerCanGiveUp: z.boolean().default(false),
   })
   .default({});
 export type ScenarioSettings = z.infer<typeof ScenarioSettingsSchema>;
@@ -470,6 +472,8 @@ export const ScenarioSchema = z.object({
   mystery: z.boolean().default(false),
   onStart: ConsequenceListSchema,
   onEnd: ConsequenceListSchema,
+  /** When the wearer gives it up (instead of `onEnd`). */
+  onGiveUp: ConsequenceListSchema,
   /** The settings file (validated like a configuration). */
   config: z.lazy((): z.ZodType<LockationConfig, z.ZodTypeDef, unknown> => LockationConfigSchema),
 });

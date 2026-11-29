@@ -23,7 +23,7 @@ const bodies = {
   configSave: z.object({ configToken: z.string().min(1), config: z.unknown(), scenarios: z.unknown().optional() }),
   scenario: z.object({
     mainToken: z.string().min(1),
-    action: z.union([z.object({ type: z.literal('draw') }), z.object({ type: z.literal('end') }), z.object({ type: z.literal('confirmPlaces') }), z.object({ type: z.literal('pick'), id: z.string().min(1).max(40) })]),
+    action: z.union([z.object({ type: z.literal('draw') }), z.object({ type: z.literal('end') }), z.object({ type: z.literal('confirmPlaces') }), z.object({ type: z.literal('giveUp') }), z.object({ type: z.literal('pick'), id: z.string().min(1).max(40) })]),
   }),
   capabilities: z.object({ mainToken: z.string().optional(), configToken: z.string().optional() }),
   tracking: z.object({ mainToken: z.string().min(1) }),

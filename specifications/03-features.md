@@ -497,7 +497,7 @@ rejected. 3. An impossible jump is handled per `onImplausible`. 4. `random` uses
 Up to **30 scenarios** per lock; Lockation draws one, it applies for a while, the next follows.
 
 - **A scenario is a settings file** (F24 export of a normal setup) plus `{id, name, icon?, description?, weight,
-  timerMinutes?, showRules, mystery, onStart, onEnd}`. While active, the **whole file applies** – except `timezone`,
+  timerMinutes?, showRules, mystery, onStart, onEnd, onGiveUp}`. While active, the **whole file applies** – except `timezone`,
   `privacy`, `disclaimer` and `scenarios`, which come from the lock (`withScenario`). A file's own `disclaimer` /
   `scenarios` are dropped on import.
 - **Import:** several settings files at once (each → one scenario, named after the file) or a **pack**
@@ -523,6 +523,9 @@ Up to **30 scenarios** per lock; Lockation draws one, it applies for a while, th
   (`confirmPlaces`). Only scenarios whose places are all confirmed are drawn (`drawableScenarios`, position keys in
   `state.scenario.confirmedPlaces`); a replaced file with new places waits for a new confirmation. With "at the start",
   confirming draws the first scenario. Self-locks skip this. The keyholder sees whether the places are confirmed.
+- **Giving up:** the wearer may give up the active scenario – always on self-locks, otherwise with
+  `scenarios.wearerCanGiveUp`. The scenario's `onGiveUp` applies instead of `onEnd`; running hunts / missions / holds
+  end without `onForcedEnd`; then like a timer that ran out (`afterTimer`). Keyholder notice, history entry `gaveUp`.
 - **Visibility:** the wearer always sees name, icon, description and timer (lock-page card, push on every draw); the
   rules unless `showRules` is off; **mystery** hides the rules and shows zones without roles. The keyholder sees
   everything plus the next draw time.
@@ -532,7 +535,7 @@ Up to **30 scenarios** per lock; Lockation draws one, it applies for a while, th
 - **API:** `/api/config/get|save` carry `scenarios`; `/api/scenario {mainToken, action: draw | pick {id} | end |
   confirmPlaces}`. Keyholder notice kind `scenario`.
 
-**Later:** success / failure, giving up, unlock after X scenarios, deck mode, reroll tokens (incl. the wheel of
+**Later:** success / failure, unlock after X scenarios, deck mode, reroll tokens (incl. the wheel of
 fortune), voting with Chaster login.
 
 AC: 1. An imported settings file applies completely while its scenario is active (timezone / privacy from the lock).

@@ -31,7 +31,7 @@ Per scenario:
 
 - **name, icon, description** (shown to the wearer), **weight** (higher = more likely), optional **timer**;
 - whether the wearer **sees its rules**, or 🕵️ **mystery** – only name and description, the zones without their roles;
-- consequences **when it starts / ends**;
+- consequences **when it starts / ends** and **when the wearer gives it up** (instead of "when it ends");
 - **⬇ Download** the file, edit it in the normal setup, **⟳ Replace file** – name, weight and the rest stay.
 
 **⬇ Export all as a pack** saves all scenarios in one file (`lockation-scenarios.json`) – import it into the next lock in
@@ -44,6 +44,9 @@ Any combination of: **at the start** · **on a schedule** (every day at a time, 
 same twice in a row.
 
 - A scenario lasts until the next draw or until its **timer** runs out (then the next one, or back to the normal setup).
+- **Giving up:** on self-locks the wearer can always give up the active scenario (🏳 on the lock page); on other locks
+  only if the keyholder allows it. That scenario's "when given up" consequences apply, whatever still runs (hunt,
+  mission) ends, and it continues like after a timer. The keyholder is notified.
 - The **normal setup** of the lock (the other tabs) applies while no scenario is active – or nothing, if you switch it
   off.
 - On a switch the rules **start fresh** (deadlines, hunt, missions, surprise zones, travel periods). While a hunt, a
