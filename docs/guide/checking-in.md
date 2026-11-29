@@ -15,7 +15,7 @@ See [Background tracking](./background-tracking#live-tracking-only).
 
 - **Required check-in card** – countdown to the next deadline.
 - **Scavenger hunt card** – progress, the current hint and, depending on settings, how far away you are.
-- **Travel card** – kilometres until the next travel goal.
+- **Travel card** – the current mode (🧍 / 🚶 / 🚗), kilometres per mode, the next goal, the required distance and a vehicle warning.
 - **📍 Check in now** – sends your current position once.
 - **🧭 Submit hunt guess here** – only during a hunt: says *"I think the checkpoint is here"*.
   A wrong guess may cost time. A normal check-in never counts as a wrong guess,

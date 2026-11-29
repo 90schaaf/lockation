@@ -63,22 +63,34 @@ Being in a reward zone runs the reward (rule list + the zone's extra reward). Pe
 per day** and a **minimum stay** (with background tracking, e.g. 45 min at the gym). The rule's *maximum per day* is an overall
 cap across all reward zones (lock timezone).
 
-## Travel goals
+## Travel
 
-The straight-line distance between two accepted check-ins (or background updates) is added up.
+Lockation tells **🚶 on foot** (walking, running) from **🚗 vehicle** (bike, e-scooter, bus, tram, car, train, …) and
+counts only real movement. It uses **background tracking** (OwnTracks) – switching on travel switches it on; manual
+check-ins do not count.
 
-| Setting | Meaning |
+**What counts**
+
+- Locations worse than **±50 m** are ignored.
+- A location counts once it is at least **50 m** from the last counted point – more with poor accuracy (both accuracy
+  circles doubled). Standing still with GPS wobble adds nothing.
+- After **15 min** without a location the stretch is not counted (it could have been a bus).
+- **Faster than 15 km/h** = vehicle (bikes too; very fast runners may be detected as a vehicle). The phone's own GPS
+  speed is used when OwnTracks sends it. A vehicle is confirmed after two fast locations in a row (200 m) – a single GPS
+  jump never is.
+- Stops in a vehicle (bus stop, traffic jam, a train in a station) still count as vehicle; after **3 min** slow the
+  wearer is on foot again. Both values can be changed under *Advanced*.
+
+**Rules per mode** (any combination)
+
+| Rule | Meaning |
 |---|---|
-| **Step size** | How many km earn **one** reward. Every full step runs the consequences once; leftover distance carries over. |
-| **Max per check-in** | How many km a **single** check-in may add at most – so one big jump (train, car, cheating) can't collect many rewards at once. |
-| **Daily cap** | How many km count per day in total (lock timezone). |
+| **Goals** | Every *X* km in this mode the consequences run once (time consequences multiplied by the goals reached at once); leftover distance carries over. Optional daily cap. |
+| **Required distance** | At least *X* km in this mode per period of *N* days (24 h each, from the lock start) – or only once, within the first period. Missed → the consequences, optionally per missing km (1.3 km missing → 2×). |
+| **Forbidden** (vehicle) | Travelling by vehicle is punished: optionally a warning first (the wearer can get off), then the penalty and repeats every *N* minutes while it lasts. Optional allowed times (e.g. the commute) and an allowance of *X* km per day. The keyholder is notified. |
 
-Example with step size **1 km** and max per check-in **3 km**:
-
-- Moved 2.5 km between two check-ins → 2.5 km counted → **2 rewards**, 0.5 km carried over.
-- Took a 40 km train ride → only **3 km** counted → **3 rewards**, not 40.
-
-Time amounts are multiplied by the number of steps. Movements flagged as implausible never count.
+The lock page shows the current mode, the kilometres per mode, the progress of the required distance and an active
+vehicle warning. The history notes "🚗 Vehicle detected" and "🚶 On foot again".
 
 ## Scavenger hunt
 

@@ -2,6 +2,11 @@
 
 ## 2026-11-29
 
+- **Travel on foot / by vehicle (F5):** replaces "every accepted location adds its straight-line distance". GPS-noise
+  filter (±50 m, 50 m / doubled-accuracy minimum step, 15-min gaps), mode detection (vehicle over 15 km/h, confirmed by
+  two fast locations / 200 m, OwnTracks `vel`, 3 min slow = on foot again); per mode goals, a required distance per
+  period and "forbidden" (grace, repeats, allowed windows, daily allowance; editor: vehicles only); keyholder switch
+  `travelMode`; travel needs background tracking (OwnTracks *move*). Manual check-ins no longer count.
 - **Export settings while the lock runs (F24):** "💾 Export settings" in the rules card of the lock page (keyholder, or the
   wearer of a self-lock); `POST /api/config/export`. The download helper moved to `lib/settings-file.ts`.
 - **Demo bar:** an icon on every button.

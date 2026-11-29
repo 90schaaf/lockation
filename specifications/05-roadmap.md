@@ -37,6 +37,8 @@ Feature IDs refer to [03-features.md](03-features.md); details of past changes a
 |---|---|
 | Toy control via XToys (F27) | 1. ✅ Lockation XToys proxy script + toy test page (`toys.html`, demo panel) (browser requests, Android background and several toys confirmed) · 2. ✅ connection in a lock, consequence type `toy` incl. intensity changes, wearer limits, emergency stop · 3. ✅ toy actions that keep running (until leaving / back / released / for N minutes, stronger over time) with dead-man's switch |
 | Toy liveness check (F27, later) | WebSocket ping / pong with the XToys script, optional "toy required" rule – on hold |
+| Travel on foot / by vehicle (F5) | ✅ GPS-noise filter, mode detection, goals / required distance / forbidden per mode · later: hunts and missions "on foot only", predefined trips between zones |
+| Travel thresholds on real devices | Check walking / running / bus / train with OwnTracks on Android and iPhone (move mode interval, `vel`) |
 
 ## Open
 

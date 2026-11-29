@@ -12,6 +12,7 @@ import { ToyCard } from './ToyCard.js';
 import { SurpriseHoldCard, surpriseCircle } from './SurpriseCard.js';
 import { NotificationsCard } from './NotificationsCard.js';
 import { TrackingCard } from './TrackingCard.js';
+import { TravelCard } from './TravelCard.js';
 
 const REASON_TEXT: Record<string, string> = {
   rate_limited: 'Too many check-ins in a short time.',
@@ -383,15 +384,7 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
           </div>
         )}
 
-        {view.travel && (
-          <div class="card">
-            <h2>🚶 Travel</h2>
-            <div class="progress"><span style={{ width: `${Math.min(100, (view.travel.pendingKm / view.travel.stepKm) * 100)}%` }} /></div>
-            <p class="small muted">
-              {view.travel.pendingKm.toFixed(2)} / {view.travel.stepKm} km to next goal · total {view.travel.totalKm.toFixed(2)} km · today {view.travel.kmToday.toFixed(1)} / {view.travel.dailyCapKm} km
-            </p>
-          </div>
-        )}
+        {view.travel && <TravelCard view={view} />}
 
         <TrackingCard view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />
         {view.toys && <ToyCard view={view} backend={backend} mock={mock} onView={setView} onError={(message) => setError({ message })} />}

@@ -63,7 +63,7 @@ describe('config page tabs', () => {
       ['Required', /Required zones/],
       ['Forbidden', /Forbidden zones/],
       ['Reward', /Reward zones/],
-      ['Travel', /Travel goals/],
+      ['Travel', /tells walking from a vehicle/],
       ['Hunt', /Scavenger hunt/],
       ['Tracking', /Check-ins & background tracking/],
       ['Notifications', /Keyholder – notify me about/],
@@ -82,7 +82,7 @@ describe('config page tabs', () => {
 
   it('keeps the exports the tests rely on reachable from ConfigApp', async () => {
     const m = await import('../src/config/ConfigApp.js');
-    for (const k of ['ConfigApp', 'travelExample', 'importConfigText', 'checkinMode', 'setCheckinMode', 'SettingsFile', 'ReachNote'] as const) expect(typeof m[k]).toBe('function');
+    for (const k of ['ConfigApp', 'importConfigText', 'checkinMode', 'setCheckinMode', 'SettingsFile', 'ReachNote'] as const) expect(typeof m[k]).toBe('function');
   });
 });
 

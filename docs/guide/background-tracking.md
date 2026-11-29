@@ -64,7 +64,7 @@ username and password shown.
 | Forbidden zones | A timeline: warning after 2 min, first penalty after 10 min, then every 5 min while you stay (adjustable) – see [Rules explained](./rules#forbidden-zones). |
 | Reward zones | Can require a **minimum stay**, e.g. 45 minutes at the gym. |
 | "Must stay inside" windows | Between e.g. 22:00 and 06:00 you must stay inside one of the required zones with an active window. |
-| Travel goals | Counts your real route, not only the straight line between check-ins. |
+| Travel | Needed: tells walking from a vehicle and counts your real route. |
 | Scavenger hunt | Walking into a checkpoint completes it automatically; visible checkpoints are reported by OwnTracks the moment you arrive. Background updates are never wrong guesses. |
 
 **Missing signal:** if Lockation receives no location for the configured time (phone off, app stopped,

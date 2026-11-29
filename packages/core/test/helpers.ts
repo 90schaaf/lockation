@@ -1,5 +1,7 @@
 import {
   evaluateCheckin,
+  evaluateTick,
+  evaluateTracked,
   initialState,
   parseConfig,
   type CheckinPurpose,
@@ -54,6 +56,18 @@ export class Sim {
       { now: at, sessionId: 's1', evalId: `c${++this.n}`, rng: opts.rng ?? (() => 0.99) },
       opts.purpose ?? 'general',
     );
+    this.state = res.state;
+    return res;
+  }
+  /** A background (OwnTracks) location. */
+  track(p: { lat: number; lng: number }, at: Date, opts: { accuracy?: number; speedKmh?: number } = {}) {
+    const fix: Fix = { ...fixAt(p, at, opts.accuracy ?? 10), ...(opts.speedKmh !== undefined ? { speedKmh: opts.speedKmh } : {}) };
+    const res = evaluateTracked(this.config, this.state, { fix }, { now: at, sessionId: 's1', evalId: `t${++this.n}`, rng: () => 0.99 });
+    this.state = res.state;
+    return res;
+  }
+  tick(at: Date) {
+    const res = evaluateTick(this.config, this.state, { now: at, sessionId: 's1', evalId: `k${++this.n}`, rng: () => 0.99 });
     this.state = res.state;
     return res;
   }

@@ -34,7 +34,6 @@ import { TravelTab } from './tabs/TravelTab.js';
 import { ZonesTab } from './tabs/ZonesTab.js';
 
 export { ReachNote } from './shared.js';
-export { travelExample } from './tabs/TravelTab.js';
 export { importConfigText, SettingsFile } from './tabs/FileTab.js';
 export { checkinMode, setCheckinMode, type CheckinMode } from './tabs/TrackingTab.js';
 

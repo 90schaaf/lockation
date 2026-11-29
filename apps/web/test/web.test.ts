@@ -200,16 +200,19 @@ describe('F16 live tracking only in the demo backend', () => {
   });
 });
 
-describe('travel tab example', () => {
-  it('explains step size vs. max per check-in with the current values', async () => {
-    const { travelExample } = await import('../src/config/ConfigApp.js');
-    expect(travelExample(1, 3)).toBe(
-      'Example: moving 2.5 km between two check-ins counts 2.5 km → 2 rewards, 0.5 km carried over. A 40 km train ride counts only 3 km → 3 rewards.',
-    );
-    expect(travelExample(2, 3)).toBe(
-      'Example: moving 5 km between two check-ins counts 3 km → 1 reward, 1 km carried over. A 40 km train ride counts only 3 km → 1 reward.',
-    );
-    expect(travelExample(0, 3)).toBe('');
+describe('travel in the demo (F5)', () => {
+  it('shows the mode and, per mode, goals, required distance and the forbidden vehicle', async () => {
+    const { MockBackend } = await import('../src/lib/mock-backend.js');
+    const m = new Map<string, string>();
+    const b = new MockBackend({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) });
+    const v = await b.session();
+    expect(v.travel?.mode).toBe('still');
+    expect(v.travel?.modes.map((x) => x.mode)).toEqual(['foot', 'vehicle']);
+    expect(v.travel?.modes[0]).toMatchObject({ goal: { stepKm: 1 }, required: { km: 2, doneKm: 0 } });
+    expect(v.travel?.modes[1]).toMatchObject({ forbidden: { active: false, graceMinutes: 5 } });
+    const rules = v.rules.find((r) => r.rule === 'travel')!.lines.join(' ');
+    expect(rules).toMatch(/Travelling by vehicle is not allowed/);
+    expect(rules).toMatch(/At least 2 km on foot every day/);
   });
 });
 

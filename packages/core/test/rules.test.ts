@@ -109,38 +109,139 @@ describe('F4 reward zones', () => {
   });
 });
 
-describe('F5 travel goals', () => {
-  const config = cfg({
-    rules: { travel: { enabled: true, stepKm: 1, maxKmPerCheckin: 5, dailyCapKm: 6, onStep: [{ type: 'remove_time', seconds: 600 }, { type: 'log', message: 'step' }] } },
-    antiCheat: { maxSpeedKmh: 1000 },
+describe('F5 travel: on foot and by vehicle', () => {
+  const minus10 = { type: 'remove_time' as const, seconds: 600 };
+  const travelCfg = (rules: Record<string, unknown>) => cfg({ tracking: { enabled: true }, rules: { travel: { enabled: true, ...rules } } });
+  const goals = travelCfg({ foot: { goals: { enabled: true, stepKm: 1, onStep: [minus10, { type: 'log', message: 'step' }] } }, vehicle: { goals: { enabled: true, stepKm: 5, onStep: [addHour] } } });
+  const sec = (s: number) => new Date(T0.getTime() + s * 1000);
+  /** Walk / drive north: `metres` in total at `kmh`, one location every `every` seconds. */
+  function move(sim: Sim, from: { lat: number; lng: number }, startS: number, metres: number, kmh: number, every: number, accuracy = 10) {
+    const step = (kmh / 3.6) * every;
+    let s = startS;
+    let p = from;
+    for (let m = step; m <= metres + 1e-6; m += step) {
+      s += every;
+      p = north(from, m);
+      sim.track(p, sec(s), { accuracy });
+    }
+    return { at: s, p };
+  }
+
+  it('needs background tracking and at least one rule', () => {
+    expect(() => cfg({ rules: { travel: { enabled: true, foot: { goals: { enabled: true } } } } })).toThrow(/background tracking/);
+    expect(() => travelCfg({})).toThrow(/at least one goal/);
   });
-  it('AC1 counts steps, scales time, carries remainder', () => {
+
+  it('AC1 standing still with ±40 m jitter adds nothing', () => {
+    const sim = new Sim(goals);
+    for (let i = 0; i <= 60; i++) {
+      const j = ((i * 37) % 80) - 40; // −40 … +40 m
+      sim.track(north(HOME, j), sec(i * 30), { accuracy: 25 });
+    }
+    expect(sim.state.travel.foot.totalKm).toBe(0);
+    expect(sim.state.travel.vehicle.totalKm).toBe(0);
+    expect(sim.state.travel.motion.mode).toBe('still');
+  });
+
+  it('AC4 walking 2.5 km → 2 goals on foot (time scaled), 0.5 km carried over', () => {
+    const sim = new Sim(goals);
+    sim.track(HOME, sec(0));
+    let all: string[] = [];
+    let mins = 0;
+    const step = (5 / 3.6) * 60; // 5 km/h, a location every minute (~83 m)
+    for (let m = step; m <= 2500 + 1; m += step) {
+      const r = sim.track(north(HOME, m), sec(++mins * 60));
+      all = [...all, ...r.consequences.map((c) => JSON.stringify(c.consequence))];
+    }
+    expect(sim.state.travel.motion.mode).toBe('foot');
+    expect(sim.state.travel.foot.totalKm).toBeCloseTo(2.5, 1);
+    expect(sim.state.travel.vehicle.totalKm).toBe(0);
+    expect(all.filter((x) => x.includes('remove_time'))).toHaveLength(2);
+    expect(sim.state.travel.foot.pendingKm).toBeCloseTo(0.5, 1);
+  });
+
+  it('AC2 a train ride counts for the vehicle, including a stop in a station', () => {
+    const sim = new Sim(goals);
+    sim.track(HOME, sec(0));
+    const a = move(sim, HOME, 0, 5000, 60, 30); // 5 km at 60 km/h
+    expect(sim.state.travel.motion.mode).toBe('vehicle');
+    // 2 min standing in a station (within the GPS noise)
+    sim.track(a.p, sec(a.at + 60));
+    sim.track(a.p, sec(a.at + 120));
+    expect(sim.state.travel.motion.mode).toBe('vehicle');
+    const b = move(sim, a.p, a.at + 120, 5000, 60, 30);
+    expect(sim.state.travel.foot.totalKm).toBe(0);
+    expect(sim.state.travel.vehicle.totalKm).toBeCloseTo(10, 0);
+    expect(sim.state.travel.motion.mode).toBe('vehicle');
+    // getting off and walking: after 3 slow minutes on foot again
+    move(sim, b.p, b.at, 600, 5, 60);
+    expect(sim.state.travel.motion.mode).toBe('foot');
+    expect(sim.state.travel.foot.totalKm).toBeGreaterThan(0.2);
+  });
+
+  it('AC3 a GPS outlier (out and back) counts for nothing and does not switch the mode', () => {
+    const sim = new Sim(goals);
+    sim.track(HOME, sec(0));
+    const a = move(sim, HOME, 0, 300, 5, 60);
+    const before = sim.state.travel.foot.totalKm;
+    sim.track(north(a.p, 400), sec(a.at + 10), { accuracy: 30 }); // jump 400 m in 10 s
+    sim.track(north(a.p, 20), sec(a.at + 20)); // and back
+    expect(sim.state.travel.motion.mode).not.toBe('vehicle');
+    expect(sim.state.travel.vehicle.totalKm).toBe(0);
+    expect(sim.state.travel.foot.totalKm).toBe(before);
+  });
+
+  it('uses the speed the phone reports (OwnTracks vel)', () => {
+    const sim = new Sim(goals);
+    sim.track(HOME, sec(0));
+    // slow-looking average (stop and go) but the GPS says 40 km/h
+    sim.track(north(HOME, 150), sec(60), { speedKmh: 40 });
+    sim.track(north(HOME, 300), sec(120), { speedKmh: 40 });
+    expect(sim.state.travel.motion.mode).toBe('vehicle');
+  });
+
+  it('ignores inaccurate locations and gaps', () => {
+    const sim = new Sim(goals);
+    sim.track(HOME, sec(0));
+    sim.track(north(HOME, 500), sec(300), { accuracy: 80 }); // too inaccurate
+    expect(sim.state.travel.foot.totalKm).toBe(0);
+    const r = sim.track(north(HOME, 1200), sec(20 * 60)); // 20 min later: gap
+    expect(r.events.join(' ')).toMatch(/not counted/);
+    expect(sim.state.travel.foot.totalKm).toBe(0);
+  });
+
+  it('AC5 required distance: missed once per period, scaled per missing km', () => {
+    const config = travelCfg({ foot: { required: { enabled: true, km: 3, everyDays: 1, onMissed: [addHour], perMissingKm: true } } });
     const sim = new Sim(config);
-    sim.checkin(HOME, T0);
-    const r = sim.checkin(north(HOME, 2500), minutes(T0, 30));
-    expect(r.consequences.map((c) => c.consequence)).toEqual([
-      { type: 'remove_time', seconds: 1200 },
-      { type: 'log', message: 'step' },
-    ]);
-    expect(sim.state.travel.pendingKm).toBeCloseTo(0.5, 1);
+    sim.track(HOME, sec(0));
+    move(sim, HOME, 0, 1200, 5, 60); // 1.2 km
+    const r = sim.tick(minutes(T0, 24 * 60 + 1));
+    expect(r.consequences.map((c) => c.consequence)).toEqual([{ type: 'add_time', seconds: 2 * 3600 }]); // 1.8 km missing → 2
+    expect(sim.tick(minutes(T0, 24 * 60 + 2)).consequences).toEqual([]);
+    expect(sim.state.travel.foot.period).toMatchObject({ index: 1, km: 0 });
   });
-  it('AC2 respects per check-in and daily caps', () => {
+
+  it('AC6 forbidden vehicle: warning first (grace), then penalties while it lasts; allowed windows', () => {
+    const config = travelCfg({ vehicle: { forbidden: { enabled: true, graceMinutes: 5, repeatEveryMinutes: 10, onDetected: [addHour] } } });
     const sim = new Sim(config);
-    sim.checkin(HOME, T0);
-    sim.checkin(north(HOME, 20_000), minutes(T0, 60)); // capped at 5
-    expect(sim.state.travel.totalKm).toBeCloseTo(5, 5);
-    sim.checkin(HOME, minutes(T0, 120)); // only 1 left today
-    expect(sim.state.travel.totalKm).toBeCloseTo(6, 5);
-    const r = sim.checkin(north(HOME, 3000), minutes(T0, 180));
-    expect(types(r)).toEqual([]);
-  });
-  it('AC3 implausible jumps add no distance', () => {
-    const strict = cfg({ rules: { travel: { enabled: true, stepKm: 1, onStep: [removeHour] } }, antiCheat: { maxSpeedKmh: 50, onImplausible: 'accept_and_verify' } });
-    const sim = new Sim(strict);
-    sim.checkin(HOME, T0);
-    const r = sim.checkin(north(HOME, 30_000), minutes(T0, 5));
-    expect(r.record.flagged).toBe('implausible_speed');
-    expect(types(r)).toEqual(['verification_picture']);
-    expect(sim.state.travel.totalKm).toBe(0);
+    sim.track(HOME, sec(0));
+    let warned = false;
+    let penalties = 0;
+    let s = 0;
+    for (let m = 500; m <= 20_000; m += 500) {
+      s += 30; // 60 km/h for 20 min
+      const r = sim.track(north(HOME, m), sec(s));
+      if (r.notices.some((n) => n.audience === 'wearer' && /Vehicle detected/.test(n.title))) warned = true;
+      penalties += r.consequences.length;
+    }
+    expect(warned).toBe(true);
+    expect(penalties).toBe(2); // after 5 min grace, then 10 min later
+    expect(sim.state.travel.vehicle.violation?.penalties).toBe(2);
+    const allowed = travelCfg({ vehicle: { forbidden: { enabled: true, onDetected: [addHour], allowedWindows: [{ start: '00:00', end: '23:59' }] } } });
+    const ok = new Sim(allowed);
+    ok.track(HOME, sec(0));
+    const r = move(ok, HOME, 0, 5000, 60, 30);
+    expect(ok.state.travel.motion.mode).toBe('vehicle');
+    expect(ok.tick(sec(r.at + 60)).consequences).toEqual([]);
   });
 });

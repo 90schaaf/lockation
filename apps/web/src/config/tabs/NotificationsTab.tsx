@@ -9,6 +9,7 @@ const KEYHOLDER_SWITCHES: { id: KeyholderNotifyKind; label: string; help: string
   { id: 'requiredDone', label: 'Required check-in done', help: 'Every successful required check-in.' },
   { id: 'hunt', label: 'Scavenger hunt', help: 'Checkpoint found, hunt completed or failed.' },
   { id: 'toys', label: 'Toys', help: 'The wearer connected the toys, confirmed them or used the emergency stop.' },
+  { id: 'travelMode', label: 'Vehicle detected', help: 'The wearer travels by vehicle although it is not allowed (Travel tab).' },
   { id: 'surprise', label: 'Surprise zones', help: 'The wearer entered a surprise zone, was released or left too early.' },
   { id: 'mission', label: 'Surprise missions', help: 'Random mission sent, accomplished, failed or declined.' },
   { id: 'reward', label: 'Reward earned', help: 'The wearer earned a reward in a reward zone.' },

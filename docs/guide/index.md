@@ -30,7 +30,7 @@ A web page cannot follow you in the background. Lockation only sees your positio
 | [Required check-in](./rules#required-check-in) | Check in every *N* hours, at a specific place or anywhere. |
 | [Forbidden zones](./rules#forbidden-zones) | Checking in inside such a zone is penalised. |
 | [Reward zones](./rules#reward-zones) | Checking in there gives a reward (limited per day). |
-| [Travel goals](./rules#travel-goals) | Every *X* km between check-ins counts. |
+| [Travel](./rules#travel) | On foot or by vehicle: goals every *X* km, a required distance, or vehicles forbidden. |
 | [Scavenger hunt](./rules#scavenger-hunt) | Find checkpoints in order using hints. |
 | [Curfew](./rules#curfew) | Stay inside a zone during set hours (needs background tracking). |
 
