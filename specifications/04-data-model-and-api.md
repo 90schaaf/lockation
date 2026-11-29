@@ -14,29 +14,29 @@ v1 config or state migration.
   zones: Zone[],                              // zones + hunt checkpoints ≤ 20 (MAX_PLACES)
   scenarios: { enabled, set?, useBase, triggers, afterTimer, whileBusy, onForcedEnd },  // F28 – the scenarios themselves are in D1
   rules: {
-    required:  { enabled, anywhere [false], intervalMinutes [240], graceMinutes [5], quietHours?: {start, end},
-                 warnBeforeMinutes?, onSuccess, onOutside, onMissed, onOutsideDuringWindow, windowCooldownMinutes [60] },
-    forbidden: { enabled, firstWarningAfterMinutes [2 | null], firstPenaltyAfterMinutes [10],
+    required:  { enabled, anywhere [false], intervalMinutes [80], graceMinutes [5], quietHours?: {start, end},
+                 warnBeforeMinutes?, onSuccess, onOutside, onMissed, onOutsideDuringWindow, windowCooldownMinutes [10] },
+    forbidden: { enabled, firstWarningAfterMinutes [2 | null], firstPenaltyAfterMinutes [5],
                  repeatEveryMinutes [5, ≥ 5], repeatWarningAfterMinutes [1 | null], onEnter },
-    reward:    { enabled, cooldownMinutes [720], maxPerDay [1, overall], dwellMinutes [0], onEnter },
+    reward:    { enabled, cooldownMinutes [180], maxPerDay [1, overall], dwellMinutes [0], onEnter },
     travel:    { enabled, vehicleKmh [15], backOnFootMinutes [3], foot|vehicle: { goals {enabled, stepKm, dailyCapKm?, onStep},
                  required {enabled, km, everyDays, repeat, onMissed, perMissingKm}, forbidden {enabled, graceMinutes,
                  repeatEveryMinutes, onDetected, allowedWindows, allowanceKmPerDay?} } },
     hunt:      { enabled, checkpoints: Checkpoint[], reveal ["all" | "hint" | "distance" | "map"],
-                 order ["sequence" | "any"], wrongCooldownMinutes [10], timeLimitMinutes?, blockUnlockUntilComplete [false],
+                 order ["sequence" | "any"], wrongCooldownMinutes [5], timeLimitMinutes?, blockUnlockUntilComplete [false],
                  start ["auto" | "wearer" | "keyholder" | "scheduled"],
                  startAt?,                    // ISO instant (UTC); the config page enters it in the lock timezone
-                 startAfterMinutes?, pauseBy ["keyholder" | "nobody" | "both"], wearerCanAbort [false],
+                 startAfterMinutes?, pauseBy ["keyholder" | "nobody" | "both"], wearerCanAbort [true],
                  onAbort, onCheckpoint, onWrong, onComplete, onTimeout }
   },
-  tracking: { enabled [false], checkins ["both" | "auto"], heartbeatMinutes [20, ≥ 15], onHeartbeatMissed,
-              maxDelayMinutes [1440], owntracksMode ["auto" | "move" | "significant"], quietHours?,
+  tracking: { enabled [true], checkins ["both" | "auto"], heartbeatMinutes [20, ≥ 15], onHeartbeatMissed,
+              maxDelayMinutes [120], owntracksMode ["auto" | "move" | "significant"], quietHours?,
               warnBeforeMinutes? /* 10 ≤ N < heartbeatMinutes */ },
   antiCheat: { maxAccuracyM [100], maxFixAgeSeconds [120], maxSpeedKmh [200],
                onImplausible ["reject" | "reject_and_penalize" | "accept_and_verify"], implausibleConsequences,
                verificationPicture ["never" | "always" | "random"], verificationProbability [0.2],
                minIntervalSeconds [60], liveVerificationEveryHours? /* needs checkins "auto" */ },
-  privacy: { coordinates: "zone_only" | "exact" },  // [zone_only]
+  privacy: { coordinates: "zone_only" | "exact" },  // [exact]
   notifications: { keyholder: { penalty [on], forbiddenEntered [on], tracking [on], requiredMissed [on],
                                 requiredDone [off], hunt [on], reward [off], verification [on] } },
   disclaimer?: { version, acceptedAt }       // required on save (≥ DISCLAIMER_VERSION), optional on read

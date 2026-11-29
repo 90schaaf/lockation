@@ -10,7 +10,7 @@ minute for time-based things (deadlines, warnings, forbidden-zone penalties whil
 ## Required zones
 
 - **Each required zone has its own deadline** ("Home every 4 h **and** Work every 8 h"). A check-in at Home doesn't reset Work.
-  The interval and grace period can be set per zone; otherwise the rule defaults apply (interval 4 h, grace **5 min**).
+  The interval and grace period can be set per zone; otherwise the rule defaults apply (interval **80 min**, grace **5 min**).
 - **Shortest interval:** **5 min** with manual check-ins; **3 min** when background locations count as check-ins. With short
   intervals Lockation asks OwnTracks to report every half interval, at most every **2 min** (Move mode) – this uses more battery.
 - Optional **check-in anywhere**: an extra deadline that doesn't depend on a zone – the wearer must check in somewhere at

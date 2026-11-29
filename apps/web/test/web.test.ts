@@ -151,6 +151,9 @@ describe('F14 tracking in the demo backend and UI helpers', () => {
   it('pairs, receives background updates and unpairs', async () => {
     let now = new Date('2026-06-01T10:00:00Z');
     const b = new MockBackend(mem(), () => now);
+    // this timeline was written for a first penalty after 10 min (the default until 2026-11-30)
+    const cfg0 = (await b.configGet()).config;
+    await b.configSave({ ...cfg0, disclaimer: { version: 1, acceptedAt: 'x' }, rules: { ...cfg0.rules, forbidden: { ...cfg0.rules.forbidden, firstPenaltyAfterMinutes: 10 } } });
     const p = await b.pairTracking();
     expect(p.link.startsWith('owntracks:///config?inline=')).toBe(true);
     expect(p.view.tracking?.paired).toBe(true);
@@ -623,7 +626,7 @@ describe('hunt control, test notification, setup confirmation, settings file (de
     await b.configSave({ ...config, disclaimer: DISC, rules: { ...config.rules, hunt: { ...config.rules.hunt, start: 'keyholder' } } });
     b.setRole('wearer');
     let v = await b.session();
-    expect(v.hunt).toMatchObject({ status: 'not_started', actions: [] });
+    expect(v.hunt).toMatchObject({ status: 'not_started', actions: ['abort'] }); // the wearer may give up (default since 2026-11-30)
     await expect(b.huntAction('start')).rejects.toMatchObject({ status: 403 });
     b.setRole('keyholder');
     v = await b.huntAction('start');

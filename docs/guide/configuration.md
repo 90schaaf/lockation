@@ -95,8 +95,8 @@ offer commands yet – as soon as they do, they will appear in the command list 
 
 ## 5. Privacy 🔒
 
-- **Zones only** (recommended): Lockation stores which zones the wearer was in – no coordinates.
-- **Exact**: the keyholder can see each check-in on a map.
+- **Exact** (default): the keyholder can see each check-in on a map.
+- **Zones only**: Lockation stores which zones the wearer was in – no coordinates.
 
 The wearer sees this before accepting the lock and can always switch to *zones only*. Read more in [Privacy & fairness](./privacy).
 

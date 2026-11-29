@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { distanceBand, haversineM, isInside, parseConfig, roundCoord, defaultConfig, ConsequenceSchema } from '../src/index.js';
 import { BERN, HOME, north } from './helpers.js';
 import { fromCompactFixture } from './fixtures.js';
-const parseCompact = (x: Record<string, unknown>) => parseConfig(fromCompactFixture(x));
+// tests written against tracking off by default (changed 2026-11-30) say so here
+const parseCompact = (x: Record<string, unknown>) => parseConfig(fromCompactFixture({ tracking: { enabled: false }, ...x }));
 
 describe('F1 geo', () => {
   it('AC1 haversine matches reference distances', () => {
@@ -37,7 +38,8 @@ describe('F1/F11 config validation', () => {
   it('fills defaults for an empty config', () => {
     const c = defaultConfig('Europe/Zurich');
     expect(c.version).toBe(2);
-    expect(c.privacy.coordinates).toBe('zone_only');
+    expect(c.privacy.coordinates).toBe('exact'); // default since 2026-11-30
+    expect(c.tracking.enabled).toBe(true);
     expect(c.antiCheat.maxAccuracyM).toBe(100);
     expect(c.rules.required.enabled).toBe(false);
   });

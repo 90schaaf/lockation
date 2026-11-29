@@ -18,7 +18,8 @@ import {
 } from '../src/index.js';
 import { BAR, GYM, HOME, Sim, T0, cfg, fixAt, minutes, north, types, zones, slot0 } from './helpers.js';
 import { fromCompactFixture } from './fixtures.js';
-const parseCompact = (x: Record<string, unknown>) => parseConfig(fromCompactFixture(x));
+// tests written against tracking off by default (changed 2026-11-30) say so here
+const parseCompact = (x: Record<string, unknown>) => parseConfig(fromCompactFixture({ tracking: { enabled: false }, ...x }));
 
 class Tracker {
   state: LockationState;

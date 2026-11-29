@@ -17,7 +17,7 @@ const config = {
   tracking: { enabled: true, heartbeatMinutes: 120, onHeartbeatMissed: [{ type: 'add_time', seconds: 1800 }] },
   rules: {
     required: { enabled: true, intervalMinutes: 480 },
-    forbidden: { enabled: true, onEnter: [{ type: 'add_time', seconds: 3600 }] },
+    forbidden: { enabled: true, firstPenaltyAfterMinutes: 10, onEnter: [{ type: 'add_time', seconds: 3600 }] }, // 10 = former default
     hunt: { enabled: true, reveal: 'all', checkpoints: [{ id: 'c1', name: 'Fountain', lat: 47.4, lng: 8.6, radiusM: 60, hint: 'x' }] },
   },
 };
@@ -216,8 +216,8 @@ describe('travel: forbidden vehicle over OwnTracks (F5)', () => {
 describe('random scenarios (F28)', () => {
   const scGlobal = { ...config, scenarios: { enabled: true, triggers: { atStart: true, keyholder: true } }, disclaimer: ACC };
   // scenarios = settings files exported from a normal setup
-  const gym = { id: 'gym', name: 'Gym day', weight: 1, onStart: [{ type: 'add_time', seconds: 600 }], config: { zones: [{ id: 'gym', name: 'Gym', lat: 47.37, lng: 8.55, radiusM: 100, roles: ['reward'] }], rules: { reward: { enabled: true, onEnter: [{ type: 'remove_time', seconds: 1800 }] } } } };
-  const house = { id: 'house', name: 'House arrest', mystery: true, config: { zones: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100, roles: ['required'] }], rules: { required: { enabled: true, intervalMinutes: 60 } } } };
+  const gym = { id: 'gym', name: 'Gym day', weight: 1, onStart: [{ type: 'add_time', seconds: 600 }], config: { tracking: { enabled: false }, zones: [{ id: 'gym', name: 'Gym', lat: 47.37, lng: 8.55, radiusM: 100, roles: ['reward'] }], rules: { reward: { enabled: true, onEnter: [{ type: 'remove_time', seconds: 1800 }] } } } };
+  const house = { id: 'house', name: 'House arrest', mystery: true, config: { tracking: { enabled: false }, zones: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100, roles: ['required'] }], rules: { required: { enabled: true, intervalMinutes: 60 } } } };
 
   it('stored in D1, a per-lock copy, the wearer confirms the places, then the first scenario starts', async () => {
     fake.configTokens.set('tpl', { config: {}, role: 'keyholder', sessionId: null });

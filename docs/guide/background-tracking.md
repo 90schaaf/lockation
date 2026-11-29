@@ -61,7 +61,7 @@ username and password shown.
 | Rule | Behaviour with tracking |
 |------|-------------------------|
 | Required check-in | A background location inside a required zone counts as a check-in (if the keyholder allowed it). |
-| Forbidden zones | A timeline: warning after 2 min, first penalty after 10 min, then every 5 min while you stay (adjustable) – see [Rules explained](./rules#forbidden-zones). |
+| Forbidden zones | A timeline: warning after 2 min, first penalty after 5 min, then every 5 min while you stay (adjustable) – see [Rules explained](./rules#forbidden-zones). |
 | Reward zones | Can require a **minimum stay**, e.g. 45 minutes at the gym. |
 | "Must stay inside" windows | Between e.g. 22:00 and 06:00 you must stay inside one of the required zones with an active window. |
 | Travel | Needed: tells walking from a vehicle and counts your real route. |

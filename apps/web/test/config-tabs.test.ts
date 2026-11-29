@@ -283,7 +283,7 @@ describe('random scenarios from settings files (F28)', () => {
     const input = m.el.querySelector('[data-testid="scenario-import"]') as HTMLInputElement;
     await pick(input, [file('Gym day.json', { zones: [{ id: 'g', name: 'Gym', lat: 47.37, lng: 8.55, radiusM: 100, roles: ['reward'] }], rules: { reward: { enabled: true } } }), file('broken.json', { rules: { forbidden: { enabled: true } } })], m.tick);
     expect(m.el.querySelector('[data-testid="scenario-import-result"]')!.textContent).toMatch(/✓ Gym day\.json.*✕ broken\.json/);
-    expect([...m.el.querySelectorAll('[data-testid="scenario-preview"]')].map((x) => x.textContent).at(-1)).toBe('1 zone: 🏆 Gym');
+    expect([...m.el.querySelectorAll('[data-testid="scenario-preview"]')].map((x) => x.textContent).at(-1)).toBe('1 zone: 🏆 Gym · 📡 tracking'); // tracking is on by default
     (m.el.querySelector('[data-testid="scenario-example-pack"]') as HTMLButtonElement).click();
     await m.tick();
     expect(m.el.querySelectorAll('[data-testid="scenario-row"]')).toHaveLength(7);
