@@ -146,6 +146,7 @@ All `/api/*` endpoints: `POST`, JSON, CORS restricted. Errors: `{error: {code, m
 | `/api/privacy` | `{mainToken, coordinates: "zone_only"}` | `SessionView` |
 | `/api/config/get` | `{configToken}` | `{config, role, sessionId, defaults}` |
 | `/api/config/save` | `{configToken, config}` | `{ok: true}`; 400 with issues or `disclaimer_required` |
+| `/api/config/export` | `{mainToken}` (keyholder / self-lock wearer) | `{config}` – settings file of the running lock (no `disclaimer`); 403 `not_keyholder` |
 | `/api/capabilities` | `{configToken}` or `{mainToken}` | `{commands: [{id, extension, description, inputSchema}]}` |
 | `/api/tracking/pair` | `{mainToken}` (wearer) | `{link, url, username, password, view}` |
 | `/api/tracking/unpair` | `{mainToken}` | `SessionView` |

@@ -41,6 +41,9 @@ import { buildLogEntry, buildSessionView, type Role, type SessionView } from './
 import { describeConsequence } from './consequences.js';
 import { type KeptToyEffect, TOY_TYPES, pauseToyEffects, reconcileToyEffects, resolveToyConsequence, TOY_DISCLAIMER_VERSION, toyCommand, toyComment, type ToyConsequence, ToySetupSchema, type ToyWebhookBody, type Toy } from './toys.js';
 
+/** A settings file: the whole configuration without the disclaimer acceptance (the next lock accepts it again). */
+export type ExportedConfig = Omit<LockationConfig, 'disclaimer'>;
+
 /** An error with an HTTP-like status, mapped to the transport by the caller (worker: HTTP response, demo: ApiError). */
 export class AppError extends Error {
   constructor(
@@ -252,6 +255,17 @@ export class LockationApp<S extends LockSession = LockSession> {
   }
 
   /** F26 – keyholder releases the wearer from a surprise zone hold. */
+  /**
+   * The settings of this lock as a settings file (without the disclaimer acceptance) – also while the lock runs. Only for
+   * the keyholder, or the wearer of a self-lock: the file contains what is hidden from the wearer (surprise outcomes,
+   * hidden hunt checkpoints, …).
+   */
+  exportConfig(s: S, role: Role): ExportedConfig {
+    if (role !== 'keyholder' && !s.isSelfLock) throw new AppError(403, 'not_keyholder', 'Only the keyholder can export the settings – they contain details that are hidden from the wearer.');
+    const { disclaimer: _d, ...rest } = s.config;
+    return rest;
+  }
+
   async surpriseAction(s: S, role: Role, action: SurpriseAction): Promise<SessionView> {
     this.requireLocked(s);
     let result: EvalResult;

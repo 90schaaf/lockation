@@ -5,6 +5,7 @@ import { ApiError, type Backend } from '../lib/backend.js';
 import { GeoError, geolocationGranted, getFix, watchFix } from '../lib/geolocation.js';
 import { formatCountdown, useNow } from '../lib/time-ui.js';
 import { isEmbedded } from '../lib/hash.js';
+import { downloadSettingsFile, SETTINGS_FILE_NAME } from '../lib/settings-file.js';
 import type { MockBackend } from '../lib/mock-backend.js';
 import { MissionCard } from './MissionCard.js';
 import { ToyCard } from './ToyCard.js';
@@ -481,6 +482,7 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
             </div>
           ))}
           <p class="small muted">Zone matching: {view.matchMode === 'strict' ? 'strict – your whole accuracy circle must be inside' : 'your position must be inside the zone'}.</p>
+          {(view.role === 'keyholder' || view.isSelfLock) && <ExportSettings backend={backend} onError={(message) => setError({ message })} />}
         </div>
 
         <div class="card">
@@ -648,6 +650,34 @@ function DemoBar({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Keyholder (or self-lock wearer): save the settings of this running lock as a file – e.g. to reuse them for the next lock. */
+function ExportSettings({ backend, onError }: { backend: Backend; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  return (
+    <div class="row" data-testid="export-settings">
+      <button
+        disabled={busy}
+        data-testid="export-settings-button"
+        onClick={async () => {
+          setBusy(true);
+          try {
+            downloadSettingsFile((await backend.configExport()).config);
+            setDone(true);
+          } catch (e) {
+            onError(e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        💾 Export settings
+      </button>
+      <span class="small muted">{done ? `Saved ${SETTINGS_FILE_NAME} – import it on the ⚙️ settings page of the next lock.` : 'All settings of this lock as a file, to reuse them for the next lock.'}</span>
     </div>
   );
 }

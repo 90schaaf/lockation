@@ -1,5 +1,6 @@
 import { parseConfig, type LockationConfig } from '@lockation/core';
 import { useState } from 'preact/hooks';
+import { downloadSettingsFile, SETTINGS_FILE_NAME } from '../../lib/settings-file.js';
 import { issueLabel } from '../issues.js';
 import type { TabProps } from '../shared.js';
 
@@ -22,13 +23,8 @@ export function SettingsFile({ config, onImport }: { config: LockationConfig; on
   const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
   const download = () => {
     const { disclaimer: _d, ...rest } = config;
-    const blob = new Blob([JSON.stringify(rest, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'lockation-config.json';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    setMsg({ ok: true, text: 'Exported lockation-config.json.' });
+    downloadSettingsFile(rest);
+    setMsg({ ok: true, text: `Exported ${SETTINGS_FILE_NAME}.` });
   };
   const upload = async (file: File | undefined) => {
     if (!file) return;

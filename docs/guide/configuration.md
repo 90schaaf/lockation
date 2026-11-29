@@ -103,6 +103,10 @@ In the tab **💾 Import / Export**: **Export** downloads all settings as `locka
 **Import** loads such a file into the page (it is validated; older files are converted). Nothing is saved until you save; the
 disclaimer acceptance of the current lock is kept.
 
+**While the lock runs**, the keyholder can also export the settings on the lock page: card **📜 Rules of this lock** →
+**💾 Export settings**. On self-locks the wearer can do this too. Wearers of a lock with a keyholder cannot – the file
+contains what is hidden from them (surprise outcomes, hidden hunt checkpoints, …).
+
 ## Disclaimer ✅
 
 The **Zones** tab first shows the disclaimer: tick **"I have read the disclaimer and use Lockation at my own risk"** to start.

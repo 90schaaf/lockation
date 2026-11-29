@@ -138,6 +138,10 @@ export async function handleRequest(req: Request, env: Env, o: Overrides = {}): 
         const b = await parseBody(req, bodies.configGet);
         return json(await service.configGet(b.configToken), 200, cors);
       }
+      case '/api/config/export': {
+        const b = await parseBody(req, bodies.session);
+        return json(await service.configExport(b.mainToken), 200, cors);
+      }
       case '/api/config/save': {
         const b = await parseBody(req, bodies.configSave);
         return json(await service.configSave(b.configToken, b.config), 200, cors);

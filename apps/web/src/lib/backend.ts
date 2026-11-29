@@ -57,6 +57,8 @@ export interface Backend {
   huntAction(action: HuntAction): Promise<SessionView>;
   /** Surprise missions: keyholder send / cancel, wearer decline. */
   missionAction(action: MissionAction): Promise<SessionView>;
+  /** The lock's settings as a settings file (keyholder, or the wearer of a self-lock) – also while the lock runs. */
+  configExport(): Promise<{ config: Record<string, unknown> }>;
   /** Surprise zones: keyholder releases the wearer from a hold. */
   surpriseAction(action: SurpriseAction): Promise<SessionView>;
   /** F27 – wearer: connect the toys (Webhook ID + toy list + accepted toy disclaimer). */
@@ -158,6 +160,9 @@ export class HttpBackend implements Backend {
   }
   async toyEmergencyStop() {
     return this.post<SessionView>('/api/toy/emergency-stop', this.main());
+  }
+  async configExport() {
+    return this.post<{ config: Record<string, unknown> }>('/api/config/export', this.main());
   }
   async surpriseAction(action: SurpriseAction) {
     return this.post<SessionView>('/api/surprise', { ...this.main(), action });

@@ -403,6 +403,13 @@ export class MockBackend implements Backend {
     this.save(s);
   }
 
+  async configExport() {
+    return this.run(async () => {
+      const d = await this.session_();
+      return { config: this.app.exportConfig(d, d.store.role) as unknown as Record<string, unknown> };
+    });
+  }
+
   async surpriseAction(action: SurpriseAction) {
     return this.run(async () => {
       const d = await this.session_();

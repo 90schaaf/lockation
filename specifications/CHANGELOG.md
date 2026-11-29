@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29
+
+- **Export settings while the lock runs (F24):** "💾 Export settings" in the rules card of the lock page (keyholder, or the
+  wearer of a self-lock); `POST /api/config/export`. The download helper moved to `lib/settings-file.ts`.
+- **Demo bar:** an icon on every button.
+
 ## 2026-11-26
 
 - **Toy limits in XToys (F27):** the toy setup no longer has `maxIntensity` / `maxSeconds`; the generated script has no
