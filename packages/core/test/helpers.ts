@@ -25,9 +25,35 @@ export function north(p: { lat: number; lng: number }, m: number) {
   return { lat: p.lat + m / 111_195, lng: p.lng };
 }
 
+/**
+ * The rule tests were written against these values (the product defaults changed on 2026-11-30). A test that sets a
+ * value itself wins; the defaults themselves are tested in config.test.ts.
+ */
+export const TEST_BASELINE = {
+  tracking: { enabled: false, maxDelayMinutes: 1440 },
+  privacy: { coordinates: 'zone_only' },
+  rules: {
+    required: { intervalMinutes: 240, windowCooldownMinutes: 60 },
+    forbidden: { firstPenaltyAfterMinutes: 10 },
+    reward: { cooldownMinutes: 720 },
+    hunt: { wearerCanAbort: false, wrongCooldownMinutes: 10 },
+    mission: { random: { everyMinutes: 240 } },
+  },
+  scenarios: { triggers: { wearer: false } },
+};
+
+/** Deep merge: values of `b` win; arrays are replaced. */
+export function merge(a: unknown, b: unknown): unknown {
+  if (b === undefined) return a;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) || Array.isArray(b)) return b;
+  const out: Record<string, unknown> = { ...(a as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(b as Record<string, unknown>)) out[k] = merge(out[k], v);
+  return out;
+}
+
 /** Accepts the current shape or the compact fixture shape of older tests (see fixtures.ts). */
 export function cfg(input: Record<string, unknown> | LockationConfigInput): LockationConfig {
-  const res = parseConfig(fromCompactFixture({ timezone: 'Europe/Zurich', ...(input as Record<string, unknown>) }));
+  const res = parseConfig(merge(TEST_BASELINE, fromCompactFixture({ timezone: 'Europe/Zurich', ...(input as Record<string, unknown>) })));
   if (!res.ok) throw new Error(JSON.stringify(res.issues));
   return res.config;
 }

@@ -160,7 +160,7 @@ const RequiredRuleSchema = z
     enabled: z.boolean().default(false),
     /** Also require a check-in anywhere (no zone) every interval. */
     anywhere: z.boolean().default(false),
-    intervalMinutes: z.number().int().min(1).max(43_200).default(240),
+    intervalMinutes: z.number().int().min(1).max(43_200).default(80),
     graceMinutes: minutes(1440).default(5),
     quietHours: z.object({ start: hhmm, end: hhmm }).optional(),
     /** Optional warning N minutes before a required deadline. */
@@ -169,7 +169,7 @@ const RequiredRuleSchema = z
     onOutside: ConsequenceListSchema,
     onMissed: ConsequenceListSchema,
     onOutsideDuringWindow: ConsequenceListSchema,
-    windowCooldownMinutes: minutes(10_080).default(60),
+    windowCooldownMinutes: minutes(10_080).default(10),
   })
   .default({});
 
@@ -177,7 +177,7 @@ const ForbiddenRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
     firstWarningAfterMinutes: nullableMinutes(1440).default(2),
-    firstPenaltyAfterMinutes: minutes(1440).default(10),
+    firstPenaltyAfterMinutes: minutes(1440).default(5),
     repeatEveryMinutes: z.number().int().min(5).max(10_080).default(5),
     repeatWarningAfterMinutes: nullableMinutes(10_080).default(1),
     onEnter: ConsequenceListSchema,
@@ -187,7 +187,7 @@ const ForbiddenRuleSchema = z
 const RewardRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
-    cooldownMinutes: minutes(10_080).default(720),
+    cooldownMinutes: minutes(10_080).default(180),
     /** Overall cap per day across all reward zones (zones may have their own, lower caps). */
     maxPerDay: z.number().int().min(1).max(100).default(1),
     /** Minutes of continuous presence required before the reward (0 = immediately). */
@@ -198,10 +198,10 @@ const RewardRuleSchema = z
 
 export const TrackingSchema = z
   .object({
-    enabled: z.boolean().default(false),
+    enabled: z.boolean().default(true),
     heartbeatMinutes: z.number().int().min(15).max(10_080).default(20),
     onHeartbeatMissed: ConsequenceListSchema,
-    maxDelayMinutes: z.number().int().min(1).max(10_080).default(1440),
+    maxDelayMinutes: z.number().int().min(1).max(10_080).default(120),
     /**
      * How check-ins happen when tracking is on: `both` = manual check-ins and background locations count (default),
      * `auto` = background locations only (manual check-ins disabled). Manual check-ins only = tracking disabled.
@@ -284,7 +284,7 @@ const HuntRuleSchema = z
     random: z
       .object({ enabled: z.boolean().default(false), min: z.number().int().min(1).max(MAX_PLACES).default(2), max: z.number().int().min(1).max(MAX_PLACES).default(4) })
       .default({}),
-    wrongCooldownMinutes: minutes(1440).default(10),
+    wrongCooldownMinutes: minutes(1440).default(5),
     timeLimitMinutes: z.number().int().min(10).max(525_600).optional(),
     blockUnlockUntilComplete: z.boolean().default(false),
     /** How the hunt starts: with the lock, by the wearer, by the keyholder, or at a scheduled time. Keyholder can always force-start. */
@@ -296,7 +296,7 @@ const HuntRuleSchema = z
     /** Who may pause and resume a running hunt. A pause stops the time limit; checkpoints don't count while paused. */
     pauseBy: z.enum(['nobody', 'keyholder', 'both']).default('keyholder'),
     /** The wearer may abort the hunt (counts as failed and applies `onAbort`). The keyholder can always abort without consequences. */
-    wearerCanAbort: z.boolean().default(false),
+    wearerCanAbort: z.boolean().default(true),
     onAbort: ConsequenceListSchema,
     onCheckpoint: ConsequenceListSchema,
     onWrong: ConsequenceListSchema,
@@ -322,7 +322,7 @@ export const AntiCheatSchema = z
 export type AntiCheat = z.infer<typeof AntiCheatSchema>;
 
 export const PrivacySchema = z
-  .object({ coordinates: z.enum(['zone_only', 'exact']).default('zone_only') })
+  .object({ coordinates: z.enum(['zone_only', 'exact']).default('exact') })
   .default({});
 export type CoordinatePrivacy = 'zone_only' | 'exact';
 
@@ -340,7 +340,7 @@ export const MissionRuleSchema = z
     random: z
       .object({
         enabled: z.boolean().default(true),
-        everyMinutes: z.number().int().min(5).max(10_080).default(240),
+        everyMinutes: z.number().int().min(5).max(10_080).default(40),
         /** Random missions only start within these hours (lock timezone). Same start and end = all day. */
         activeHours: z.object({ start: hhmm, end: hhmm }).default({ start: '09:00', end: '21:00' }),
       })
@@ -438,7 +438,7 @@ export const ScenarioSettingsSchema = z
         random: z.object({ enabled: z.boolean().default(false), everyMinutes: z.number().int().min(15).max(10_080).default(480) }).default({}),
         keyholder: z.boolean().default(true),
         /** The wearer may draw the next scenario while none is active. */
-        wearer: z.boolean().default(false),
+        wearer: z.boolean().default(true),
       })
       .default({}),
     /** When a scenario's timer runs out: draw the next one, or back to the base. */

@@ -68,7 +68,7 @@ const wearer = (ns: Notice[]) => ns.filter((n) => n.audience === 'wearer');
 const kh = (ns: Notice[]) => ns.filter((n) => n.audience === 'keyholder');
 
 describe('v2 validation', () => {
-  const base = { version: 2, timezone: 'Europe/Zurich' };
+  const base = { version: 2, timezone: 'Europe/Zurich', tracking: { enabled: false } };
   it('forbidden excludes other roles; stay windows need tracking; warnings before penalties', () => {
     expect(parseConfig({ ...base, zones: [zone('a', 'A', HOME, { roles: ['forbidden', 'reward'] })] }).ok).toBe(false);
     expect(parseConfig({ ...base, zones: [zone('a', 'A', HOME, { roles: ['required', 'reward'] })] }).ok).toBe(true);
@@ -80,11 +80,18 @@ describe('v2 validation', () => {
     expect(parseConfig({ ...base, antiCheat: { liveVerificationEveryHours: 4 } }).ok).toBe(false);
   });
 
-  it('defaults: grace 5 min, forbidden 2/10/5/1, hunt reveal all in sequence', () => {
-    const r = parseConfig(base);
-    expect(r.ok && r.config.rules.required.graceMinutes).toBe(5);
-    expect(r.ok && r.config.rules.forbidden).toMatchObject({ firstWarningAfterMinutes: 2, firstPenaltyAfterMinutes: 10, repeatEveryMinutes: 5, repeatWarningAfterMinutes: 1 });
-    expect(r.ok && r.config.rules.hunt).toMatchObject({ reveal: 'all', order: 'sequence' });
+  it('defaults (2026-11-30): required every 80 min, grace 5, forbidden 2/5/5/1, reward cooldown 3 h, hunt …', () => {
+    const r = parseConfig({ version: 2 });
+    if (!r.ok) throw new Error('defaults');
+    const c = r.config;
+    expect(c.rules.required).toMatchObject({ intervalMinutes: 80, graceMinutes: 5, windowCooldownMinutes: 10 });
+    expect(c.rules.forbidden).toMatchObject({ firstWarningAfterMinutes: 2, firstPenaltyAfterMinutes: 5, repeatEveryMinutes: 5, repeatWarningAfterMinutes: 1 });
+    expect(c.rules.reward.cooldownMinutes).toBe(180);
+    expect(c.rules.hunt).toMatchObject({ reveal: 'all', order: 'sequence', wearerCanAbort: true, wrongCooldownMinutes: 5 });
+    expect(c.rules.mission.random.everyMinutes).toBe(40);
+    expect(c.scenarios.triggers.wearer).toBe(true);
+    expect(c.tracking).toMatchObject({ enabled: true, maxDelayMinutes: 120 });
+    expect(c.privacy.coordinates).toBe('exact');
   });
 });
 

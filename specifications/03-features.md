@@ -128,7 +128,7 @@ spanning a window start. 8. Idempotency keys per zone, visit and penalty number.
 
 ### F4 – Reward zones
 
-Rule `rules.reward`: `cooldownMinutes` (720), `maxPerDay` (1, overall cap across all reward zones per calendar day),
+Rule `rules.reward`: `cooldownMinutes` (180), `maxPerDay` (1, overall cap across all reward zones per calendar day),
 `dwellMinutes` (0), `onEnter`. Per zone: `cooldownMinutes?`, `maxPerDay?`, `dwellMinutes?`, extra `onEnter`.
 An accepted observation inside a reward zone applies the reward after the minimum stay (continuous presence), limited by
 the zone cooldown, the zone's daily cap and the overall cap.
@@ -560,7 +560,7 @@ lock's scenarios.
 Web pages can't track in the background, so Lockation accepts positions from **OwnTracks** (iOS / Android) in HTTP mode.
 
 `tracking`: `enabled`, `checkins` (`both` | `auto`), `heartbeatMinutes` (default **20**, min 15), `onHeartbeatMissed`,
-`maxDelayMinutes` (1440), `owntracksMode` (`auto` | `move` | `significant`), `quietHours?`, `warnBeforeMinutes?`.
+`maxDelayMinutes` (120), `owntracksMode` (`auto` | `move` | `significant`), `quietHours?`, `warnBeforeMinutes?`.
 
 **Check-in mode** ("How is the location collected?"):
 
@@ -726,7 +726,7 @@ AC: 1. Demo works without Chaster and worker. 2. Map clicks produce check-ins / 
 
 ### F9 – Privacy
 
-`privacy.coordinates: zone_only` (default) | `exact`.
+`privacy.coordinates: zone_only` | `exact` (default since 2026-11-30; the wearer sees it before accepting and can switch to zones only at any time).
 - `zone_only`: history stores zones, accuracy and outcome, no coordinates; the state keeps the last position rounded to 3
   decimals (~110 m) for speed and travel.
 - `exact`: history stores coordinates; the keyholder sees them on a map.

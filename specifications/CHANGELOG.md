@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 (defaults)
+
+- **New defaults:** new zone radius 50 m, required check-in every 80 min, "must stay inside" cooldown 10 min,
+  forbidden first penalty after 5 min, reward cooldown 3 h, the wearer may give up a hunt, wrong-guess cooldown 5 min,
+  random missions every 40 min on average, the wearer may draw scenarios, background tracking on, delayed locations
+  accepted up to 2 h, location sharing "exact coordinates". The rule tests pin the former values where they rely on them.
+
 ## 2026-11-30
 
 - **Random scenarios (F28):** a scenario is a settings file (exported from a normal setup) with name, weight, timer,

@@ -36,7 +36,7 @@ const lock = cfg({
 });
 
 /** Scenarios = settings files exported from a normal setup. */
-const gymFile = { timezone: 'UTC', privacy: { coordinates: 'exact' }, zones: [{ ...zones.gym, roles: ['reward'] }], rules: { reward: { enabled: true, onEnter: [removeHour] } } };
+const gymFile = { timezone: 'UTC', privacy: { coordinates: 'exact' }, tracking: { enabled: false }, zones: [{ ...zones.gym, roles: ['reward'] }], rules: { reward: { enabled: true, onEnter: [removeHour] } } };
 const houseFile = { zones: [{ ...zones.home, roles: ['required'] }], rules: { required: { enabled: true, intervalMinutes: 60, onMissed: [addHour] } }, tracking: { enabled: true } };
 const gym: Scenario = ScenarioSchema.parse({ id: 'gym', name: 'Gym day', icon: '🏋️', weight: 3, timerMinutes: 24 * 60, onStart: [{ type: 'log', message: 'go' }], onEnd: [removeHour], config: gymFile });
 const house: Scenario = ScenarioSchema.parse({ id: 'house', name: 'House arrest', mystery: true, config: houseFile });
