@@ -296,6 +296,7 @@ describe('toy actions that keep running', () => {
         { id: 'park', name: 'Park', lat: 47.4, lng: 8.52, radiusM: 100, roles: ['surprise'], surprise: { outcomes: [{ id: 'o1', label: 'Trap', onEnter: [], hold: 'stay', holdMinutes: 20 }] } },
       ],
       rules: { toy: { enabled: true }, surprise: { enabled: true } },
+      tracking: { enabled: false },
       ...extra,
     });
   const T0 = new Date('2026-06-01T10:00:00Z');

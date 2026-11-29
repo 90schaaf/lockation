@@ -8,6 +8,7 @@ const BAR = { lat: 47.39, lng: 8.515 };
 const config = {
   version: 2,
   timezone: 'Europe/Zurich',
+  privacy: { coordinates: 'zone_only' }, // former default (changed 2026-11-30)
   zones: [
     { id: 'home', name: 'Home', ...HOME, radiusM: 100 },
     { id: 'bar', name: 'Bar', ...BAR, radiusM: 100, roles: ['forbidden'] },

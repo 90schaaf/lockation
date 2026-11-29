@@ -2,7 +2,7 @@
 
 ## What is stored
 
-| Data | Zones only (default) | Exact |
+| Data | Zones only | Exact (default) |
 |------|----------------------|-------|
 | Which zones you were in, accuracy, result, consequences | ✅ | ✅ |
 | Coordinates of each check-in (visible to keyholder) | ❌ | ✅ |

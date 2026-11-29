@@ -41,7 +41,7 @@ export function TrackingTab({ config, edit, commands }: TabProps) {
           <div class="grid2">
             <NumberField path="tracking.heartbeatMinutes" label="Missing signal after" suffix="minutes" min={15} value={T.heartbeatMinutes} hint={heartbeatWarningText(T.heartbeatMinutes, T.warnBeforeMinutes)} onChange={(v) => edit((d) => { d.tracking.heartbeatMinutes = v ?? 20; })} />
             <NumberField path="tracking.warnBeforeMinutes" label="Warn before a missing-signal penalty" suffix="minutes, empty = off" optional min={10} max={Math.max(10, T.heartbeatMinutes - 1)} value={T.warnBeforeMinutes} hint="At least 10 minutes and less than the missing-signal time." onChange={(v) => edit((d) => { d.tracking.warnBeforeMinutes = v; })} />
-            <NumberField label="Accept delayed updates up to" suffix="minutes" min={1} value={T.maxDelayMinutes} onChange={(v) => edit((d) => { d.tracking.maxDelayMinutes = v ?? 1440; })} />
+            <NumberField label="Accept delayed updates up to" suffix="minutes" min={1} value={T.maxDelayMinutes} onChange={(v) => edit((d) => { d.tracking.maxDelayMinutes = v ?? 120; })} />
             <label class="field">
               OwnTracks mode
               <select value={T.owntracksMode} onChange={(e) => edit((d) => { d.tracking.owntracksMode = (e.target as HTMLSelectElement).value as 'auto'; })}>

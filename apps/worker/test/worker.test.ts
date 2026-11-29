@@ -9,6 +9,8 @@ const NOW = new Date('2026-06-01T12:00:00.000Z');
 const config = {
   version: 2,
   timezone: 'Europe/Zurich',
+  // these tests were written against the former defaults (changed 2026-11-30)
+  tracking: { enabled: false },
   zones: [
     { id: 'home', name: 'Home', ...HOME, radiusM: 100, roles: ['required'] },
     { id: 'bar', name: 'Bar', ...BAR, radiusM: 100, roles: ['forbidden'] },
