@@ -23,7 +23,8 @@ the lock.
 ## 2. Add them to the lock
 
 Settings page of the lock, tab **🎲 Scenarios** → enable, then **⬆ Import settings files or a pack…** – several files at
-once. Each file becomes one scenario, named after the file; a short preview shows what is in it
+once. Each file becomes one scenario with the name and description from the builder (otherwise named after the file);
+a short preview shows what is in it
 ("2 zones: ⏱ Home · ⛔ Bar · 🚶 travel").
 
 Per scenario:
