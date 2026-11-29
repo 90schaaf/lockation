@@ -214,9 +214,10 @@ describe('travel: forbidden vehicle over OwnTracks (F5)', () => {
 });
 
 describe('random scenarios (F28)', () => {
-  const scGlobal = { ...config, scenarios: { enabled: true, triggers: { atStart: true, keyholder: true } }, disclaimer: ACC };
+  const scGlobal = { ...config, places: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100 }], scenarios: { enabled: true, triggers: { atStart: true, keyholder: true } }, disclaimer: ACC };
   const gym = { id: 'gym', name: 'Gym day', weight: 1, onStart: [{ type: 'add_time', seconds: 600 }], zones: [{ id: 'gym', name: 'Gym', lat: 47.37, lng: 8.55, radiusM: 100, roles: ['reward'] }], rules: { reward: { enabled: true, onEnter: [{ type: 'remove_time', seconds: 1800 }] } } };
-  const house = { id: 'house', name: 'House arrest', mystery: true, zones: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100, roles: ['required'] }], rules: { required: { enabled: true, intervalMinutes: 60 } } };
+  // a shared place (stale copy of the position – the library wins)
+  const house = { id: 'house', name: 'House arrest', mystery: true, zones: [{ id: 'home', name: 'old', lat: 1, lng: 1, radiusM: 30, shared: true, roles: ['required'] }], rules: { required: { enabled: true, intervalMinutes: 60 } } };
 
   it('scenarios are stored in D1 (the configuration keeps a reference); a lock gets its own copy and draws at the start', async () => {
     fake.configTokens.set('tpl', { config: {}, role: 'keyholder', sessionId: null });
@@ -246,6 +247,7 @@ describe('random scenarios (F28)', () => {
     const wv = (await (await post('/api/session', { mainToken: 'w9' })).json()) as any;
     expect(wv.scenario.active.rulesHidden).toBe(true);
     expect(wv.zones.map((z: any) => z.kinds)).toEqual([[]]);
+    expect(wv.zones[0]).toMatchObject({ name: 'Home', lat: HOME.lat, radiusM: 100 }); // from the shared place
 
     // keyholder picks, wearer may not
     expect((await post('/api/scenario', { mainToken: 'w9', action: { type: 'pick', id: 'gym' } })).status).toBe(403);

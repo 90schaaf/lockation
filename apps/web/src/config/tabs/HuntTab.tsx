@@ -2,6 +2,7 @@ import { isValidTimezone, MIN_RADIUS_M, utcToZonedWallTime, zonedWallTimeToUtc }
 import { ConsequenceEditor, NumberField } from '../editors.js';
 import { useState } from 'preact/hooks';
 import { checked, PlacesInfo, ReachNote, Section, setAck, val, type TabProps } from '../shared.js';
+import { AddShared, SharedNote, sharePlace } from '../places.js';
 
 /** datetime-local value (wall time in the lock timezone) for a stored UTC instant. */
 function startAtInput(iso: string | undefined, tz: string): string {
@@ -13,12 +14,16 @@ function startAtValue(local: string, tz: string): string | undefined {
   return local && isValidTimezone(tz) ? zonedWallTimeToUtc(local, tz)?.toISOString() : undefined;
 }
 
-export function HuntTab({ config, edit, commands, reach, selected, setSelected, demo }: TabProps) {
+export function HuntTab({ config, edit, commands, reach, selected, setSelected, demo, scenarios: sc }: TabProps) {
+  const sharing = !!sc?.sharing;
   const R = config.rules;
   return (
     <Section title="Scavenger hunt" enabled={R.hunt.enabled} onToggle={(v) => edit((d) => { d.rules.hunt.enabled = v; })}
       help="Checkpoints are found by checking in (or walking in with background tracking). In order: only the current checkpoint counts; any order: every open checkpoint counts.">
       <PlacesInfo config={config} />
+      {sharing && (
+        <AddShared config={config} label="Add a shared place as checkpoint…" onAdd={(p) => edit((d) => { d.rules.hunt.checkpoints.push({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, radiusM: p.radiusM, hint: '', shared: true }); })} />
+      )}
       <ol class="stack" style={{ paddingLeft: '18px' }}>
         {R.hunt.checkpoints.map((c, i) => (
           <li key={c.id} onClick={() => setSelected(c.id)} style={{ outline: c.id === selected ? '2px solid var(--accent)' : undefined, borderRadius: '8px', padding: '4px' }} data-testid="checkpoint-item">
@@ -27,8 +32,10 @@ export function HuntTab({ config, edit, commands, reach, selected, setSelected, 
               <input type="number" style={{ width: '80px' }} value={c.radiusM} min={MIN_RADIUS_M} aria-label="radius" onInput={(e) => edit((d) => { d.rules.hunt.checkpoints[i]!.radiusM = Number(val(e)); })} />
               <button class="link" disabled={i === 0} aria-label="move up" onClick={() => edit((d) => { const a = d.rules.hunt.checkpoints; [a[i - 1], a[i]] = [a[i]!, a[i - 1]!]; })}>↑</button>
               <button class="link" disabled={i === R.hunt.checkpoints.length - 1} aria-label="move down" onClick={() => edit((d) => { const a = d.rules.hunt.checkpoints; [a[i + 1], a[i]] = [a[i]!, a[i + 1]!]; })}>↓</button>
+              {sharing && !c.shared && <button class="link" title="Use this checkpoint in other scenarios too" onClick={() => edit((d) => sharePlace(d, 'checkpoint', i))}>🔗</button>}
               <button class="link danger" aria-label="delete" onClick={() => edit((d) => { d.rules.hunt.checkpoints.splice(i, 1); })}>✕</button>
             </div>
+            {sharing && c.shared && sc && <SharedNote id={c.id} sc={sc} onUnshare={() => edit((d) => { delete d.rules.hunt.checkpoints[i]!.shared; })} />}
             <input placeholder="Hint shown to the wearer" value={c.hint} maxLength={500} onInput={(e) => edit((d) => { d.rules.hunt.checkpoints[i]!.hint = val(e); })} />
             <select
               class="chip-select"

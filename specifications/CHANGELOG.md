@@ -8,6 +8,9 @@
   or the wearer (weighted, no repeat); switching starts the rules fresh, blocks or ends running hunts / missions /
   holds; mystery hides rules and zone roles from the wearer; `/api/scenario`; config page selector "Editing: Base ▾ |
   …" and 🎲 Scenarios tab; lock-page card; demo with three scenarios; keyholder switch `scenario`.
+- **Shared places (F28):** `config.places` (≤ 50) used by the base and the scenarios; zones / checkpoints `shared: true`
+  take name, position, radius, matching and reachability from there (`resolvePlaces`); presence carries over a switch;
+  editor: share / add shared / make own / used in / delete everywhere; scenario-specific zones stay possible.
 - **Random scenarios (F28) specified:** up to 30 full rule sets per lock, drawn by triggers (start, schedule, random,
   keyholder, wearer, wheel of fortune, voting), weighted / deck, timer / until completed, success / failure / giving up,
   mystery mode, reroll tokens, switching rules; stored in D1 (Chaster configurations would get too large). Three phases.

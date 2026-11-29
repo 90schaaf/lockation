@@ -230,22 +230,62 @@ describe('random scenarios (F28)', () => {
     await tick();
     await openTab('Zones');
     const names = () => [...el.querySelectorAll('input[aria-label="zone name"]')].map((x) => (x as HTMLInputElement).value);
-    expect(names()).toEqual(['Gym']);
-    const input = el.querySelector('input[aria-label="zone name"]') as HTMLInputElement;
-    input.value = 'Fitness studio';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    await tick();
+    expect(names()).toEqual(['Gym', 'Juice bar']);
+    expect(el.querySelector('[data-testid="shared-note"]')!.textContent).toMatch(/used in Base, Gym day/);
+    const rename = async (i: number, v: string) => {
+      const input = el.querySelectorAll('input[aria-label="zone name"]')[i] as HTMLInputElement;
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await tick();
+    };
+    await rename(0, 'Fitness studio'); // shared → everywhere
+    await rename(1, 'Smoothie bar'); // own → only here
     expect(el.querySelector('[data-testid="scenario-editing"]')!.textContent).toContain('Gym day');
     (([...el.querySelectorAll('button.primary')].find((x) => x.textContent?.includes('Save configuration'))) as HTMLButtonElement).click();
     await tick();
     const saved = await b.configGet();
-    expect(saved.scenarios!.find((s) => s.id === 'gym-day')!.zones[0]!.name).toBe('Fitness studio');
-    expect(saved.config.zones.map((z) => z.name)).toContain('Gym'); // the base keeps its own Gym zone
+    expect(saved.config.places.find((p) => p.id === 'gym')!.name).toBe('Fitness studio');
+    expect(saved.config.zones.map((z) => z.name)).toContain('Fitness studio'); // the base uses the same place
+    expect(saved.scenarios!.find((s) => s.id === 'gym-day')!.zones[1]!.name).toBe('Smoothie bar');
+    expect(saved.config.zones.map((z) => z.name)).not.toContain('Smoothie bar');
     // back to the base
     sel.value = '';
     sel.dispatchEvent(new Event('change', { bubbles: true }));
     await tick();
     expect(names()).toContain('Casino');
+    unmount();
+  });
+
+  it('shared places: share a zone, add it to another scenario, delete it everywhere', async () => {
+    const { el, b, tick, openTab, unmount } = await mount();
+    await openTab('Zones');
+    const names = () => [...el.querySelectorAll('input[aria-label="zone name"]')].map((x) => (x as HTMLInputElement).value);
+    const barIndex = names().indexOf('Bar');
+    (el.querySelectorAll('[data-testid="zone-item"]')[barIndex]!.querySelector('[data-testid="share-zone"]') as HTMLButtonElement).click();
+    await tick();
+    const sel = el.querySelector('[data-testid="scenario-editing-select"]') as HTMLSelectElement;
+    sel.value = 'house-arrest';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    await openTab('Zones');
+    const picker = el.querySelector('[data-testid="add-shared"] select') as HTMLSelectElement;
+    expect([...picker.options].map((o) => o.textContent)).toContain('Bar');
+    picker.value = 'bar';
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    expect(names()).toEqual(['Home', 'Bar']);
+    expect([...el.querySelectorAll('[data-testid="shared-note"]')].map((x) => x.textContent).join(' ')).toMatch(/Bar|used in Base, House arrest/);
+    // delete the place everywhere
+    const lib = el.querySelector('[data-testid="shared-places"]')!;
+    const row = [...lib.querySelectorAll('li')].find((li) => (li.querySelector('input') as HTMLInputElement).value === 'Bar')!;
+    (row.querySelector('[aria-label="delete place"]') as HTMLButtonElement).click();
+    await tick();
+    expect(names()).toEqual(['Home']);
+    (([...el.querySelectorAll('button.primary')].find((x) => x.textContent?.includes('Save configuration'))) as HTMLButtonElement).click();
+    await tick();
+    const saved = await b.configGet();
+    expect(saved.config.places.map((p) => p.id)).not.toContain('bar');
+    expect(saved.config.zones.map((z) => z.name)).not.toContain('Bar');
     unmount();
   });
 

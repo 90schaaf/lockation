@@ -2,6 +2,7 @@ import { MAX_RADIUS_M, MIN_RADIUS_M, SMALL_RADIUS_HINT_M, zonesWithRole, type Zo
 import { ConsequenceEditor, NumberField } from '../editors.js';
 import { applyRoles, droppedRolesWithSettings, toggleRole, type RoleChoice } from '../helpers.js';
 import { PlacesInfo, ReachNote, setAck, val, zoneColor, type TabProps } from '../shared.js';
+import { AddShared, SharedNote, SharedPlaces, sharePlace } from '../places.js';
 
 const ROLE_CHIPS: { id: RoleChoice; label: string }[] = [
   { id: 'required', label: '⏱ Required' },
@@ -11,7 +12,8 @@ const ROLE_CHIPS: { id: RoleChoice; label: string }[] = [
   { id: 'neutral', label: 'Neutral' },
 ];
 
-export function ZonesTab({ config, edit, commands, reach, selected, setSelected }: TabProps) {
+export function ZonesTab({ config, edit, commands, reach, selected, setSelected, scenarios: sc }: TabProps) {
+  const sharing = !!sc?.sharing;
   function changeRole(z: Zone, choice: RoleChoice) {
     const next = toggleRole(z.roles, choice);
     const lost = droppedRolesWithSettings(z, next);
@@ -29,6 +31,17 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
     <div class="card">
       <h2>Zones</h2>
       <PlacesInfo config={config} />
+      {sharing && (
+        <AddShared
+          config={config}
+          label="Add a shared place as zone…"
+          onAdd={(p) =>
+            edit((d) => {
+              d.zones.push({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, radiusM: p.radiusM, shared: true, roles: [], required: { intervalCheckins: true, stayWindows: [], onMissed: [], onSuccess: [], onOutsideDuringWindow: [] }, forbidden: { windows: [], onEnter: [] }, reward: { onEnter: [] }, surprise: { visits: 'once', cooldownMinutes: 60, outcomes: [] }, actions: { onEnter: [], onLeave: [], minStayMinutes: 0, cooldownMinutes: 0 } });
+            })
+          }
+        />
+      )}
       <ul class="plain zone-list">
         {config.zones.map((z, i) => (
           <li key={z.id} class={z.id === selected ? 'selected' : ''} onClick={() => setSelected(z.id)} data-testid="zone-item">
@@ -36,7 +49,13 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
             <input value={z.name} maxLength={60} aria-label="zone name" onInput={(e) => edit((d) => { d.zones[i]!.name = val(e); })} />
             <input type="number" style={{ width: '90px' }} min={MIN_RADIUS_M} max={MAX_RADIUS_M} value={z.radiusM} aria-label="radius" onInput={(e) => edit((d) => { d.zones[i]!.radiusM = Number(val(e)); })} />
             <span class="small muted">m</span>
-            <button class="link danger" aria-label="delete zone" onClick={(e) => { e.stopPropagation(); edit((d) => { d.zones.splice(i, 1); }); }}>✕</button>
+            {sharing && !z.shared && (
+              <button class="link" title="Use this zone in other scenarios too" data-testid="share-zone" onClick={(e) => { e.stopPropagation(); edit((d) => sharePlace(d, 'zone', i)); }}>
+                🔗 Share
+              </button>
+            )}
+            <button class="link danger" aria-label="delete zone" title={z.shared ? 'Remove from this scenario (the shared place stays)' : undefined} onClick={(e) => { e.stopPropagation(); edit((d) => { d.zones.splice(i, 1); }); }}>✕</button>
+            {sharing && z.shared && sc && <SharedNote id={z.id} sc={sc} onUnshare={() => edit((d) => { delete d.zones[i]!.shared; })} />}
             <div class="chips full" role="group" aria-label="zone role">
               {ROLE_CHIPS.map((c) => {
                 const on = c.id === 'neutral' ? z.roles.length === 0 : z.roles.includes(c.id);
@@ -87,7 +106,8 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
           </li>
         ))}
       </ul>
-      {config.zones.length === 0 && <p class="muted">No zones yet – tap the map or search an address.</p>}
+      {config.zones.length === 0 && <p class="muted">No zones yet – tap the map or search an address{sharing && config.places.length ? ', or add a shared place' : ''}.</p>}
+      {sharing && sc && <SharedPlaces config={config} edit={edit} sc={sc} />}
       <p class="small muted">
         Roles: <strong>Required</strong> and/or <strong>Reward</strong>, or <strong>Forbidden</strong>, or <strong>Neutral</strong> (no rule – for orientation or zone actions). The rule tabs list the zones of their role. Every zone can also run <strong>actions on enter / leave</strong>.
       </p>

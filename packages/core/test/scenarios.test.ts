@@ -181,3 +181,46 @@ describe('F28 scenarios: who may do what, and what the wearer sees', () => {
     expect(HOME).toBeDefined();
   });
 });
+
+describe('F28 shared places', () => {
+  const places = [
+    { id: 'home', name: 'Home', ...HOME, radiusM: 100 },
+    { id: 'gym', name: 'Gym', ...GYM, radiusM: 120 },
+  ];
+  const g = cfg({ places, zones: [{ id: 'home', name: 'x', lat: 0, lng: 0, radiusM: 50, shared: true, roles: ['required'] }], rules: { required: { enabled: true, zoneIds: ['home'], intervalMinutes: 240 } }, scenarios: { enabled: true } });
+  const sc = ScenarioSchema.parse({
+    id: 'mix',
+    name: 'Mix',
+    zones: [
+      { id: 'home', name: 'stale', lat: 1, lng: 1, radiusM: 60, shared: true, roles: ['forbidden'] },
+      { id: 'own', name: 'Own café', lat: 47.38, lng: 8.54, radiusM: 80 },
+    ],
+    rules: { forbidden: { enabled: true }, hunt: { enabled: true, checkpoints: [{ id: 'gym', name: 'old', lat: 0, lng: 0, radiusM: 60, shared: true }] } },
+  });
+
+  it('shared zones and checkpoints take name, position and radius from the library; own ones stay', () => {
+    expect(g.zones[0]).toMatchObject({ name: 'Home', lat: HOME.lat, radiusM: 100, roles: ['required'] });
+    const c = scenarioConfig(g, [sc], { ...initialState(g, T0), scenario: { ...initialState(g, T0).scenario, activeId: 'mix' } });
+    expect(c.zones.map((z) => [z.name, z.radiusM, z.roles])).toEqual([
+      ['Home', 100, ['forbidden']], // same place, another role in this scenario
+      ['Own café', 80, []],
+    ]);
+    expect(c.rules.hunt.checkpoints[0]).toMatchObject({ name: 'Gym', radiusM: 120 });
+    // moving the place in the library moves it everywhere
+    const moved = { ...g, places: [{ ...places[0]!, radiusM: 250 }, places[1]!] };
+    expect(scenarioConfig(moved, [sc], { ...initialState(g, T0), scenario: { ...initialState(g, T0).scenario, activeId: 'mix' } }).zones[0]!.radiusM).toBe(250);
+    expect(parseScenarios([sc], g).ok).toBe(true);
+  });
+
+  it('a shared zone must exist in the library; a place once per scenario', () => {
+    expect(() => cfg({ zones: [{ id: 'ghost', name: 'Ghost', ...HOME, radiusM: 100, shared: true }] })).toThrow(/no longer exists/);
+    expect(parseScenarios([{ ...sc, rules: { ...sc.rules, hunt: { ...sc.rules.hunt, checkpoints: [{ id: 'home', name: 'Home', ...HOME, radiusM: 60, shared: true }] } } }], g).ok).toBe(false);
+  });
+
+  it('switching between scenarios that share a place keeps the presence (no new "entered")', () => {
+    const s0 = initialState(g, T0);
+    s0.presence.home = { since: T0.toISOString(), lastSeen: T0.toISOString() };
+    const r = switchScenario(g, [sc], s0, 'mix', 'keyholder', ctx(minutes(T0, 5)));
+    expect(Object.keys(r.state.presence)).toEqual(['home']);
+  });
+});

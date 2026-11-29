@@ -454,7 +454,8 @@ describe('UI smoke tests (jsdom)', () => {
     const b = new MockBackend(memStore(), () => new Date('2026-06-01T10:00:00Z'));
     const { config } = await b.configGet();
     await b.session();
-    await b.configSave({ ...config, disclaimer: DISCLAIMER, zones: config.zones.map((z) => (z.id === 'home' ? { ...z, radiusM: 200 } : z)) });
+    // Home is a shared place (F28): its radius lives in the library
+    await b.configSave({ ...config, disclaimer: DISCLAIMER, places: config.places.map((p) => (p.id === 'home' ? { ...p, radiusM: 200 } : p)) });
     const el = document.createElement('div');
     document.body.appendChild(el);
     render(h(MainApp, { backend: b, mock: b }), el);

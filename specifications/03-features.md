@@ -505,7 +505,15 @@ of the base)** and **C (challenge: a single drawn task)** – `scenario.kind` is
   onSuccess, onFail, onGiveUp, zones, rules}` – `zones` and `rules` exactly like the lock's configuration today (required,
   forbidden, reward, surprise, travel, hunt, missions, zone actions).
 - **Global, shared by all scenarios:** timezone, privacy, notifications, tracking, toy control (incl. emergency stop),
-  anti-cheat, disclaimer, the scenario settings themselves.
+  anti-cheat, disclaimer, the scenario settings themselves – and the **shared places**.
+- **Shared places (2026-11-30):** a library `places [{id, name, lat, lng, radiusM, matchMode?, reachabilityAck?}]` (≤ 50)
+  in the global settings. A zone or hunt checkpoint of the base or of a scenario is either **own** (only there) or
+  **🔗 shared** (`shared: true`, same id as the place): name, position, radius, matching and the reachability
+  confirmation come from the library (`resolvePlaces` – before the rules run, in the views and the editor), so moving a
+  place moves it in every scenario. What a place *does* (roles, role settings, zone actions) is always defined per
+  scenario. The same id keeps the **presence** across a switch (no new "entered"). A place is used once per scenario (not
+  as zone and checkpoint at the same time); the 20-places limit applies per scenario. Editor: "🔗 Add a shared place…",
+  "🔗 Share", "Make it own", "used in: Base, …", the library (rename, delete = removed everywhere after a confirmation).
 - **Base scenario (optional):** applies when no scenario is active – before the first draw, after a timer ended and
   between scenarios. Without one, only the global settings apply then.
 - Every scenario is **validated** like a configuration today (incl. the reachability check of its zones; warnings must

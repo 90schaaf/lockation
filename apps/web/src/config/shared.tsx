@@ -56,6 +56,11 @@ export interface ScenarioEditing {
   update: (fn: (list: Scenario[]) => void) => void;
   /** Problems per scenario id. */
   issueCount: Record<string, number>;
+  /** Shared places: where a place is used ("Base", scenario names), and removing it everywhere. */
+  usedIn: (placeId: string) => string[];
+  removePlace: (placeId: string) => void;
+  /** Sharing is offered (scenarios enabled or places exist). */
+  sharing: boolean;
 }
 
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;

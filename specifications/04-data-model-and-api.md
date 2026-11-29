@@ -12,12 +12,15 @@ v1 config or state migration.
   timezone: "Europe/Zurich",                 // IANA; all times of day are in this zone
   matchMode: "lenient" | "strict",           // [lenient], overridable per zone / checkpoint
   zones: Zone[],                              // zones + hunt checkpoints ≤ 20 (MAX_PLACES)
+  places: Place[],                            // F28 shared places ≤ 50 {id, name, lat, lng, radiusM, matchMode?, reachabilityAck?}
+  scenarios: { enabled, set?, useBase, triggers, afterTimer, whileBusy, onForcedEnd, editActive },  // F28 (scenarios in D1)
   rules: {
     required:  { enabled, anywhere [false], intervalMinutes [240], graceMinutes [5], quietHours?: {start, end},
                  warnBeforeMinutes?, onSuccess, onOutside, onMissed, onOutsideDuringWindow, windowCooldownMinutes [60] },
     forbidden: { enabled, firstWarningAfterMinutes [2 | null], firstPenaltyAfterMinutes [10],
                  repeatEveryMinutes [5, ≥ 5], repeatWarningAfterMinutes [1 | null], onEnter },
     reward:    { enabled, cooldownMinutes [720], maxPerDay [1, overall], dwellMinutes [0], onEnter },
+    // F28: zones / hunt checkpoints may be `shared: true` → name, position, radius from `places` (same id)
     travel:    { enabled, vehicleKmh [15], backOnFootMinutes [3], foot|vehicle: { goals {enabled, stepKm, dailyCapKm?, onStep},
                  required {enabled, km, everyDays, repeat, onMissed, perMissingKm}, forbidden {enabled, graceMinutes,
                  repeatEveryMinutes, onDetected, allowedWindows, allowanceKmPerDay?} } },

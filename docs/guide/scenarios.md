@@ -24,6 +24,13 @@ Settings page, tab **🎲 Scenarios**:
 the scenario settings. Turning on something in a scenario that needs a shared setting (e.g. travel → background
 tracking) turns that setting on for all.
 
+**Shared places** – a place such as *Home* can be used by several scenarios: on the 🗺 Zones (or 🧭 Hunt) tab, **🔗 Share**
+turns a zone into a shared place, **🔗 Add a shared place…** adds one to the scenario you are editing. Name, position
+and radius are then the same everywhere – moving it on the map moves it in every scenario – while its role (required,
+forbidden, …) and settings stay per scenario. **Make it own** turns it back into a zone of this scenario only. The list
+*🔗 Shared places* shows where each place is used; deleting one removes it from every scenario. Scenarios can of course
+also have zones of their own.
+
 **Base** – the lock's own zones and rules ("Base" in the selector) apply while no scenario is active (before the first
 draw, after a timer). Switch it off to have nothing but the shared settings between scenarios.
 
@@ -66,5 +73,5 @@ lock has its own copy – editing a shared-lock template never changes locks tha
 
 ## Demo
 
-The demo has three example scenarios. Draw one on the lock page (🎲), switch to "View as keyholder" to pick one, or edit
+The demo has three example scenarios; Home and Gym are shared places, the juice bar exists only in "Gym day". Draw one on the lock page (🎲), switch to "View as keyholder" to pick one, or edit
 them on the settings page.

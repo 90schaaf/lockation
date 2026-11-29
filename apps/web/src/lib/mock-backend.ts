@@ -66,10 +66,11 @@ export function demoConfig(center = { lat: 47.3769, lng: 8.5417 }): LockationCon
         name: 'Home',
         ...off(0, 0),
         radiusM: 150,
+        shared: true,
         roles: ['required'],
         required: { stayWindows: [{ start: '23:00', end: '06:00' }] },
       },
-      { id: 'gym', name: 'Gym', ...off(0.006, 0.008), radiusM: 120, roles: ['reward'], reward: { dwellMinutes: 0 } },
+      { id: 'gym', name: 'Gym', ...off(0.006, 0.008), radiusM: 120, shared: true, roles: ['reward'], reward: { dwellMinutes: 0 } },
       {
         id: 'bar',
         name: 'Bar',
@@ -151,6 +152,11 @@ export function demoConfig(center = { lat: 47.3769, lng: 8.5417 }): LockationCon
     antiCheat: { minIntervalSeconds: 5, maxSpeedKmh: 400, maxFixAgeSeconds: 600 },
     privacy: { coordinates: 'exact' },
     notifications: { keyholder: { penalty: true, forbiddenEntered: true, reward: true } },
+    // F28 – Home and Gym are shared by the base and the scenarios.
+    places: [
+      { id: 'home', name: 'Home', ...off(0, 0), radiusM: 150 },
+      { id: 'gym', name: 'Gym', ...off(0.006, 0.008), radiusM: 120 },
+    ],
     // F28 – three example scenarios; the base applies until one is drawn ("🎲 Draw" on the lock page).
     scenarios: { enabled: true, useBase: true, whileBusy: 'end', triggers: { atStart: false, keyholder: true, wearer: true } },
   });
@@ -167,7 +173,11 @@ export function demoScenarios(center = { lat: 47.3769, lng: 8.5417 }): Scenario[
       description: 'Get to the gym and stay at least 20 minutes – walking there counts double.',
       weight: 2,
       timerMinutes: 240,
-      zones: [{ id: 'gym', name: 'Gym', ...off(0.006, 0.008), radiusM: 120, roles: ['reward'], reward: { dwellMinutes: 20 } }],
+      zones: [
+        { id: 'gym', name: 'Gym', ...off(0.006, 0.008), radiusM: 120, shared: true, roles: ['reward'], reward: { dwellMinutes: 20 } },
+        // only in this scenario
+        { id: 'juice', name: 'Juice bar', ...off(0.007, 0.004), radiusM: 80, actions: { onEnter: [{ type: 'remove_time', seconds: 600 }] } },
+      ],
       rules: {
         reward: { enabled: true, onEnter: [{ type: 'remove_time', seconds: 3600 }] },
         travel: { enabled: true, foot: { goals: { enabled: true, stepKm: 0.5, onStep: [{ type: 'remove_time', seconds: 600 }] } } },
@@ -182,7 +192,7 @@ export function demoScenarios(center = { lat: 47.3769, lng: 8.5417 }): Scenario[
       weight: 1,
       timerMinutes: 120,
       mystery: true,
-      zones: [{ id: 'home', name: 'Home', ...off(0, 0), radiusM: 150, roles: ['required'], required: { stayWindows: [{ start: '00:00', end: '23:59' }] } }],
+      zones: [{ id: 'home', name: 'Home', ...off(0, 0), radiusM: 150, shared: true, roles: ['required'], required: { stayWindows: [{ start: '00:00', end: '23:59' }] } }],
       rules: { required: { enabled: true, zoneIds: ['home'], intervalMinutes: 60, onMissed: [{ type: 'add_time', seconds: 1800 }], onOutsideDuringWindow: [{ type: 'add_time', seconds: 3600 }] } },
     },
     {

@@ -6,7 +6,7 @@
  * Everything here is pure: the caller (app service) loads the scenarios, computes the effective configuration and
  * applies the switch results like any other evaluation.
  */
-import { type ConfigIssue, type LockationConfig, MAX_SCENARIOS, parseConfig, RulesSchema, type Scenario, ScenarioSchema } from './config.js';
+import { type ConfigIssue, type LockationConfig, MAX_SCENARIOS, parseConfig, resolvePlaces, RulesSchema, type Scenario, ScenarioSchema } from './config.js';
 import { describeConsequence, type Consequence } from './consequences.js';
 import type { EvalContext, EvalResult, Notice, PlannedConsequence } from './engine.js';
 import { initialState, type LockationState } from './state.js';
@@ -26,7 +26,8 @@ const BY: Record<ScenarioTrigger, string> = {
 
 /** The rule set of a scenario on top of the global settings (the global toy control always wins). */
 export function withScenario(global: LockationConfig, sc: Pick<Scenario, 'zones' | 'rules'>): LockationConfig {
-  return { ...global, zones: sc.zones, rules: { ...sc.rules, toy: global.rules.toy } };
+  // Shared places (F28) get their name, position and radius from the library.
+  return resolvePlaces({ ...global, zones: sc.zones, rules: { ...sc.rules, toy: global.rules.toy } });
 }
 
 /** Validate a scenario list against the global settings. Issue paths start with `scenarios.<index>`. */

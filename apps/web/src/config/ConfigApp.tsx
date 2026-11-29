@@ -7,6 +7,7 @@ import {
   parseScenarios,
   type Scenario,
   withScenario,
+  resolvePlaces,
   type ConfigIssue,
   type LockationConfig,
   type Zone,
@@ -36,6 +37,7 @@ import { TrackingTab } from './tabs/TrackingTab.js';
 import { TravelTab } from './tabs/TravelTab.js';
 import { ZonesTab } from './tabs/ZonesTab.js';
 import { ScenariosTab } from './tabs/ScenariosTab.js';
+import { syncShared } from './places.js';
 
 export { ReachNote } from './shared.js';
 export { importConfigText, SettingsFile } from './tabs/FileTab.js';
@@ -69,7 +71,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const editingSc = editing ? scenarios.find((s) => s.id === editing) : undefined;
-  const config = stored && editingSc ? withScenario(stored, editingSc) : stored;
+  const config = stored && editingSc ? withScenario(stored, editingSc) : stored && resolvePlaces(stored);
   const [role, setRole] = useState<string>();
   const [running, setRunning] = useState(false);
   const [loadError, setLoadError] = useState<string>();
@@ -104,7 +106,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
 
   // F17 – reachability of every zone and checkpoint
   // (F28: the places of the shown rule set first, then those of the base and the other scenarios.)
-  const allPlaces = config ? uniquePlaces([config, ...(stored && editingSc ? [stored] : []), ...scenarios.filter((s) => s !== editingSc)]) : [];
+  const allPlaces = config && stored ? uniquePlaces([config, ...(editingSc ? [resolvePlaces(stored)] : []), ...scenarios.filter((s) => s !== editingSc).map((s) => withScenario(stored, s))]) : [];
   const places: PlaceRef[] = allPlaces.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, radiusM: p.radiusM }));
   const reach = useReachability(places, checker, (id, status) => {
     // Moving / resizing re-checks; a confirmation whose reasons no longer match is cleared.
@@ -116,21 +118,27 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       if (q) delete q.reachabilityAck;
       return d;
     };
-    setConfig((c) => (c ? clear(c) : c));
+    setConfig((c) => (c ? clearPlace(clear(c), id, status) : c));
     setScenarios((l) => l.map(clear));
   });
   const reachRef = useRef(reach);
   reachRef.current = reach;
 
   const validation = useMemo(() => (config ? parseConfig(config) : undefined), [stored, editingSc]);
-  const issues = validation && !validation.ok ? validation.issues : [];
+  // A problem of a shared place is also one of the zone / checkpoint that uses it – show it there only (F28).
+  const issues = validation && !validation.ok ? dedupePlaceIssues(validation.issues, config!) : [];
   const issueCount = countByTab(issues);
   // F28 – problems of the base / the other scenarios (the shown one is on the tabs).
   const scenarioIssues = useMemo(() => {
     const out: Record<string, number> = {};
     if (!stored || !scenarios.length) return out;
     const r = parseScenarios(scenarios, stored);
-    if (!r.ok) for (const i of r.issues) { const s = scenarios[Number(i.path.split('.')[1])]; if (s) out[s.id] = (out[s.id] ?? 0) + 1; }
+    if (!r.ok) {
+      for (const i of r.issues) {
+        const s = scenarios[Number(i.path.split('.')[1])];
+        if (s && !sharedPlaceIssue(i.path, s)) out[s.id] = (out[s.id] ?? 0) + 1;
+      }
+    }
     return out;
   }, [stored, scenarios]);
   const baseIssues = useMemo(() => (stored && editingSc ? (parseConfig(stored).ok ? 0 : 1) : 0), [stored, editingSc]);
@@ -151,7 +159,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       setSaveMsg('Please fix the problems in the scenarios (🎲 Scenarios tab).');
       throw new Error('invalid');
     }
-    const open = unconfirmedPlaces(uniquePlaces([cfg, ...list]), reachRef.current);
+    const open = unconfirmedPlaces(uniquePlaces([cfg, ...list.map((s) => withScenario(v.config, s))]), reachRef.current);
     if (open.length) {
       setSaveMsg(`Safety check: please confirm or move ${open.map((p) => `"${p.name}"`).join(', ')} (${open.length === 1 ? 'it looks' : 'they look'} out of reach).`);
       throw new Error('unconfirmed_reachability');
@@ -192,17 +200,20 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   const edit = (fn: (d: LockationConfig) => void) => {
     if (!editingSc || !stored) {
       setConfig((c) => {
-        const d = JSON.parse(JSON.stringify(c)) as LockationConfig;
+        const before = resolvePlaces(c!);
+        const d = JSON.parse(JSON.stringify(before)) as LockationConfig;
         fn(d);
-        return d;
+        return syncShared(before, d); // F28: edits of shared places go to the library
       });
       return;
     }
     // F28 – a scenario is shown: zones and rules go to the scenario, everything else (and toy control) stays global.
-    const d = JSON.parse(JSON.stringify(withScenario(stored, editingSc))) as LockationConfig;
+    const before = withScenario(stored, editingSc);
+    const d = syncShared(before, JSON.parse(JSON.stringify(before)) as LockationConfig);
     fn(d);
-    setScenarios((l) => l.map((s) => (s.id === editingSc.id ? { ...s, zones: d.zones, rules: d.rules } : s)));
-    setConfig({ ...d, zones: stored.zones, rules: { ...stored.rules, toy: d.rules.toy } });
+    const after = syncShared(before, d);
+    setScenarios((l) => l.map((s) => (s.id === editingSc.id ? { ...s, zones: after.zones, rules: after.rules } : s)));
+    setConfig({ ...after, zones: stored.zones, rules: { ...stored.rules, toy: after.rules.toy } });
   };
   const R = config.rules;
   const T = config.tracking;
@@ -268,7 +279,15 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       }
       return d;
     };
-    setConfig((c) => (c ? ack(c) : c));
+    setConfig((c) => {
+      if (!c) return c;
+      const d = ack(c);
+      for (const p of d.places) {
+        const st = reach[p.id];
+        if (st?.state === 'out_of_reach' && needsConfirmation(p.reachabilityAck, st)) p.reachabilityAck = { reasons: st.reasons.slice(0, 10), at };
+      }
+      return d;
+    });
     setScenarios((l) => l.map(ack));
   }
 
@@ -286,6 +305,20 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     },
     update: (fn: (l: Scenario[]) => void) => setScenarios((l) => { const d = JSON.parse(JSON.stringify(l)) as Scenario[]; fn(d); return d; }),
     issueCount: scenarioIssues,
+    sharing: config.scenarios.enabled || config.places.length > 0,
+    usedIn: (pid: string) => {
+      const uses = (c: { zones: Zone[]; rules: { hunt: { checkpoints: { id: string; shared?: boolean }[] } } }) => c.zones.some((z) => z.shared && z.id === pid) || c.rules.hunt.checkpoints.some((x) => x.shared && x.id === pid);
+      return [...(stored && uses(stored) ? ['Base'] : []), ...scenarios.filter(uses).map((s) => s.name)];
+    },
+    removePlace: (pid: string) => {
+      const drop = <T extends { zones: Zone[]; rules: LockationConfig['rules'] }>(c: T): T => ({
+        ...c,
+        zones: c.zones.filter((z) => !(z.shared && z.id === pid)),
+        rules: { ...c.rules, hunt: { ...c.rules.hunt, checkpoints: c.rules.hunt.checkpoints.filter((x) => !(x.shared && x.id === pid)) } },
+      });
+      setConfig((c) => (c ? drop({ ...c, places: c.places.filter((p) => p.id !== pid) }) : c));
+      setScenarios((l) => l.map(drop));
+    },
   };
   const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions, scenarios: scenarioEditing };
   const SHARED_TABS: Tab[] = ['toy', 'scenarios', 'tracking', 'notify', 'anticheat', 'privacy'];
@@ -483,4 +516,29 @@ function uniquePlaces(sets: { zones: Zone[]; rules: { hunt: { checkpoints: Locka
   const out: (Zone | LockationConfig['rules']['hunt']['checkpoints'][number])[] = [];
   for (const c of sets) for (const p of [...c.zones, ...c.rules.hunt.checkpoints]) if (!seen.has(p.id)) { seen.add(p.id); out.push(p); }
   return out;
+}
+
+/** F28 – a reachability confirmation that no longer matches is also cleared on the shared place. */
+function clearPlace(c: LockationConfig, id: string, status: Parameters<typeof ackStillValid>[1]): LockationConfig {
+  const p = c.places.find((x) => x.id === id);
+  if (!p?.reachabilityAck || ackStillValid(p.reachabilityAck, status)) return c;
+  return { ...c, places: c.places.map((x) => (x.id === id ? { ...x, reachabilityAck: undefined } : x)) };
+}
+
+/** Drop `places.<i>.<field>` issues when a zone / checkpoint of the shown rule set uses that place (it shows the same issue). */
+function dedupePlaceIssues(issues: ConfigIssue[], c: LockationConfig): ConfigIssue[] {
+  const used = new Set([...c.zones.filter((z) => z.shared).map((z) => z.id), ...c.rules.hunt.checkpoints.filter((x) => x.shared).map((x) => x.id)]);
+  return issues.filter((i) => {
+    const m = /^places\.(\d+)\./.exec(i.path);
+    return !m || !used.has(c.places[Number(m[1])]?.id ?? '');
+  });
+}
+
+/** A scenario issue that only repeats a problem of a shared place (counted where the place is edited). */
+function sharedPlaceIssue(path: string, s: Scenario): boolean {
+  if (/^scenarios\.\d+\.places\./.test(path)) return true;
+  const z = /^scenarios\.\d+\.zones\.(\d+)\.(name|lat|lng|radiusM)$/.exec(path);
+  if (z) return !!s.zones[Number(z[1])]?.shared;
+  const c = /^scenarios\.\d+\.rules\.hunt\.checkpoints\.(\d+)\.(name|lat|lng|radiusM)$/.exec(path);
+  return !!c && !!s.rules.hunt.checkpoints[Number(c[1])]?.shared;
 }

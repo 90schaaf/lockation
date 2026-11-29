@@ -139,8 +139,24 @@ export const ZoneSchema = z.object({
   surprise: ZoneSurpriseSchema,
   actions: ZoneActionsSchema,
   reachabilityAck: ReachabilityAckSchema.optional(),
+  /** F28 – a shared place (`places`, same id): name, position, radius, match mode and reachability come from there. */
+  shared: z.boolean().optional(),
 });
 export type Zone = z.infer<typeof ZoneSchema>;
+
+/** F28 – a place shared by the base and the scenarios (what it does is defined per scenario). */
+export const PlaceSchema = z.object({
+  id,
+  name: z.string().min(1).max(60),
+  lat,
+  lng,
+  radiusM,
+  matchMode: MatchModeSchema.optional(),
+  reachabilityAck: ReachabilityAckSchema.optional(),
+});
+export type Place = z.infer<typeof PlaceSchema>;
+/** F28 – size of the shared place library (each scenario still uses at most `MAX_PLACES`). */
+export const MAX_SHARED_PLACES = 50;
 
 export const CheckpointSchema = z.object({
   id,
@@ -151,6 +167,8 @@ export const CheckpointSchema = z.object({
   hint: z.string().max(500).default(''),
   matchMode: MatchModeSchema.optional(),
   reachabilityAck: ReachabilityAckSchema.optional(),
+  /** F28 – a shared place (`places`, same id). */
+  shared: z.boolean().optional(),
 });
 export type Checkpoint = z.infer<typeof CheckpointSchema>;
 
@@ -482,6 +500,8 @@ export const LockationConfigSchema = z
     matchMode: MatchModeSchema.default('lenient'),
     zones: z.array(ZoneSchema).max(MAX_PLACES).default([]),
     rules: RulesSchema,
+    /** F28 – places shared by the base and the scenarios. */
+    places: z.array(PlaceSchema).max(MAX_SHARED_PLACES).default([]),
     scenarios: ScenarioSettingsSchema,
     tracking: TrackingSchema,
     antiCheat: AntiCheatSchema,
@@ -495,6 +515,17 @@ export const LockationConfigSchema = z
     const places = cfg.zones.length + cfg.rules.hunt.checkpoints.length;
     if (places > MAX_PLACES) issue(['zones'], `at most ${MAX_PLACES} zones and hunt checkpoints in total (currently ${places})`);
     if (!isValidTimezone(cfg.timezone)) issue(['timezone'], `unknown timezone "${cfg.timezone}"`);
+
+    // F28 – shared places: unique ids; shared zones / checkpoints must point to one.
+    const placeIds = new Set<string>();
+    cfg.places.forEach((p, i) => {
+      if (placeIds.has(p.id)) issue(['places', i, 'id'], `duplicate place id "${p.id}"`);
+      placeIds.add(p.id);
+    });
+    cfg.zones.forEach((z, i) => { if (z.shared && !placeIds.has(z.id)) issue(['zones', i, 'shared'], `"${z.name}" refers to a shared place that no longer exists`); });
+    cfg.rules.hunt.checkpoints.forEach((c, i) => { if (c.shared && !placeIds.has(c.id)) issue(['rules', 'hunt', 'checkpoints', i, 'shared'], `"${c.name}" refers to a shared place that no longer exists`); });
+    const checkpointIds = new Set(cfg.rules.hunt.checkpoints.map((c) => c.id));
+    cfg.zones.forEach((z, i) => { if (checkpointIds.has(z.id)) issue(['zones', i, 'id'], `"${z.name}" is also a hunt checkpoint – use a place only once per scenario`); });
 
     const ids = new Set<string>();
     cfg.zones.forEach((z, i) => {
@@ -637,11 +668,33 @@ export type ParseConfigResult = { ok: true; config: LockationConfig } | { ok: fa
 /** Parse unknown input (from Chaster or the config page) into a full config. */
 export function parseConfig(input: unknown): ParseConfigResult {
   const res = LockationConfigSchema.safeParse(input ?? {});
-  if (res.success) return { ok: true, config: res.data };
+  if (res.success) return { ok: true, config: resolvePlaces(res.data) };
   return {
     ok: false,
     issues: res.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
   };
+}
+
+type Placed = { id: string; name: string; lat: number; lng: number; radiusM: number; matchMode?: Zone['matchMode']; reachabilityAck?: Zone['reachabilityAck']; shared?: boolean };
+
+/** Copy name, position, radius, match mode and reachability of shared places into the zones / checkpoints that use them. */
+export function resolveShared<T extends Placed>(items: T[], places: Place[]): T[] {
+  if (!places.length || !items.some((x) => x.shared)) return items;
+  const byId = new Map(places.map((p) => [p.id, p]));
+  return items.map((x) => {
+    const p = x.shared ? byId.get(x.id) : undefined;
+    if (!p) return x;
+    const { matchMode: _m, reachabilityAck: _r, ...rest } = x;
+    return { ...rest, name: p.name, lat: p.lat, lng: p.lng, radiusM: p.radiusM, ...(p.matchMode ? { matchMode: p.matchMode } : {}), ...(p.reachabilityAck ? { reachabilityAck: p.reachabilityAck } : {}) } as T;
+  });
+}
+
+/** F28 – the configuration with every shared zone / checkpoint resolved against the place library. */
+export function resolvePlaces<T extends Pick<LockationConfig, 'zones' | 'rules' | 'places'>>(cfg: T): T {
+  const zones = resolveShared(cfg.zones, cfg.places);
+  const checkpoints = resolveShared(cfg.rules.hunt.checkpoints, cfg.places);
+  if (zones === cfg.zones && checkpoints === cfg.rules.hunt.checkpoints) return cfg;
+  return { ...cfg, zones, rules: { ...cfg.rules, hunt: { ...cfg.rules.hunt, checkpoints } } };
 }
 
 /** Lenient variant for stored configs: falls back to defaults instead of failing hard. */
