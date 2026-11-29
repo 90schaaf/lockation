@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30
+
+- **Random scenarios (F28) specified:** up to 30 full rule sets per lock, drawn by triggers (start, schedule, random,
+  keyholder, wearer, wheel of fortune, voting), weighted / deck, timer / until completed, success / failure / giving up,
+  mystery mode, reroll tokens, switching rules; stored in D1 (Chaster configurations would get too large). Three phases.
+
 ## 2026-11-29
 
 - **Travel on foot / by vehicle (F5):** replaces "every accepted location adds its straight-line distance". GPS-noise

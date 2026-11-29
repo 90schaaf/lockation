@@ -489,6 +489,128 @@ AC: 1. Bad accuracy → rejected, rules not evaluated, state unchanged except `l
 rejected. 3. An impossible jump is handled per `onImplausible`. 4. `random` uses an injected RNG. 5. Faster than
 `minIntervalSeconds` → `rate_limited`. 6. Live verification only with `auto`, at random times around the average.
 
+### F28 – Random scenarios (specified)
+
+> Status 2026-11-30: specified with the project owner, not implemented. Phases at the end.
+
+A lock can have up to **30 scenarios** – complete alternative rule sets ("🏋️ Gym day", "🏠 House arrest", "🧭 Hunt
+day", …). Lockation draws one, it applies for a while, and the next one follows. This makes locks – especially
+self-locks – unpredictable. Model **A (full rule set)**; the data model leaves room for later **B (overlay: changes on top
+of the base)** and **C (challenge: a single drawn task)** – `scenario.kind` is `full` for now.
+
+**What a scenario is**
+
+- `{id, name, icon?, description?, weight, timerMinutes?, success, visibility, mystery?, giveUp, onStart, onEnd,
+  onSuccess, onFail, onGiveUp, zones, rules}` – `zones` and `rules` exactly like the lock's configuration today (required,
+  forbidden, reward, surprise, travel, hunt, missions, zone actions).
+- **Global, shared by all scenarios:** timezone, privacy, notifications, tracking, toy control (incl. emergency stop),
+  anti-cheat, disclaimer, the scenario settings themselves.
+- **Base scenario (optional):** applies when no scenario is active – before the first draw, after a timer ended and
+  between scenarios. Without one, only the global settings apply then.
+- Every scenario is **validated** like a configuration today (incl. the reachability check of its zones; warnings must
+  be confirmed by the creator). Cross-checks against the global settings: e.g. travel in any scenario needs background
+  tracking (switching travel on in a scenario switches tracking on globally); toy actions need toy control.
+- The 20-places limit applies per scenario; OwnTracks gets the active scenario's zones (waypoints are pushed on every
+  switch).
+
+**Drawing** (`scenarios.draw`)
+
+- **Triggers** – any combination: at the **lock start**; on a **schedule** (every day at a time, or every N hours);
+  at **random times** (average interval ± 50 %, like random missions); by the **keyholder** ("draw now" / "pick this
+  one"); by the **wearer** ("draw the next one" – when no scenario is active or the current one is completed);
+  from the **wheel of fortune** (text segment, see below). A scheduled / random draw while a scenario cannot be replaced
+  (see *Switching*) is **skipped**, not caught up.
+- **Mode:** **weighted**, never the same scenario twice in a row; or **deck** – every scenario once (weights ignored)
+  before the deck is shuffled again. (*Escalation* – levels / harder variants – is postponed.)
+- **Voting (optional):** a voting window before each draw (e.g. 60 min). Anyone with the link **logged in with Chaster**
+  (OAuth2 / OpenID Connect via `sso.chaster.app`, scope `profile`; one vote per Chaster account, stored as a hash of the
+  account id) votes for one scenario. Voters can be weighted (the keyholder counts × N, the wearer may vote or not –
+  configurable). The scenario with the most (weighted) votes wins; a tie or no votes → a normal draw. Needs a Chaster
+  OAuth application (client id / secret as worker secrets) and a voting page.
+
+**Duration and end**
+
+- **Until the next draw**, or a **timer** per scenario (`timerMinutes`; when it runs out: back to the base, or a new
+  draw – configurable), or **until completed** (see *Success*).
+- **Unlock rule (optional):** unlocking is blocked (`reasonsPreventingUnlocking`) until the wearer has **completed X
+  scenarios** successfully.
+
+**Success / failure** (per scenario, `success`)
+
+- `timer` – the scenario's timer ran out (it lasted);
+- `survived` – it ended with at most N penalties (default 0; every punishment source counts: missed check-ins,
+  forbidden zones, vehicles, …);
+- `goal` – a goal of the scenario was reached: hunt completed, required distance reached, mission arrived in time;
+- `keyholder` – the keyholder approves (pending, with a time limit after which it counts as success or failure –
+  configurable). Not available on self-locks (validated).
+- Otherwise it fails (goal not reached in time, too many penalties, rejected by the keyholder). `onSuccess` / `onFail`
+  apply.
+- **Giving up (optional per scenario; always allowed on self-locks):** the wearer ends the scenario; `onGiveUp` applies.
+
+**Switching** (`scenarios.switching`)
+
+- What happens to running things of the old scenario (hunt, mission, surprise hold, kept-running toy effect, required
+  deadlines): either **end them** (optionally with consequences) or **block the switch** until they are done –
+  configurable. Required deadlines of the new scenario start fresh; kept-running toy actions of the old one stop.
+- **Editing during a lock:** configurable – changes to the **active** scenario apply immediately (the wearer sees the
+  "rules changed" summary), or the active scenario stays **as it was when it started** (changes apply from its next draw).
+  Changes to inactive scenarios are not announced.
+- `onStart` / `onEnd` apply on every switch.
+
+**Visibility** (`scenario.visibility`)
+
+- The wearer always sees the **name** (and icon), the **description** if set, and the timer.
+- The **rule set** is shown optionally (default on).
+- **Mystery mode** (optional): only name / description – the rules are hidden. Zones are shown neutrally (no colour, no
+  role), so the wearer knows where something can happen, not what. Optional `mystery.onSuccess` (extra reward) and
+  `mystery.onFail` / `mystery.onGiveUp` (extra punishment).
+
+**Reroll tokens**
+
+- The wearer can discard the active scenario and draw again with a token. Start amount; optionally earned per success;
+  optional cost per use (e.g. +30 min). Tokens can be added / removed by the keyholder, by consequences (new consequence
+  type `scenario_tokens ±N`), from the **wheel of fortune** (text segment, e.g. "🎲 +1 reroll" / "🎲 new scenario") and
+  by other extensions through Lockation's own command (`lockation.reroll-tokens` ±N, manifest; experimental Chaster
+  API). The reward store follows once it can call commands.
+
+**Notices**
+
+- Wearer: a push for a new scenario (name, description, timer), success / failure, a pending keyholder approval.
+- Keyholder (switchable, new kind `scenario`): draw, success, failure, giving up, reroll, a vote result; approval
+  requests always.
+
+**Storage (checked 2026-11-30)**
+
+- Chaster documents no size limit for configurations, but one rule set is ~6 KB (demo) – 30 scenarios ≈ 180 KB, likely
+  above a common 100 KB request limit, and parsing all of them on every location would cost CPU on the free plan.
+- Therefore scenarios live in **D1** (`scenario_sets`: id, version, JSON); the Chaster configuration holds the global
+  settings and a reference `{setId, version}`. When a lock starts, its set is **copied per session** (a shared-lock
+  template can start many locks; edits of the template must not change running locks). The worker parses only the
+  active (and base) scenario.
+- State: `scenarios {activeId?, since?, timerEndsAt?, history [{id, at, outcome}], deck [], completed, tokens, pending?
+  {approval / vote}}`.
+
+**Demo:** three example scenarios (🏋️ Gym day, 🏠 House arrest, 🧭 Hunt day) and a "🎲 draw now" button.
+
+**Later (noted):** escalation (levels; the same scenario harder: larger penalties, higher distances, shorter times),
+model B (overlay), model C (challenge), reward store, keyholder veto.
+
+**Phases**
+
+1. Scenarios + editor ("Editing: Base ▾ | …"), D1 storage and per-session copy, triggers (start, schedule, random,
+   keyholder, wearer), weighted / no repeat, durations (next draw / timer), visibility and mystery, start / end
+   consequences, switching (end / block, edit behaviour), notices, demo.
+2. Success / failure (timer, survived, goal, keyholder approval), "until completed", giving up, unlock blocking after X
+   scenarios, mystery bonus / punishment.
+3. Deck mode, reroll tokens (incl. consequence type, wheel of fortune, `lockation.reroll-tokens`), voting with Chaster
+   login.
+
+AC: 1. A drawn scenario's rules apply, the others don't; the base applies when none is active. 2. Weighted draws never
+repeat the same scenario twice in a row; deck mode uses every scenario once per round. 3. A draw that cannot replace
+the active scenario is skipped. 4. Success / failure / giving up apply their consequences once. 5. With the unlock rule,
+unlocking is blocked until X scenarios are completed. 6. Mystery mode hides the rules and shows zones neutrally.
+7. Edits of a shared template never change a running lock's scenarios. 8. One vote per Chaster account.
+
 ---
 
 ## Location sources
@@ -706,4 +828,5 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F24 | Settings import / export | F11 (new ID) |
 | F25 | Surprise missions | F25 (new) |
 | F26 | Surprise zones | F26 (new) |
-| F27 | Toy control (XToys) | F27 (planned) |
+| F27 | Toy control (XToys) | F27 |
+| F28 | Random scenarios | F28 (specified) |

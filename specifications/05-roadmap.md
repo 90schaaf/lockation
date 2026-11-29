@@ -39,6 +39,7 @@ Feature IDs refer to [03-features.md](03-features.md); details of past changes a
 | Toy liveness check (F27, later) | WebSocket ping / pong with the XToys script, optional "toy required" rule – on hold |
 | Travel on foot / by vehicle (F5) | ✅ GPS-noise filter, mode detection, goals / required distance / forbidden per mode · later: hunts and missions "on foot only", predefined trips between zones |
 | Travel thresholds on real devices | Check walking / running / bus / train with OwnTracks on Android and iPhone (move mode interval, `vel`) |
+| Random scenarios (F28) | Specified: 1. scenarios, editor, D1 storage, triggers, weighted draws, durations, visibility / mystery, switching · 2. success / failure, giving up, unlock after X scenarios · 3. deck, reroll tokens (wheel of fortune, own command), voting with Chaster login · later: escalation, overlay (B), challenge (C) |
 
 ## Open
 
