@@ -490,6 +490,8 @@ export const LockationConfigSchema = z
     notifications: z.object({ keyholder: KeyholderNotifySchema }).default({}),
     /** Keyholder accepted the disclaimer (checked on save, not on read – old configs stay readable). */
     disclaimer: z.object({ version: z.number().int().min(1), acceptedAt: z.string().max(40) }).optional(),
+    /** F28 – name and description of a scenario file (scenario builder); ignored by a normal lock. */
+    meta: z.object({ name: z.string().max(60).optional(), description: z.string().max(500).optional() }).optional(),
   })
   .superRefine((cfg, ctx) => {
     const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
@@ -648,7 +650,8 @@ export function parseConfig(input: unknown): ParseConfigResult {
 /** F28 – a settings file as the configuration of a scenario: its own scenario settings and disclaimer are dropped. */
 export function importableConfig(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object') return raw;
-  const { disclaimer: _d, scenarios: _s, ...rest } = raw as Record<string, unknown>;
+  // The scenario's own name / description (`meta`) become the scenario's – they are not part of its rules.
+  const { disclaimer: _d, scenarios: _s, meta: _m, ...rest } = raw as Record<string, unknown>;
   return rest;
 }
 

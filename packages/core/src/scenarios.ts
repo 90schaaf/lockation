@@ -376,6 +376,12 @@ export function scenarioPack(scenarios: Scenario[]): ScenarioPack {
   return { lockationScenarioPack: 1, scenarios };
 }
 
+/** One scenario as a settings file again (to edit in the normal setup), with its name and description in `meta`. */
+export function scenarioFile(sc: Scenario): Record<string, unknown> {
+  const { disclaimer: _d, scenarios: _s, ...rest } = sc.config;
+  return { ...rest, meta: { name: sc.name, ...(sc.description ? { description: sc.description } : {}) } };
+}
+
 /** "Gym day.json" → "Gym day"; exported default names become "Scenario". */
 function nameFromFile(fileName: string): string {
   const n = fileName.replace(/\.json$/i, '').replace(/[_-]+/g, ' ').trim();
@@ -393,7 +399,10 @@ export function readScenarioFile(text: string, fileName: string, newId: () => st
   } catch {
     return { ok: false, error: `${fileName}: not a settings file (not JSON).` };
   }
-  const items = raw && typeof raw === 'object' && 'lockationScenarioPack' in raw ? ((raw as ScenarioPack).scenarios ?? []) : [{ name: nameFromFile(fileName), config: raw }];
+  const meta = (raw && typeof raw === 'object' ? (raw as { meta?: { name?: unknown; description?: unknown } }).meta : undefined) ?? {};
+  const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+  const single = { name: str(meta.name, 60) ?? nameFromFile(fileName), ...(str(meta.description, 500) ? { description: str(meta.description, 500) } : {}), config: raw };
+  const items = raw && typeof raw === 'object' && 'lockationScenarioPack' in raw ? ((raw as ScenarioPack).scenarios ?? []) : [single];
   const r = parseScenarios((Array.isArray(items) ? items : []).map((x) => ({ ...(x as object), id: newId() })));
   if (!r.ok) return { ok: false, error: `${fileName}: ${r.issues.slice(0, 3).map((i) => `${i.path.replace(/^scenarios\.\d+\.(config\.)?/, '')}: ${i.message}`).join('; ')}` };
   return { ok: true, scenarios: r.scenarios };

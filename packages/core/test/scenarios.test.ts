@@ -17,6 +17,7 @@ import {
   switchScenario,
   unconfirmedScenarioPlaces,
   readScenarioFile,
+  scenarioFile,
   scenarioPack,
   summarizeScenario,
   type Scenario,
@@ -196,6 +197,14 @@ describe('F28 files and packs', () => {
     expect(pack.ok && pack.scenarios.every((s) => s.id.startsWith('x'))).toBe(true); // new ids – a pack can be imported twice
     expect(readScenarioFile('nope', 'a.json', id)).toMatchObject({ ok: false, error: expect.stringMatching(/not JSON/) });
     expect(readScenarioFile(JSON.stringify({ rules: { forbidden: { enabled: true } } }), 'b.json', id)).toMatchObject({ ok: false, error: expect.stringMatching(/^b\.json: rules\.forbidden/) });
+  });
+
+  it('name and description travel inside the file (meta) – and back with "Download"', () => {
+    const r = readScenarioFile(JSON.stringify({ ...gymFile, meta: { name: 'Leg day', description: 'Squats first.' } }), 'whatever.json', id);
+    expect(r).toMatchObject({ ok: true, scenarios: [{ name: 'Leg day', description: 'Squats first.' }] });
+    if (r.ok) expect((r.scenarios[0]!.config as Record<string, unknown>).meta).toBeUndefined(); // not part of the rules
+    const back = readScenarioFile(JSON.stringify(scenarioFile({ ...gym, description: 'Go!' })), 'x.json', id);
+    expect(back).toMatchObject({ ok: true, scenarios: [{ name: 'Gym day', description: 'Go!' }] });
   });
 
   it('preview: zones with their role, travel, hunt, tracking', () => {

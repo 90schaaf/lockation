@@ -323,3 +323,43 @@ describe('random scenarios from settings files (F28)', () => {
     expect((await new MockBackend(store).configGet()).config.zones.length).toBeGreaterThan(0); // the demo is untouched
   });
 });
+
+describe('scenario builder page (F28)', () => {
+  it('name and description, and "Start new scenario" next to "Export scenario"', async () => {
+    (globalThis as any).ResizeObserver ??= class { observe() {} disconnect() {} unobserve() {} };
+    const { h, render } = await import('preact');
+    const { ConfigApp } = await import('../src/config/ConfigApp.js');
+    const b = new MockBackend(memStore(), undefined, { builder: true });
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(h(ConfigApp, { backend: b, bridge: new ConfigBridge(fakeWindow()), reachCheck: okReach }), el);
+    await vi.advanceTimersByTimeAsync(200);
+    const name = el.querySelector('[data-testid="builder-name"]') as HTMLInputElement;
+    name.value = 'Leg day';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    const desc = el.querySelector('[data-testid="builder-description"]') as HTMLTextAreaElement;
+    desc.value = 'Squats first.';
+    desc.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(100);
+    const row = el.querySelector('[data-testid="builder-new"]')!.parentElement!;
+    expect(row.querySelector('[data-testid="builder-export"]')).not.toBeNull(); // side by side
+    expect(el.querySelector('[data-testid="builder-new"]')!.textContent).toContain('Start new scenario');
+    expect(el.textContent).not.toContain('Open demo lock');
+    let saved = '';
+    const OrigBlob = globalThis.Blob;
+    (globalThis as any).Blob = class { constructor(parts: string[]) { saved = parts.join(''); } };
+    (globalThis as any).URL.createObjectURL = () => 'blob:x';
+    (globalThis as any).URL.revokeObjectURL = () => undefined;
+    try {
+      (el.querySelector('[data-testid="builder-export"]') as HTMLButtonElement).click();
+      await vi.advanceTimersByTimeAsync(100);
+    } finally {
+      (globalThis as any).Blob = OrigBlob;
+    }
+    expect(JSON.parse(saved).meta).toEqual({ name: 'Leg day', description: 'Squats first.' });
+    expect(JSON.parse(saved).disclaimer).toBeUndefined();
+    render(null, el);
+    el.remove();
+  });
+});

@@ -9,10 +9,13 @@ it applies for a while, then the next one follows. Nobody knows in advance what 
 
 For each scenario:
 
-1. Open the settings page **outside a lock**: [build a scenario file](/app/config.html?builder) (*🆕 Start empty* clears
-   it), or use any lock's settings page.
-2. Set it up like a normal lock: zones (required, forbidden, reward, surprise), travel, hunt, missions, toys …
-3. **💾 Import / Export → Export** – the settings file is your scenario.
+1. Open the **[scenario builder](/app/config.html?builder)** – the settings page outside a lock.
+2. Give the scenario a **name** and, optionally, a **description** (shown to the wearer when it starts).
+3. Set it up like a normal lock: zones (required, forbidden, reward, surprise), travel, hunt, missions, toys …
+4. **⬇ Export scenario** – the file is your scenario (name and description included). **🆕 Start new scenario** clears
+   the builder for the next one.
+
+A settings file exported from any lock (💾 tab) works as a scenario, too – it is then named after the file.
 
 Everything in the file applies while its scenario is active – except **timezone and privacy**, which always come from
 the lock.

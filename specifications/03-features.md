@@ -504,8 +504,10 @@ Up to **30 scenarios** per lock; Lockation draws one, it applies for a while, th
   `{lockationScenarioPack: 1, scenarios}` (export of all scenarios; the demo has an example pack). Invalid files are
   rejected with the reason. A preview (`summarizeScenario`) shows zones with their roles and the rules in use. Per
   scenario: download the file, replace it (metadata stays), delete.
-- **Building files outside a lock:** `config.html?builder` – an empty local setup (separate browser storage), with
-  "Start empty"; export on the 💾 tab.
+- **Building files outside a lock:** `config.html?builder` – an empty local setup (separate browser storage) with the
+  scenario's **name** and optional **description** (`config.meta {name?, description?}`, carried in the file and taken
+  over on import; not part of the rules), and "🆕 Start new scenario" next to "⬇ Export scenario". "Download" of a
+  scenario writes its name / description back into `meta`.
 - **Lock settings** `config.scenarios {enabled, set?, useBase, triggers {atStart, schedule {daily HH:MM | every N h},
   random {avg minutes ± 50 %}, keyholder, wearer}, afterTimer (draw | base), whileBusy (block | end), onForcedEnd}`.
   `useBase`: the lock's normal setup applies while no scenario is active (otherwise no zones / rules).

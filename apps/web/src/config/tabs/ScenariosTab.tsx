@@ -1,4 +1,4 @@
-import { MAX_SCENARIOS, readScenarioFile, scenarioPack, summarizeScenario, type Scenario } from '@lockation/core';
+import { MAX_SCENARIOS, readScenarioFile, scenarioFile, scenarioPack, summarizeScenario, type Scenario } from '@lockation/core';
 import { useState } from 'preact/hooks';
 import { downloadSettingsFile } from '../../lib/settings-file.js';
 import { ConsequenceEditor, NumberField } from '../editors.js';
@@ -190,7 +190,7 @@ function ScenarioRow({ s, commands, update, remove, replace }: { s: Scenario; co
         <ConsequenceEditor label="When it ends" value={s.onEnd} commands={commands} onChange={(v) => update((x) => { x.onEnd = v; })} />
       </details>
       <div class="row">
-        <button onClick={() => downloadSettingsFile(s.config, `${s.name}.json`)} title="Download the settings file – edit it in the normal setup and replace it here">⬇ Download</button>
+        <button onClick={() => downloadSettingsFile(scenarioFile(s), `${s.name}.json`)} title="Download the settings file – edit it in the normal setup and replace it here">⬇ Download</button>
         <label class="btn">
           ⟳ Replace file…
           <input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e) => { const t = e.target as HTMLInputElement; replace(t.files); t.value = ''; }} />

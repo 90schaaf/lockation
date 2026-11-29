@@ -34,6 +34,7 @@ import { TrackingTab } from './tabs/TrackingTab.js';
 import { TravelTab } from './tabs/TravelTab.js';
 import { ZonesTab } from './tabs/ZonesTab.js';
 import { ScenariosTab } from './tabs/ScenariosTab.js';
+import { downloadSettingsFile } from '../lib/settings-file.js';
 import { demoScenarios } from '../lib/mock-backend.js';
 
 export { ReachNote } from './shared.js';
@@ -259,9 +260,21 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       </header>
       {running && <p class="small muted" style={{ margin: 0 }}>Changes apply immediately; the wearer sees a summary of what changed.</p>}
       {builder && (
-        <div class="notice small" data-testid="builder-hint">
-          🛠 <strong>Scenario builder</strong> – set up one scenario like a normal lock (zones, rules, travel, hunt, missions …), then <strong>💾 Export</strong> it on the Import / Export
-          tab and import the file in your lock's 🎲 Scenarios tab. Nothing here is saved anywhere but in this browser.
+        <div class="card stack" data-testid="builder-hint">
+          <span class="small">
+            🛠 <strong>Scenario builder</strong> – set up one scenario like a normal lock (zones, rules, travel, hunt, missions …), then <strong>⬇ Export scenario</strong> at the
+            bottom and import the file in your lock's 🎲 Scenarios tab. Nothing here is saved anywhere but in this browser.
+          </span>
+          <div class="grid2">
+            <label class="field">
+              Scenario name
+              <input value={config.meta?.name ?? ''} maxLength={60} placeholder="e.g. Gym day" data-testid="builder-name" onInput={(e) => { const v = val(e); edit((d) => { d.meta = { ...d.meta, name: v || undefined }; }); }} />
+            </label>
+            <label class="field">
+              Description (optional, shown to the wearer)
+              <textarea rows={2} maxLength={500} value={config.meta?.description ?? ''} placeholder="What the wearer reads when the scenario starts" data-testid="builder-description" onInput={(e) => { const v = (e.target as HTMLTextAreaElement).value; edit((d) => { d.meta = { ...d.meta, description: v || undefined }; }); }} />
+            </label>
+          </div>
         </div>
       )}
 
@@ -363,9 +376,23 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
           </button>
           {backend.demo && !builder && <a class="btn" href={`index.html${location.search}`}>Open demo lock →</a>}
           {builder && (
-            <button onClick={() => { if (confirm('Start an empty setup? The current one is removed from this browser – export it first if you need it.')) { (backend as MockBackend).reset(); location.reload(); } }}>
-              🆕 Start empty
-            </button>
+            <>
+              <button onClick={() => { if (confirm('Start a new scenario? The current one is removed from this browser – export it first if you need it.')) { (backend as MockBackend).reset(); location.reload(); } }} data-testid="builder-new">
+                🆕 Start new scenario
+              </button>
+              <button
+                disabled={issues.length > 0}
+                data-testid="builder-export"
+                title={issues.length ? 'Fix the problems first' : 'Download this scenario as a settings file'}
+                onClick={() => {
+                  const { disclaimer: _d, scenarios: _s, ...file } = config;
+                  downloadSettingsFile(file, `${(config.meta?.name ?? '').trim() || 'scenario'}.json`);
+                  save().catch(() => undefined); // keep it in this browser, too
+                }}
+              >
+                ⬇ Export scenario
+              </button>
+            </>
           )}
           {saveMsg && <span class="small">{saveMsg}</span>}
           {issues.length > 0 && <IssueSummary count={issueCount} onGo={setTab} />}
