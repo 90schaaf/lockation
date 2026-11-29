@@ -551,6 +551,123 @@ repeat the same scenario twice in a row. 4. A draw that cannot replace the activ
 exported from one lock imports into another with all scenarios. 6. Edits of a shared template never change a running
 lock's scenarios.
 
+## Self-lock specials (F29–F35)
+
+> Status 2026-11-30: specified with the project owner, implemented one by one (order: F29 → toy vehicle pause → F30 →
+> F31 → F32 → F33 → F34 → F35). All of them are ordinary settings, so they also work inside scenario files (F28), on
+> self-locks and on locks with a keyholder. F31, F32, F34 and F35 need background tracking (validated; "OwnTracks
+> first" of F28 applies).
+
+### F27 addition – toys never run in a vehicle
+
+Always on, not switchable (also for passengers). Mode detection of F5 then runs whenever background tracking is on,
+independent of the travel rules. While the mode is `vehicle`:
+
+| Toy action | Behaviour |
+|---|---|
+| Hot / cold (F32), leash (F31), kept-running effects | paused, continue when on foot / standing again |
+| Teasing session (F30) | postponed: starts 5 min after the vehicle ends (a running one stops) |
+| One-off toy consequences | skipped and logged ("🎮 skipped – in a vehicle") |
+| The wearer's own toy test | still possible |
+
+The safety notes say "toys never run in a vehicle"; the limit (detection needs a stretch over 15 km/h) is named in the
+guide.
+
+### F29 – Sealed rules
+
+`config.seal {enabled, peek {allowed, cost}}` – set before the lock starts, cannot be switched off while it runs.
+
+- **The wearer sees no rules:** the rule summary becomes "🔏 Sealed – the rules are secret"; zones are shown without roles
+  (like a mystery scenario) – but everything the wearer has to *do* stays visible: required check-in deadlines, mission
+  targets, hunt hints, travel progress, and every **warning** (forbidden zone, vehicle, missing signal) – a warning
+  tells what to avoid, which is fair.
+- **Outcomes are vague:** lock history entries, Lockation history and wearer pushes say *what it costs*, not *why*
+  ("🔏 A sealed rule was triggered: +1 h").
+- **Places are confirmed first** (like F28): zones and checkpoints without roles; nothing applies before.
+- **Settings page during the lock** (the wearer on self-locks): blocked. With `peek.allowed`, "🔏 Peek at the rules"
+  on the lock page opens it for 15 minutes and applies `peek.cost` (e.g. +2 h); logged, keyholder notified.
+- The keyholder (on locks with one) sees everything; the seal only hides from the wearer.
+
+AC: 1. A sealed lock shows the wearer no roles, rules or causes – only costs, deadlines, targets and warnings. 2. The seal
+cannot be removed during the lock. 3. Peeking applies its cost once per peek and opens the settings for 15 minutes.
+
+### F30 – Random teasing sessions (toys)
+
+`rules.toy.tease {enabled, everyMinutes, maxPerDay, activeHours {start, end}, excludeZoneIds, minMinutes, maxMinutes,
+target, intensity {min, max}, style: "random" | "build" | "denial", warnMinutes (0 = none)}` – defaults: every 180 min
+(± 50 %), at most 4 per day, 09:00–21:00, 5–15 min, style random, no warning.
+
+- At random times within the active hours (not inside excluded zones, not in a vehicle) a session starts on the target
+  toys: patterns change every minute; *build* rises to the maximum; *denial* rises and stops abruptly before the end.
+- Optional warning push `warnMinutes` before. Only the emergency stop ends a session early (its consequence applies).
+- Kept-running effects pause during a session and resume after; the higher intensity wins otherwise (as F27).
+- Logged in the lock history (start / end); no keyholder push per session.
+
+### F31 – Invisible leash (toys)
+
+Zone setting `leash {enabled, startM, maxM, intensity {min, max}, target, shape, windows?}` and zone flag `free`.
+
+- Outside every leash zone, the toy runs with an intensity rising with the distance to the **nearest** leash zone's
+  edge: 0 below `startM` (default 200 m), `max` from `maxM` (default 2 km), in steps of 10 %.
+- Paused inside any zone marked `free` (e.g. work), outside the optional windows, and in a vehicle.
+- Optional time penalties: the existing "keep running until back in the zone" / zone actions on leave.
+- Updates with every location (OwnTracks); between locations the last level stays (self-ending patterns as F27).
+
+### F32 – Hot / cold with toys
+
+A toy guide for a target: `toyGuide {target, shape, startM (2000), maxM (50), direction: "closer" | "farther",
+showDistance: "none" | "band" | "metres"}`.
+
+- **Hunt:** new reveal mode `toy` – the current checkpoint guides the toy (and the distance band if shown).
+- **Missions:** option "guide by toy" for the mission target; new target type **random point within N km** (for
+  "seek" missions) – snapped to a public place of F34 when a place list exists, otherwise a raw point with "can't
+  reach – new target" (optional cost).
+- `closer`: stronger the closer (0 % at `startM`, max at `maxM`); `farther`: the opposite (find the calm spot).
+  Steps of 10 %, updated with every location; paused in a vehicle.
+- Arrival / time-out consequences as hunt / missions.
+
+### F33 – Intensity curve
+
+`config.escalation {enabled, driver: "time" | "violations" | "both", everyHours (24), everyViolations (3), stepPercent
+(20), maxLevel (5), cleanHoursDown?, applies {penalties, toys, missions, deadlines, travel}}`.
+
+- The lock has a level 1 … max. It rises every `everyHours` of lock time and / or every `everyViolations` penalties;
+  optionally one level down after `cleanHoursDown` without a penalty.
+- Per level +`stepPercent`: time penalties larger, toy intensities higher (still capped by XToys), random missions /
+  teasing more often, required intervals and forbidden timings shorter, required distances longer.
+- The wearer sees "📈 Level 3 of 5" (not when sealed). Level changes are logged.
+
+### F34 – Geo dares from the map
+
+Places from OpenStreetMap as mission targets: `rules.mission.mapPlaces {enabled, area {lat, lng, radiusKm},
+categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
+
+- **Loading:** on the settings page, the keyholder (or self-locker) picks an area (e.g. Home + 3 km) and categories
+  (park, café, supermarket, church, library, train station, viewpoint, lake shore, …) and loads the places **once** from
+  the Overpass API, from the browser. No live position is ever sent; dares draw from the stored list.
+- **Never offered:** schools, kindergartens, childcare, playgrounds and similar (excluded in the query and again
+  locally).
+- **Use:** missions pick zones and / or map places (random, scheduled, sent by the keyholder, as a consequence – new
+  consequence `dare`); at the place: arrive, optionally stay N min, optional verification picture, optional toy pulse.
+- No opening-hour logic – the mission's active hours (e.g. 09–20) cover it.
+
+### F35 – The key hunt
+
+`config.keyHunt {enabled, start {mode: "timerEnd" | "after" | "at" | "random" | "keyholder", afterHours?, at?,
+randomFromHours?, randomToHours?}, target {source: "zones" | "random" | "mapPlaces", zoneIds?, minKm, maxKm, from:
+"home" | "position"}, reveal: "circle" | "distance" | "direction" | "toy" | "hints", circle {startM, endM, shrinkMinutes},
+timeLimitMinutes?, onFail, newTargetOnFail, picture, reroll {allowed, cost}, night {start, end}}`.
+
+- **Unlocking is blocked** (`reasonsPreventingUnlocking`) from the lock start until the key is found.
+- **Start:** when Chaster's timer runs out (`endDate` / `isReadyToUnlock`), after N hours, at a fixed time, at a random
+  time in a window, or by the keyholder (not on self-locks). A start inside the night window moves to its end.
+- **Target:** a random predefined zone, a random point within `minKm`–`maxKm` (snapped to a public place of F34 when
+  available), or a map place; from Home or the current position.
+- **Reveal:** a circle that shrinks over time (default), distance only, direction, hot / cold with toys (F32), or hints.
+- **Failure:** after the time limit `onFail` (e.g. +2 h) and optionally a new target. "Can't reach – new target" with
+  `reroll.cost`. Optional verification picture on arrival. Maximum distance and the night window protect the wearer.
+- The key hunt ends the lock's Lockation part: once found, the blocker is removed and the keyholder is notified.
+
 ---
 
 ## Location sources
@@ -770,3 +887,10 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F26 | Surprise zones | F26 (new) |
 | F27 | Toy control (XToys) | F27 |
 | F28 | Random scenarios (settings files) | F28 |
+| F29 | Sealed rules | F29 (specified) |
+| F30 | Random teasing sessions | F30 (specified) |
+| F31 | Invisible leash | F31 (specified) |
+| F32 | Hot / cold with toys | F32 (specified) |
+| F33 | Intensity curve | F33 (specified) |
+| F34 | Geo dares from the map | F34 (specified) |
+| F35 | The key hunt | F35 (specified) |

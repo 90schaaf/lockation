@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 (spec)
+
+- **Self-lock specials specified (F29–F35):** sealed rules, random teasing sessions, invisible leash, hot / cold with toys,
+  intensity curve, geo dares from the map, the key hunt; F27 addition: toys never run in a vehicle.
+
 ## 2026-11-30 (defaults)
 
 - **New defaults:** new zone radius 50 m, required check-in every 80 min, "must stay inside" cooldown 10 min,
