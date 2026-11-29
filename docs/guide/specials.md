@@ -70,3 +70,20 @@ Settings page → **📈 Curve**.
   shorter check-in intervals and forbidden-zone timings, longer required distances.
 - The wearer sees "📈 Level 3 of 5" on the lock page (not with sealed rules); the rules summary shows the rules of the
   current level. Level changes are in the lock history.
+
+## 🗺️ Geo dares
+
+Settings page → **🎯 Missions → 🗺️ Geo dares** (needs surprise missions).
+
+- Pick categories (parks, cafés, viewpoints, beaches, stations, …), a zone as the centre and a radius, and **load the
+  places once** from OpenStreetMap. Only the zone's position is sent; the list (up to 100 places) is stored with the
+  settings and nothing is looked up during the lock. Remove places you don't want.
+- **Never offered:** schools, kindergartens, childcare, playgrounds and similar – excluded in the search and again when
+  the list is read.
+- Random missions go to a map place for the share you set; the keyholder can also send the wearer to one.
+- At the place: arrive in time – optionally **stay** N minutes (leaving resets the stay) and send a **verification
+  picture**. A toy pulse: add it to "Arrived in time".
+- **🎯 Dare** is also a consequence anywhere (e.g. entering a forbidden zone): it starts a mission to a random map place
+  right away – unless a mission is running.
+- Secret spots (hot / cold) are snapped to a map place when one is in range.
+- Opening hours are not checked – the mission's active hours (e.g. 09–20) cover it.

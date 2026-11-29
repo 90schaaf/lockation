@@ -40,6 +40,19 @@ export function MissionCard({ view, backend, mock, onView, onError }: { view: Se
               {a.toyGuide.distance && <> Distance: <strong>{a.toyGuide.distance}</strong>.</>}
             </p>
           )}
+          {a.stayMinutes && (
+            <p style={{ margin: 0 }} data-testid="mission-stay">
+              {a.arrivedAt ? (
+                <>
+                  Arrived – stay until <strong>{clockTime(new Date(Date.parse(a.arrivedAt) + a.stayMinutes * 60_000).toISOString(), view.timezone, now)}</strong>.
+                </>
+              ) : (
+                <>
+                  Then stay there <strong>{a.stayMinutes} min</strong>.
+                </>
+              )}
+            </p>
+          )}
           <p class="small muted" style={{ margin: 0 }}>
             Arrival counts by check-in{view.tracking ? ' or background location' : ''}.{a.target ? (a.secretSpot ? ' The spot is marked on the map.' : ' The zone is highlighted on the map.') : ''}
           </p>

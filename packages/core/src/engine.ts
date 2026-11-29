@@ -1548,6 +1548,15 @@ export function randomMissionPoint(config: LockationConfig, state: LockationStat
   if (!m.randomPoint.enabled || !here) return undefined;
   const maxM = m.randomPoint.withinKm * 1000;
   const minM = Math.min(m.minDistanceM, maxM * 0.8);
+  // F34 – snapped to a public place of the map list when one is in range (still secret: no name)
+  const near = m.mapPlaces.places.filter((p) => {
+    const d = haversineM(here, p);
+    return d >= minM && d <= maxM && p.id !== state.mission.active?.point?.placeId;
+  });
+  if (near.length) {
+    const p = near[Math.floor(rng() * near.length)]!;
+    return { lat: p.lat, lng: p.lng, radiusM: m.randomPoint.radiusM };
+  }
   const d = Math.sqrt(minM * minM + rng() * (maxM * maxM - minM * minM)); // uniform over the ring
   const a = rng() * 2 * Math.PI;
   const lat = here.lat + (d * Math.cos(a)) / 111_195;
@@ -1555,35 +1564,55 @@ export function randomMissionPoint(config: LockationConfig, state: LockationStat
   return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, radiusM: m.randomPoint.radiusM };
 }
 
+/** F34 – map places a random mission / dare may pick: not near the wearer, not the previous one. */
+export function mapPlaceCandidates(config: LockationConfig, state: LockationState) {
+  const m = config.rules.mission;
+  if (!m.mapPlaces.enabled) return [];
+  const here = state.lastAccepted;
+  const far = m.mapPlaces.places.filter((p) => !(here && haversineM(here, p) < m.minDistanceM + m.mapPlaces.radiusM));
+  const fresh = far.filter((p) => p.id !== state.mission.last?.placeId);
+  return fresh.length ? fresh : far;
+}
+
+const placeTarget = (config: LockationConfig, p: { id: string; name: string; lat: number; lng: number }) => ({ lat: p.lat, lng: p.lng, radiusM: config.rules.mission.mapPlaces.radiusM, name: p.name, placeId: p.id });
+
 /** The target's name for messages (a zone, or "a secret spot"). */
 const missionName = (config: LockationConfig, state: LockationState) => missionTargetPlace(config, state)?.name ?? 'the target';
 
-function startMission(config: LockationConfig, state: LockationState, target: Zone | { lat: number; lng: number; radiusM: number }, by: 'random' | 'keyholder', minutes: number, now: Date, plan: Planner) {
+type MissionPoint = { lat: number; lng: number; radiusM: number; name?: string; placeId?: string };
+
+function startMission(config: LockationConfig, state: LockationState, target: Zone | MissionPoint, by: 'random' | 'keyholder', minutes: number, now: Date, plan: Planner) {
   const m = config.rules.mission;
   const id = now.toISOString();
   const due = new Date(now.getTime() + minutes * MINUTE);
   const at = formatLocalTime(due, config.timezone);
   const zone = 'id' in target ? target : undefined;
-  state.mission.active = { id, zoneId: zone?.id ?? '', ...(zone ? {} : { point: { lat: target.lat, lng: target.lng, radiusM: target.radiusM } }), issuedAt: now.toISOString(), dueAt: due.toISOString(), by, warned: false };
+  const pt = zone ? undefined : (target as MissionPoint);
+  state.mission.active = { id, zoneId: zone?.id ?? '', ...(pt ? { point: { ...pt } } : {}), issuedAt: now.toISOString(), dueAt: due.toISOString(), by, warned: false };
   state.mission.nextRandomAt = undefined;
-  const where = zone ? `"${zone.name}"` : m.guideByToy ? 'a secret spot (follow your toy)' : 'a secret spot (see the map)';
-  plan.event(`Surprise mission${by === 'keyholder' ? ' from the keyholder' : ''}: be at ${where} by ${at}.`);
+  const named = zone?.name ?? pt?.name;
+  const where = named ? `"${named}"` : m.guideByToy ? 'a secret spot (follow your toy)' : 'a secret spot (see the map)';
+  const stay = pt?.placeId && m.mapPlaces.stayMinutes ? ` and stay ${m.mapPlaces.stayMinutes} min` : '';
+  plan.event(`Surprise mission${by === 'keyholder' ? ' from the keyholder' : ''}: be at ${where} by ${at}${stay}.`);
   const decline = missionDeclinesLeft(config, state, now) ? " Can't right now? You can decline it in Lockation." : '';
   plan.notify({
     audience: 'wearer',
     title: '🎯 Surprise mission',
-    message: `Be at ${where} by ${at} (${minutes} min). In time: ${list(m.onSuccess)}. Too late: ${list(m.onFail)}.${decline}`,
+    message: `Be at ${where} by ${at} (${minutes} min)${stay}. In time: ${list(m.onSuccess)}. Too late: ${list(m.onFail)}.${decline}`,
     priority: 'high',
     key: `mission:${id}:start`,
   });
   if (by === 'random') {
-    plan.notify({ audience: 'keyholder', kind: 'mission', title: 'Lockation: surprise mission', message: `The wearer was sent to ${zone ? `"${zone.name}"` : 'a secret spot'} (by ${at}).`, key: `mission:${id}:start` });
+    plan.notify({ audience: 'keyholder', kind: 'mission', title: 'Lockation: surprise mission', message: `The wearer was sent to ${named ? `"${named}"` : 'a secret spot'} (by ${at}).`, key: `mission:${id}:start` });
   }
 }
 
 /** Random missions: a zone or (F32) a secret spot. */
-function pickMissionTarget(config: LockationConfig, state: LockationState, rng: () => number): Zone | { lat: number; lng: number; radiusM: number } | undefined {
+function pickMissionTarget(config: LockationConfig, state: LockationState, rng: () => number): Zone | MissionPoint | undefined {
   const candidates = missionCandidates(config, state);
+  const mp = config.rules.mission.mapPlaces;
+  const places = mapPlaceCandidates(config, state);
+  if (places.length && (!candidates.length && !config.rules.mission.randomPoint.enabled ? true : rng() * 100 < mp.chancePercent)) return placeTarget(config, places[Math.floor(rng() * places.length)]!);
   const rp = config.rules.mission.randomPoint;
   if (rp.enabled && (!candidates.length || rng() * 100 < rp.chancePercent)) {
     const p = randomMissionPoint(config, state, rng);
@@ -1594,7 +1623,7 @@ function pickMissionTarget(config: LockationConfig, state: LockationState, rng: 
 
 function endMission(config: LockationConfig, state: LockationState, outcome: 'success' | 'failed' | 'declined' | 'cancelled', at: Date, rng: () => number) {
   const a = state.mission.active!;
-  state.mission.last = { zoneId: a.zoneId, outcome, at: at.toISOString() };
+  state.mission.last = { zoneId: a.zoneId, ...(a.point?.placeId ? { placeId: a.point.placeId } : {}), ...(a.point?.name ? { name: a.point.name } : {}), outcome, at: at.toISOString() };
   state.mission.active = undefined;
   if (outcome === 'success') state.mission.succeeded += 1;
   if (outcome === 'failed') state.mission.failed += 1;
@@ -1608,9 +1637,30 @@ function evalMission(config: LockationConfig, state: LockationState, inside: Set
   const a = state.mission.active;
   if (!m.enabled || !a) return;
   const arrived = a.point ? !!fix && isInside(fix, a.point, matchModeOf(config, {})) : inside.has(a.zoneId);
-  if (!arrived) return;
   const t = ctx.now.getTime();
-  if (t < Date.parse(a.issuedAt) || t > Date.parse(a.dueAt)) return;
+  // F34 – stay at a map place: arrival by the deadline, then N minutes there (leaving resets it)
+  const stay = a.point?.placeId ? m.mapPlaces.stayMinutes : 0;
+  if (!arrived) {
+    if (a.arrivedAt && (fix || !a.point)) {
+      a.arrivedAt = undefined;
+      plan.event(`Left ${missionName(config, state)} too early – the stay starts again on return.`);
+    }
+    return;
+  }
+  if (t < Date.parse(a.issuedAt)) return;
+  if (stay) {
+    if (!a.arrivedAt) {
+      if (t > Date.parse(a.dueAt)) return;
+      a.arrivedAt = ctx.now.toISOString();
+      plan.event(`Arrived at ${missionName(config, state)} – now stay ${stay} min.`);
+      if (m.mapPlaces.verificationPicture) plan.add('mission.verification', [{ type: 'verification_picture' }], 1, `:arrive:${a.id}`);
+      return;
+    }
+    if (t - Date.parse(a.arrivedAt) < stay * MINUTE) return;
+  } else {
+    if (t > Date.parse(a.dueAt)) return;
+    if (a.point?.placeId && m.mapPlaces.verificationPicture) plan.add('mission.verification', [{ type: 'verification_picture' }], 1, `:arrive:${a.id}`);
+  }
   const name = missionName(config, state);
   plan.addStable('mission.onSuccess', m.onSuccess, `mission:${a.id}:success`);
   plan.event(`Surprise mission accomplished – arrived at "${name}" in time${m.onSuccess.length ? `: ${list(m.onSuccess)}` : ''}.`);
@@ -1636,7 +1686,10 @@ function tickMission(config: LockationConfig, state: LockationState, ctx: EvalCo
     if (!zone || (z && z.roles.includes('forbidden'))) {
       plan.event('Surprise mission cancelled – its zone was changed.');
       endMission(config, state, 'cancelled', now, rng);
-    } else if (now.getTime() >= due + missionGraceMs(config)) {
+    } else if (a.arrivedAt && a.point?.placeId && m.mapPlaces.stayMinutes && now.getTime() >= Date.parse(a.arrivedAt) + m.mapPlaces.stayMinutes * MINUTE) {
+      // F34 – the stay is over (no new location needed): success
+      evalMission(config, state, new Set(), { lat: a.point.lat, lng: a.point.lng, accuracy: 0, timestamp: now.getTime() }, ctx, plan);
+    } else if (now.getTime() >= due + missionGraceMs(config) && !a.arrivedAt) {
       plan.addStable('mission.onFail', m.onFail, `mission:${a.id}:fail`);
       plan.event(`Surprise mission failed – not at "${zone.name}" in time${m.onFail.length ? `: ${list(m.onFail)}` : ''}.`);
       plan.notify({ audience: 'wearer', title: '🎯 Mission failed', message: `You didn't reach "${zone.name}" in time${m.onFail.length ? `: ${list(m.onFail)}` : ''}.`, key: `mission:${a.id}:fail` });
@@ -1672,7 +1725,7 @@ export function allowedMissionActions(config: LockationConfig, state: LockationS
   if (actor === 'keyholder' && !selfLock && !a && m.keyholderCanSend) out.push('send');
   if (actor === 'wearer' && a && missionDeclinesLeft(config, state, now) > 0) out.push('decline');
   if (actor === 'keyholder' && !selfLock && a) out.push('cancel');
-  if (actor === 'wearer' && a?.point && state.lastAccepted) out.push('newTarget'); // F32 – can't reach the secret spot
+  if (actor === 'wearer' && a?.point && !a.point.placeId && state.lastAccepted) out.push('newTarget'); // F32 – can't reach the secret spot
   return out;
 }
 
@@ -1688,8 +1741,9 @@ export function applyMissionAction(config: LockationConfig, prevState: Lockation
   const rng = ctx.rng ?? Math.random;
   switch (action.type) {
     case 'send': {
-      const zone = missionTargets(config).find((z) => z.id === action.zoneId);
-      if (!zone) throw new MissionActionError('Pick one of the mission zones (forbidden zones cannot be mission targets).');
+      const place = action.zoneId.startsWith('place:') && m.mapPlaces.enabled ? m.mapPlaces.places.find((p) => `place:${p.id}` === action.zoneId) : undefined;
+      const zone = place ? placeTarget(config, place) : missionTargets(config).find((z) => z.id === action.zoneId);
+      if (!zone) throw new MissionActionError('Pick one of the mission zones or map places (forbidden zones cannot be mission targets).');
       const minutes = action.minutes ?? m.leadMinutes;
       if (!Number.isInteger(minutes) || minutes < 5 || minutes > 720) throw new MissionActionError('The time to get there must be 5–720 minutes.');
       startMission(config, state, zone, 'keyholder', minutes, now, plan);
@@ -1730,6 +1784,20 @@ export function applyMissionAction(config: LockationConfig, prevState: Lockation
   }
   trackFreeze(state, plan.list, now);
   return { state, consequences: plan.list, events: plan.events, notices: plan.finish() };
+}
+
+/** F34 – the `dare` consequence: a mission to a random map place (or a mission target) now – not when one runs. */
+export function startDare(config: LockationConfig, prevState: LockationState, minutes: number | undefined, ctx: EvalContext): EvalResult | undefined {
+  const m = config.rules.mission;
+  if (!m.enabled || prevState.mission.active) return undefined;
+  const state = cloneState(prevState);
+  const rng = ctx.rng ?? Math.random;
+  const places = mapPlaceCandidates(config, state);
+  const target = places.length ? placeTarget(config, places[Math.floor(rng() * places.length)]!) : pickMissionTarget(config, state, rng);
+  if (!target) return undefined;
+  const plan = new Planner(ctx);
+  startMission(config, state, target, 'random', minutes ?? m.leadMinutes, ctx.now, plan);
+  return { state, consequences: plan.list, events: plan.events.map((e) => e.replace('Surprise mission', '🎯 Dare')), notices: plan.finish() };
 }
 
 /** Testing / demo: start a random mission now, ignoring the schedule and the active hours. */

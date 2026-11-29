@@ -112,7 +112,10 @@ export const LockationStateSchema = z.object({
           id: z.string(),
           /** '' for a secret spot (F32 – `point`). */
           zoneId: z.string(),
-          point: z.object({ lat: z.number(), lng: z.number(), radiusM: z.number() }).optional(),
+          /** F34: a map place has a name and its id. */
+          point: z.object({ lat: z.number(), lng: z.number(), radiusM: z.number(), name: z.string().optional(), placeId: z.string().optional() }).optional(),
+          /** F34 – stay: when the wearer arrived (reset when leaving early). */
+          arrivedAt: iso.optional(),
           issuedAt: iso,
           dueAt: iso,
           by: z.enum(['random', 'keyholder']),
@@ -126,7 +129,7 @@ export const LockationStateSchema = z.object({
       succeeded: z.number().default(0),
       failed: z.number().default(0),
       declined: z.number().default(0),
-      last: z.object({ zoneId: z.string(), outcome: z.enum(['success', 'failed', 'declined', 'cancelled']), at: iso }).optional(),
+      last: z.object({ zoneId: z.string(), placeId: z.string().optional(), name: z.string().optional(), outcome: z.enum(['success', 'failed', 'declined', 'cancelled']), at: iso }).optional(),
     })
     .default({}),
   /** F27 – connected toys (the Webhook ID is never stored here – only by the adapter). */

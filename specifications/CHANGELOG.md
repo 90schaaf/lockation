@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (F34)
+
+- **Geo dares (F34):** `rules.mission.mapPlaces` – public places loaded once from OpenStreetMap (schools, childcare,
+  playgrounds excluded) as mission targets; stay N minutes, verification picture; keyholder can send to a place; new
+  consequence 🎯 Dare; secret spots snap to map places.
+
 ## 2026-11-30 (F33)
 
 - **Intensity curve (F33):** `config.escalation`; the level rises with lock time and / or penalties (optionally down after a

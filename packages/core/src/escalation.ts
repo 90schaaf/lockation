@@ -30,7 +30,7 @@ function scaleConsequence(c: Consequence, f: number, penalties: boolean, toys: b
   return c;
 }
 
-const CONSEQUENCE_TYPES = new Set(['add_time', 'remove_time', 'freeze', 'unfreeze', 'pillory', 'log', 'task', 'verification_picture', 'toy', 'command']);
+const CONSEQUENCE_TYPES = new Set(['add_time', 'remove_time', 'freeze', 'unfreeze', 'pillory', 'log', 'task', 'verification_picture', 'toy', 'command', 'dare']);
 
 /** Every consequence list in the settings (zone actions, surprise outcomes, rules …), scaled in place. */
 function scaleAllLists(node: unknown, f: number, penalties: boolean, toys: boolean): void {

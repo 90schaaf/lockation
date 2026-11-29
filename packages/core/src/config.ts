@@ -397,6 +397,24 @@ export const MissionRuleSchema = z
     /** F32 – the toy guides the wearer to the mission target. */
     guideByToy: z.boolean().default(false),
     toyGuide: ToyGuideSchema,
+    /** F34 – places from OpenStreetMap (loaded once on the settings page) as mission targets – geo dares. */
+    mapPlaces: z
+      .object({
+        enabled: z.boolean().default(false),
+        /** The search area (the centre of a zone the keyholder picked + radius) – kept to load the list again. */
+        area: z.object({ lat, lng, radiusKm: z.number().min(0.5).max(20).default(3) }).optional(),
+        categories: z.array(z.string().max(30)).max(30).default(['park', 'cafe', 'viewpoint']),
+        places: z.array(z.object({ id: z.string().max(40), name: z.string().min(1).max(80), lat, lng, category: z.string().max(30) })).max(100).default([]),
+        /** Arrival radius around a place. */
+        radiusM: z.number().int().min(20).max(300).default(60),
+        /** Share of random missions that go to a map place (always one when there is nothing else). */
+        chancePercent: z.number().int().min(0).max(100).default(50),
+        /** Stay at the place this long (0 = arriving is enough). */
+        stayMinutes: z.number().int().min(0).max(120).default(0),
+        /** Ask for a verification picture on arrival. */
+        verificationPicture: z.boolean().default(false),
+      })
+      .default({}),
     /** F32 – "secret spot" missions: a random point within N km of the wearer (seek – with the toy guide hidden). */
     randomPoint: z
       .object({
@@ -707,7 +725,7 @@ export const LockationConfigSchema = z
         if (!z) issue(['rules', 'mission', 'zoneIds', i], `unknown zone "${id}"`);
         else if (z.roles.includes('forbidden')) issue(['rules', 'mission', 'zoneIds', i], `"${z.name}" is forbidden and cannot be a mission target`);
       });
-      if (!missionTargets(cfg).length && !R.mission.randomPoint.enabled) issue(['rules', 'mission', 'enabled'], 'add at least one zone that is not forbidden as a mission target (or allow secret spots)');
+      if (!missionTargets(cfg).length && !R.mission.randomPoint.enabled && !(R.mission.mapPlaces.enabled && R.mission.mapPlaces.places.length)) issue(['rules', 'mission', 'enabled'], 'add at least one zone that is not forbidden as a mission target (or map places / secret spots)');
       if (!M.random.enabled && !M.keyholderCanSend) issue(['rules', 'mission', 'random', 'enabled'], 'enable random missions or let the keyholder send missions');
       if (M.warnBeforeMinutes >= M.leadMinutes) issue(['rules', 'mission', 'warnBeforeMinutes'], 'the reminder must come before the mission ends');
     }
