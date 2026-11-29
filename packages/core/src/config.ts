@@ -591,6 +591,46 @@ export const LockationConfigSchema = z
     notifications: z.object({ keyholder: KeyholderNotifySchema }).default({}),
     /** Keyholder accepted the disclaimer (checked on save, not on read – old configs stay readable). */
     disclaimer: z.object({ version: z.number().int().min(1), acceptedAt: z.string().max(40) }).optional(),
+    /** F35 – the key hunt: unlocking is blocked until the wearer has found the key. */
+    keyHunt: z
+      .object({
+        enabled: z.boolean().default(false),
+        start: z
+          .object({
+            mode: z.enum(['timerEnd', 'after', 'at', 'random', 'keyholder']).default('timerEnd'),
+            afterHours: z.number().min(0).max(8760).optional(),
+            at: z.string().max(40).optional(),
+            randomFromHours: z.number().min(0).max(8760).optional(),
+            randomToHours: z.number().min(0).max(8760).optional(),
+          })
+          .default({}),
+        target: z
+          .object({
+            source: z.enum(['zones', 'random', 'mapPlaces']).default('random'),
+            /** Zones the key may be in (empty = every zone that is not forbidden). */
+            zoneIds: z.array(z.string()).max(MAX_PLACES).default([]),
+            minKm: z.number().min(0).max(50).default(0.5),
+            maxKm: z.number().min(0.2).max(50).default(3),
+            from: z.enum(['home', 'position']).default('home'),
+            /** Home (default: the first zone that is not forbidden). */
+            homeZoneId: z.string().optional(),
+          })
+          .default({}),
+        /** Arrival radius of a random point / map place. */
+        radiusM: z.number().int().min(20).max(300).default(50),
+        reveal: z.enum(['circle', 'distance', 'direction', 'toy', 'hints']).default('circle'),
+        circle: z.object({ startM: z.number().int().min(100).max(20_000).default(2000), endM: z.number().int().min(20).max(5000).default(150), shrinkMinutes: z.number().int().min(5).max(1440).default(60) }).default({}),
+        toyGuide: ToyGuideSchema,
+        timeLimitMinutes: z.number().int().min(10).max(1440).optional(),
+        onFail: ConsequenceListSchema,
+        newTargetOnFail: z.boolean().default(true),
+        /** Verification picture on arrival. */
+        picture: z.boolean().default(false),
+        reroll: z.object({ allowed: z.boolean().default(true), cost: ConsequenceListSchema }).default({}),
+        /** No start inside this window (moves to its end). */
+        night: z.object({ start: hhmm, end: hhmm }).default({ start: '22:00', end: '07:00' }),
+      })
+      .default({}),
     /** F33 – the intensity curve: the rules get stricter level by level. */
     escalation: z
       .object({
@@ -709,6 +749,7 @@ export const LockationConfigSchema = z
       if (R.mission.enabled && R.mission.guideByToy && R.mission.toyGuide.startM <= R.mission.toyGuide.maxM) issue(['rules', 'mission', 'toyGuide', 'startM'], 'the start must be farther than the maximum');
       if (R.hunt.enabled && R.hunt.reveal === 'toy' && R.hunt.toyGuide.startM <= R.hunt.toyGuide.maxM) issue(['rules', 'hunt', 'toyGuide', 'startM'], 'the start must be farther than the maximum');
       const te = R.toy.tease;
+      if (cfg.keyHunt.enabled && cfg.keyHunt.reveal === 'toy' && cfg.keyHunt.toyGuide.startM <= cfg.keyHunt.toyGuide.maxM) issue(['keyHunt', 'toyGuide', 'startM'], 'the start must be farther than the maximum');
       if (te.enabled && te.minMinutes > te.maxMinutes) issue(['rules', 'toy', 'tease', 'maxMinutes'], 'the longest session must not be shorter than the shortest');
       if (te.enabled && te.intensity.min > te.intensity.max) issue(['rules', 'toy', 'tease', 'intensity', 'max'], 'the maximum intensity must not be below the minimum');
       // "Keep running until leaving / back / released" needs background tracking to notice where the wearer is.

@@ -398,6 +398,13 @@ export class MockBackend implements Backend {
     return { config: parseConfigOrDefault(s.config), scenarios: this.scenariosOf(s), role: 'keyholder' as const, sessionId: s.state && !this.builder ? 'demo' : null };
   }
 
+  async keyHuntAction(action: 'start' | 'newTarget') {
+    return this.run(async () => {
+      const d = await this.session_();
+      return this.app.keyHuntAction(d, d.store.role, action);
+    });
+  }
+
   async sealAction(action: 'confirmPlaces' | 'peek') {
     return this.run(async () => {
       const d = await this.session_();

@@ -20,6 +20,7 @@ import { evalTease, teaseDueTimes, teaseEffect } from './tease.js';
 import { leashEffect, updateLeash } from './leash.js';
 import { guideEffect, missionTargetPlace, updateGuide } from './guide.js';
 import { escalationDueTimes } from './escalation.js';
+import { applyKeyHuntAction, evalKeyHuntFix, evalKeyHuntTick, type KeyHuntAction, keyHuntDueTimes } from './keyhunt.js';
 import { type DesiredToyEffect, type KeptToyEffect, targetsOverlap, type ToyConsequence } from './toys.js';
 import { appliesAt, type Consequence, describeConsequence, formatDuration, scaleConsequence } from './consequences.js';
 import { distanceBand, haversineM, isInside, roundCoord } from './geo.js';
@@ -57,6 +58,8 @@ export interface EvalContext {
   evalId: string;
   /** Random number generator in [0, 1). Injected for deterministic tests. */
   rng?: () => number;
+  /** F35 – the lock: a self-lock? when Chaster's timer ends. */
+  lock?: { selfLock: boolean; endsAt?: Date };
 }
 
 export interface PlannedConsequence {
@@ -150,7 +153,7 @@ const PENALTY_SOURCES = new Set([
   'antiCheat.implausible',
 ]);
 
-class Planner {
+export class Planner {
   readonly list: PlannedConsequence[] = [];
   readonly events: string[] = [];
   readonly notices: Notice[] = [];
@@ -455,6 +458,7 @@ function runRules(config: LockationConfig, state: LockationState, fix: Fix | und
   evalForbidden(config, state, inside, left, zones, rctx, plan, o.source, ctx.now);
   evalReward(config, state, inside, left, zones, rctx, plan, o.source);
   evalMission(config, state, inside, fix, rctx, plan);
+  if (fix) evalKeyHuntFix(config, state, fix, rctx, plan); // F35
   if (fix && o.countDistance && o.source === 'tracked') o.travelSwitched = evalTravelMotion(config, state, fix, at, plan);
 }
 
@@ -1303,6 +1307,7 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
 
   // F25 surprise missions: end overdue ones, remind, start random ones
   tickMission(config, state, ctx, plan);
+  evalKeyHuntTick(config, state, ctx, plan, ctx.lock ?? { selfLock: false }); // F35
 
   // Live-only: random verification pictures
   const every = config.antiCheat.liveVerificationEveryHours;
@@ -1383,6 +1388,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
   for (const x of scenarioDueTimes(config, state)) push(x);
   for (const x of teaseDueTimes(config, state, now)) push(x);
   for (const x of escalationDueTimes(config, state)) push(x);
+  for (const x of keyHuntDueTimes(config, state, now)) push(x);
   const m = config.rules.mission;
   if (m.enabled) {
     const a = state.mission.active;
@@ -1783,6 +1789,14 @@ export function applyMissionAction(config: LockationConfig, prevState: Lockation
     }
   }
   trackFreeze(state, plan.list, now);
+  return { state, consequences: plan.list, events: plan.events, notices: plan.finish() };
+}
+
+/** F35 – keyholder starts the key hunt / wearer asks for a new target. Throws `KeyHuntError`. */
+export function keyHuntAction(config: LockationConfig, prevState: LockationState, action: KeyHuntAction, role: Actor, selfLock: boolean, ctx: EvalContext): EvalResult {
+  const state = cloneState(prevState);
+  const plan = new Planner(ctx);
+  applyKeyHuntAction(config, state, action, role, selfLock, ctx, plan);
   return { state, consequences: plan.list, events: plan.events, notices: plan.finish() };
 }
 

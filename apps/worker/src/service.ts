@@ -137,6 +137,7 @@ export class LockationService {
       config,
       isSelfLock: !session.lock?.keyholder,
       locked: !session.lock?.status || session.lock.status === 'locked',
+      ...(session.lock?.endDate ? { lockEndsAt: session.lock.endDate } : {}),
       state: loadState(session.data?.[STATE_KEY], config, start, this.now()),
     };
     if (!config.scenarios.enabled && !config.seal.enabled && !config.escalation.enabled) return base;
@@ -214,6 +215,12 @@ export class LockationService {
   async surpriseAction(mainToken: string, action: SurpriseAction): Promise<SessionView> {
     const r = await this.resolve(mainToken);
     return this.app.surpriseAction(r, r.role, action);
+  }
+
+  /** F35 – keyholder starts the key hunt; wearer asks for a new target. */
+  async keyHuntAction(mainToken: string, action: 'start' | 'newTarget'): Promise<SessionView> {
+    const r = await this.resolve(mainToken);
+    return this.app.keyHuntAction(r, r.role, action);
   }
 
   async missionAction(mainToken: string, action: MissionAction): Promise<SessionView> {

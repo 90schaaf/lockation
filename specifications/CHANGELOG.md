@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (F35)
+
+- **Key hunt (F35):** `config.keyHunt` – unlocking blocked until the key is found; start at the timer end / after N h / at
+  a time / random / by the keyholder; target random point / zone / map place; reveal circle (shrinking), distance,
+  direction, hints or toy; time limit with penalty and a moving key, "can't reach" at a cost, night window; new tab.
+
 ## 2026-11-30 (F34)
 
 - **Geo dares (F34):** `rules.mission.mapPlaces` – public places loaded once from OpenStreetMap (schools, childcare,

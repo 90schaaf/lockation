@@ -439,6 +439,38 @@ describe('geo dares (F34)', () => {
   });
 });
 
+describe('key hunt (F35)', () => {
+  it("blocks unlocking; starts when Chaster's timer ran out; the key is found on arrival and the blocker goes", async () => {
+    const cfgK = {
+      ...config,
+      zones: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100 }],
+      rules: {},
+      keyHunt: { enabled: true, reveal: 'distance', target: { source: 'random', minKm: 1, maxKm: 2 } },
+    };
+    const sess = fake.addSession('s1', cfgK as any);
+    sess.lock.endDate = at(60).toISOString();
+    const reasons = () => ((fake.sessions.get('s1') as any).metadata?.reasonsPreventingUnlocking ?? []) as string[];
+    now = at(30);
+    await runCron(env, o(), 40, { full: true });
+    expect(reasons()).toEqual([expect.stringContaining('has not started yet')]);
+    now = at(61);
+    await runCron(env, o(), 40, { full: true });
+    expect(reasons()).toEqual(['The key has not been found yet (key hunt).']);
+    let wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.keyHunt).toMatchObject({ status: 'active' });
+    expect(wv.keyHunt.target).toBeUndefined(); // the wearer never sees it
+    const kv = (await (await post('/api/session', { mainToken: 'kh-token' })).json()) as any;
+    const key = kv.keyHunt.target;
+    expect(key.radiusM).toBe(50);
+    now = at(90);
+    await post('/api/checkin', { mainToken: 'wearer-token', fix: { lat: key.lat, lng: key.lng, accuracy: 10, timestamp: now.getTime() }, purpose: 'general' });
+    wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.keyHunt.status).toBe('found');
+    expect(reasons()).toEqual([]);
+    expect((await post('/api/keyhunt', { mainToken: 'kh-token', action: 'start' })).status).toBe(403);
+  });
+});
+
 describe('sealed rules (F29)', () => {
   const sealed = {
     ...config,

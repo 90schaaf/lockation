@@ -9,6 +9,8 @@ export interface ChasterLock {
   status: string;
   keyholder?: unknown | null;
   startDate?: string;
+  /** When the timer ends (F35 key hunt). */
+  endDate?: string | null;
   isFrozen?: boolean;
 }
 

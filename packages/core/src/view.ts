@@ -2,6 +2,7 @@
 import { activeScenario, allowedScenarioActions, type ScenarioAction, unconfirmedPlaces, scenarioNeedsTracking, trackingReady, unconfirmedScenarioPlaces } from './scenarios.js';
 import { leashLines } from './leash.js';
 import { guideStatus, missionTargetPlace } from './guide.js';
+import { allowedKeyHuntActions, keyCircle, keyHuntBlocks, type KeyHuntAction } from './keyhunt.js';
 import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
@@ -29,7 +30,7 @@ export interface ZoneView {
 }
 
 export interface RuleSummary {
-  rule: 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'mission' | 'surprise' | 'toy' | 'tracking' | 'zoneActions' | 'scenario' | 'seal' | 'escalation';
+  rule: 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'mission' | 'surprise' | 'toy' | 'tracking' | 'zoneActions' | 'scenario' | 'seal' | 'escalation' | 'keyHunt';
   title: string;
   lines: string[];
 }
@@ -97,6 +98,22 @@ export interface SessionView {
     /** Generic note when hidden checkpoints are in difficult terrain (F17). */
     terrainNote?: string;
     deadline?: string;
+  };
+  /** F35 – the key hunt. */
+  keyHunt?: {
+    status: 'waiting' | 'active' | 'found';
+    /** Waiting: when it starts ("timerEnd": when the timer runs out; "keyholder": when started). */
+    starts: string;
+    startAt?: string;
+    dueAt?: string;
+    circle?: { lat: number; lng: number; radiusM: number };
+    hint?: string;
+    toyGuide?: { text: string; distance?: string };
+    /** Keyholder (not on self-locks): the key's place. */
+    target?: { lat: number; lng: number; radiusM: number; name?: string };
+    actions: KeyHuntAction[];
+    rerollCost: string;
+    foundAt?: string;
   };
   /** F33 – the intensity curve (not shown to the wearer of a sealed lock). */
   escalation?: { level: number; max: number; percent: number };
@@ -506,6 +523,43 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
     };
   }
   const g = global ?? config;
+  if (config.keyHunt.enabled) {
+    const K = config.keyHunt;
+    const k = state.keyHunt;
+    const starts =
+      K.start.mode === 'timerEnd' || (K.start.mode === 'keyholder' && isSelfLock)
+        ? "when the lock's timer runs out"
+        : K.start.mode === 'keyholder'
+          ? 'when the keyholder starts it'
+          : k.startAt
+            ? `at ${formatLocalTime(new Date(k.startAt), config.timezone)}`
+            : K.start.mode === 'random'
+              ? 'at a random time'
+              : 'soon';
+    view.keyHunt = {
+      status: k.status,
+      starts,
+      ...(k.startAt && K.start.mode !== 'random' ? { startAt: k.startAt } : {}),
+      ...(k.dueAt ? { dueAt: k.dueAt } : {}),
+      ...(k.status === 'active' && K.reveal === 'circle' ? { circle: keyCircle(config, state, now) } : {}),
+      ...(k.status === 'active' && k.lastHint ? { hint: k.lastHint } : {}),
+      ...(k.status === 'active' && K.reveal === 'toy' ? { toyGuide: guideStatus(config, state) } : {}),
+      ...(role === 'keyholder' && !isSelfLock && k.target && k.status !== 'waiting' ? { target: { lat: k.target.lat, lng: k.target.lng, radiusM: k.target.radiusM, ...(k.target.name ? { name: k.target.name } : {}) } } : {}),
+      actions: allowedKeyHuntActions(config, state, role, isSelfLock),
+      rerollCost: list(K.reroll.cost),
+      ...(k.foundAt ? { foundAt: k.foundAt } : {}),
+    };
+    view.rules.push({
+      rule: 'keyHunt',
+      title: '🔑 Key hunt',
+      lines: [
+        `Unlocking is blocked until you have found the key. The hunt starts ${starts}${K.start.mode !== 'timerEnd' && K.start.mode !== 'keyholder' ? '' : ''}; never at night (${K.night.start}–${K.night.end}).`,
+        `The key is ${K.target.source === 'zones' ? 'in one of the zones' : `${K.target.minKm}–${K.target.maxKm} km from ${K.target.from === 'home' ? 'home' : 'where you are'}`} – ${K.reveal === 'circle' ? 'a circle on the map shrinks around it' : K.reveal === 'toy' ? 'your toy guides you' : K.reveal === 'distance' ? 'you see the distance' : K.reveal === 'direction' ? 'you see the direction' : 'follow the hints'}.`,
+        ...(K.timeLimitMinutes ? [`Find it within ${K.timeLimitMinutes} min – otherwise ${list(K.onFail)}${K.newTargetOnFail ? ' and it moves' : ''}.`] : []),
+        ...(K.reroll.allowed ? [`Can't reach it? A new place: ${list(K.reroll.cost)}.`] : []),
+      ],
+    });
+  }
   if (g.escalation.enabled && !(g.seal.enabled && role === 'wearer')) {
     const E = g.escalation;
     const lv = Math.min(state.escalation.level, E.maxLevel);
@@ -754,6 +808,8 @@ export interface ChasterMetadata {
 
 export function computeMetadata(config: LockationConfig, state: LockationState, now: Date): ChasterMetadata {
   const reasons: string[] = [];
+  const kb = keyHuntBlocks(config, state); // F35
+  if (kb) reasons.push(kb);
   const h = config.rules.hunt;
   if (h.enabled && h.blockUnlockUntilComplete && ['not_started', 'active', 'paused'].includes(state.hunt.status)) {
     reasons.push(`Scavenger hunt not completed (${state.hunt.index}/${huntTotal(config, state)} checkpoints).`);
