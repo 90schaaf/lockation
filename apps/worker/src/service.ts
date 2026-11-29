@@ -139,7 +139,7 @@ export class LockationService {
       locked: !session.lock?.status || session.lock.status === 'locked',
       state: loadState(session.data?.[STATE_KEY], config, start, this.now()),
     };
-    if (!config.scenarios.enabled && !config.seal.enabled) return base;
+    if (!config.scenarios.enabled && !config.seal.enabled && !config.escalation.enabled) return base;
     // F28 – the lock's own copy of its scenarios; the rules run with the active one.
     // F29 – sealed: nothing applies before the wearer confirmed the places.
     const scenarios = config.scenarios.enabled ? (scenarioOverride ?? (await this.sessionScenarios(sessionId, config))) : [];

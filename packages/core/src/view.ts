@@ -29,7 +29,7 @@ export interface ZoneView {
 }
 
 export interface RuleSummary {
-  rule: 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'mission' | 'surprise' | 'toy' | 'tracking' | 'zoneActions' | 'scenario' | 'seal';
+  rule: 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'mission' | 'surprise' | 'toy' | 'tracking' | 'zoneActions' | 'scenario' | 'seal' | 'escalation';
   title: string;
   lines: string[];
 }
@@ -98,6 +98,8 @@ export interface SessionView {
     terrainNote?: string;
     deadline?: string;
   };
+  /** F33 – the intensity curve (not shown to the wearer of a sealed lock). */
+  escalation?: { level: number; max: number; percent: number };
   /** F29 – sealed rules. */
   seal?: {
     /** Wearer: the places to confirm before anything applies (no roles). */
@@ -500,6 +502,17 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
     };
   }
   const g = global ?? config;
+  if (g.escalation.enabled && !(g.seal.enabled && role === 'wearer')) {
+    const E = g.escalation;
+    const lv = Math.min(state.escalation.level, E.maxLevel);
+    view.escalation = { level: lv, max: E.maxLevel, percent: (lv - 1) * E.stepPercent };
+    const by = E.driver === 'time' ? `every ${E.everyHours} h` : E.driver === 'violations' ? `every ${E.everyViolations} penalties` : `every ${E.everyHours} h and every ${E.everyViolations} penalties`;
+    view.rules.push({
+      rule: 'escalation',
+      title: `📈 Intensity curve – level ${lv} of ${E.maxLevel}`,
+      lines: [`The rules get ${E.stepPercent} % stricter per level; one level up ${by}${E.cleanHoursDown ? `, one down after ${E.cleanHoursDown} h without a penalty` : ''}. The rules shown are those of the current level.`],
+    });
+  }
   if (g.seal.enabled) {
     // F29 – one confirmation for the lock's places and the scenarios' (the seal card); the wearer sees no rules or causes.
     const unconfirmed = unconfirmedPlaces(g, scenarios ?? [], state, isSelfLock);

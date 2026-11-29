@@ -28,7 +28,7 @@ const BY: Record<ScenarioTrigger, string> = {
 
 /** A scenario's settings file on top of the lock: everything applies, except timezone, privacy, disclaimer, scenarios and seal. */
 export function withScenario(lock: LockationConfig, sc: Pick<Scenario, 'config'>): LockationConfig {
-  return { ...sc.config, timezone: lock.timezone, privacy: lock.privacy, disclaimer: lock.disclaimer, scenarios: lock.scenarios, seal: lock.seal };
+  return { ...sc.config, timezone: lock.timezone, privacy: lock.privacy, disclaimer: lock.disclaimer, scenarios: lock.scenarios, seal: lock.seal, escalation: lock.escalation };
 }
 
 /** Validate a scenario list. Issue paths start with `scenarios.<index>` (the settings file: `scenarios.<i>.config.…`). */

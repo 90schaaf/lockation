@@ -643,7 +643,7 @@ showDistance: "none" | "band" | "metres"}`.
   `mission.active.point`; wearer action `newTarget`. A secret spot is hidden from the wearer only when the toy guides.
   Snapping to F34 places follows with F34.
 
-### F33 – Intensity curve
+### F33 – Intensity curve (implemented)
 
 `config.escalation {enabled, driver: "time" | "violations" | "both", everyHours (24), everyViolations (3), stepPercent
 (20), maxLevel (5), cleanHoursDown?, applies {penalties, toys, missions, deadlines, travel}}`.
@@ -653,6 +653,13 @@ showDistance: "none" | "band" | "metres"}`.
 - Per level +`stepPercent`: time penalties larger, toy intensities higher (still capped by XToys), random missions /
   teasing more often, required intervals and forbidden timings shorter, required distances longer.
 - The wearer sees "📈 Level 3 of 5" (not when sealed). Level changes are logged.
+- Implementation: `escalation.ts` – `escalatedConfig(config, level)` is part of the effective config (after the scenario
+  and before the seal): `add_time` in every consequence list ×f, toy play / shock intensities and positive intensity
+  changes ×f (max 100), teasing / leash / guide intensities ×f, mission and teasing intervals ÷f, required intervals and
+  forbidden timings (also per zone) ÷f, required travel km ×f – with the schema minimums. `updateEscalation` runs in
+  `finish` (penalty sources as in the keyholder's penalty notice); state `escalation {level, stepAt?, violations,
+  lastPenaltyAt?, changedAt?}`; `escalationDueTimes` wakes the cron for the time step and the clean stretch. Settings in
+  a new tab "📈 Curve"; default driver both, every 24 h / 3 penalties, +20 %, max 5.
 
 ### F34 – Geo dares from the map
 
@@ -908,6 +915,6 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F30 | Random teasing sessions | F30 |
 | F31 | Invisible leash | F31 |
 | F32 | Hot / cold with toys | F32 |
-| F33 | Intensity curve | F33 (specified) |
+| F33 | Intensity curve | F33 |
 | F34 | Geo dares from the map | F34 (specified) |
 | F35 | The key hunt | F35 (specified) |

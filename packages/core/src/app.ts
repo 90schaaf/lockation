@@ -7,6 +7,7 @@
  */
 import { disclaimerAccepted, type LockationConfig, type Scenario, type ZoneRole } from './config.js';
 import { effectiveConfig, peekAtRules, SealError, sealedLine } from './seal.js';
+import { updateEscalation } from './escalation.js';
 import { applyScenarioAction, confirmAllPlaces, drawableScenarios, drawScenario, evaluateScenarioTick, planScenarioTriggers, ScenarioBlocked, ScenarioNotAllowed, type ScenarioAction, scenarioConfig, switchScenario } from './scenarios.js';
 import { diffConfig } from './diff.js';
 import {
@@ -197,6 +198,15 @@ export class LockationApp<S extends LockSession = LockSession> {
 
   /** Apply, log, persist, record and notify the result of one evaluation. */
   async finish(s: S, result: EvalResult & { record?: CheckinRecord }, kind: 'checkin' | 'tick', opts: { history?: boolean; plainLog?: boolean } = {}) {
+    // F33 – penalties and lock time move the level; the rules then run with the escalated settings
+    const esc = updateEscalation(s.globalConfig ?? s.config, result.state, result.consequences, this.ports.now());
+    if (esc.state !== result.state) {
+      result = { ...result, state: esc.state, events: [...result.events, ...esc.events], notices: [...result.notices, ...esc.notices] };
+      if (esc.events.length) {
+        s.state = esc.state;
+        this.refreshScenario(s);
+      }
+    }
     const r: Applied = result.consequences.length ? await this.apply(s, result.state, result.consequences) : { applied: [], lines: [], paused: [] };
     const { applied, lines } = r;
     if (result.record) result.record.consequences = result.record.consequences.map((x, i) => ({ ...x, ok: applied[i]?.ok, error: applied[i]?.error }));
@@ -577,7 +587,8 @@ export class LockationApp<S extends LockSession = LockSession> {
       }
     }
     const result = evaluateTick(s.config, s.state, { ...this.ctx(s), evalId: `tick-${this.ports.now().toISOString()}` });
-    if (!tickIsNoop(result) || opts.hadState === false) {
+    const levelDue = updateEscalation(s.globalConfig ?? s.config, result.state, result.consequences, this.ports.now()).state !== result.state; // F33 time step
+    if (!tickIsNoop(result) || levelDue || opts.hadState === false) {
       await this.finish(s, result, 'tick'); // syncs the toys once, after applying
       return switched || result.consequences.length > 0;
     }

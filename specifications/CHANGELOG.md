@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 (F33)
+
+- **Intensity curve (F33):** `config.escalation`; the level rises with lock time and / or penalties (optionally down after a
+  clean stretch); the rules run with escalated settings; "📈 Level n of m" on the lock page; new settings tab.
+
 ## 2026-11-30 (F32)
 
 - **Hot / cold with toys (F32):** hunt reveal `toy` with `hunt.toyGuide`; missions `guideByToy` / `toyGuide`; secret-spot

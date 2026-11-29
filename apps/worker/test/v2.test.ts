@@ -390,6 +390,35 @@ describe('hot / cold with toys (F32)', () => {
   });
 });
 
+describe('intensity curve (F33)', () => {
+  it('two penalties raise the level; the next penalty is larger; the wearer sees the level', async () => {
+    const cfgE = {
+      ...config,
+      zones: [{ id: 'bar', name: 'Bar', ...BAR, radiusM: 100, roles: ['forbidden'] }],
+      rules: { forbidden: { enabled: true, firstWarningAfterMinutes: null, firstPenaltyAfterMinutes: 0, repeatWarningAfterMinutes: null, onEnter: [{ type: 'add_time', seconds: 3600 }] } },
+      escalation: { enabled: true, driver: 'violations', everyViolations: 2, stepPercent: 50, maxLevel: 3 },
+    };
+    fake.addSession('s1', cfgE as any);
+    const home = { lat: BAR.lat + 0.03, lng: BAR.lng };
+    const visit = async (m: number) => {
+      now = at(m);
+      await post('/api/checkin', { mainToken: 'wearer-token', fix: { ...BAR, accuracy: 10, timestamp: now.getTime() }, purpose: 'general' });
+      now = at(m + 30);
+      await post('/api/checkin', { mainToken: 'wearer-token', fix: { ...home, accuracy: 10, timestamp: now.getTime() }, purpose: 'general' });
+    };
+    await visit(0);
+    await visit(60);
+    const added = () => fake.actionCalls().filter((c) => c.body.action.name === 'add_time').map((c) => c.body.action.params);
+    expect(added()).toEqual([3600, 3600]);
+    const wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.escalation).toEqual({ level: 2, max: 3, percent: 50 });
+    await visit(120);
+    expect(added()).toEqual([3600, 3600, 5400]);
+    const log = fake.calls.filter((c) => c.path.endsWith('/logs/custom')).map((c) => c.body.description).join(' ');
+    expect(log).toContain('📈 Level 2 of 3');
+  });
+});
+
 describe('sealed rules (F29)', () => {
   const sealed = {
     ...config,

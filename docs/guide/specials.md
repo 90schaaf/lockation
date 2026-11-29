@@ -58,3 +58,15 @@ Needs toy control; background tracking recommended (the guide updates with every
 - **Direction:** *hot / cold* (stronger the closer – nothing beyond *start*, the maximum within *maximum*) or *find the
   calm spot* (the opposite). Optionally the distance is shown – roughly or in metres.
 - Paused in a vehicle. Only the level (and the distance, if shown) is kept.
+
+## 📈 Intensity curve
+
+Settings page → **📈 Curve**.
+
+- The lock has a **level** from 1 to the maximum (default 5). It rises every *N* hours of lock time and / or every *N*
+  penalties; optionally it falls one level after a clean stretch without a penalty.
+- Each level makes the rules **stricter** by a percentage (default 20 %) – choose what: time penalties (every "add
+  time" is longer), toy intensities (still capped by the limits in XToys), random missions and teasing more often,
+  shorter check-in intervals and forbidden-zone timings, longer required distances.
+- The wearer sees "📈 Level 3 of 5" on the lock page (not with sealed rules); the rules summary shows the rules of the
+  current level. Level changes are in the lock history.
