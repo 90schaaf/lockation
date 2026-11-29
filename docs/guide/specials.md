@@ -32,3 +32,15 @@ Settings page → **🎮 Toys → 😈 Random teasing** (needs toy control).
   nothing happens.
 - Only the emergency stop ends a session early (its consequence applies). Effects that keep running pause meanwhile and
   resume afterwards. Start and end are in the lock history.
+
+## 🔗 Invisible leash
+
+Settings page → **📍 Zones → a zone → 🔗 Invisible leash** (needs toy control and background tracking).
+
+- Outside the leash zone the wearer's toy runs – nothing up to *start* metres from the edge (default 200 m), then
+  stronger with the distance, the maximum from *max* metres (default 2 km), in steps of 10 %.
+- With several leash zones the **nearest** counts. Optional time windows (e.g. only evenings).
+- Mark zones where the leash **rests** (e.g. work): "The leash rests while the wearer is in this zone".
+- Never in a vehicle. The level updates with every location; between locations it stays.
+- Time penalties for being away: use the zone's "when leaving" actions (e.g. *keep running until back*).
+- Privacy: only the level is kept, never the position.

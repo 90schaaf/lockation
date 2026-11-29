@@ -1,5 +1,6 @@
 /** View models sent to the browser, Chaster metadata (F12) and privacy helpers (F9). */
 import { activeScenario, allowedScenarioActions, type ScenarioAction, unconfirmedPlaces, scenarioNeedsTracking, trackingReady, unconfirmedScenarioPlaces } from './scenarios.js';
+import { leashLines } from './leash.js';
 import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
@@ -288,6 +289,7 @@ export function summarizeRules(config: LockationConfig): RuleSummary[] {
           ? `Emergency stop (disconnect the toys): ${list(config.rules.toy.onEmergencyStop)}.`
           : 'Emergency stop (disconnect the toys): possible at any time, without consequences.',
         ...(config.rules.toy.tease.enabled ? [teaseLine(config)] : []),
+        ...leashLines(config),
       ],
     });
   }
