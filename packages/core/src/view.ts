@@ -1,6 +1,7 @@
 /** View models sent to the browser, Chaster metadata (F12) and privacy helpers (F9). */
 import { activeScenario, allowedScenarioActions, type ScenarioAction, unconfirmedPlaces, scenarioNeedsTracking, trackingReady, unconfirmedScenarioPlaces } from './scenarios.js';
 import { leashLines } from './leash.js';
+import { guideStatus, missionTargetPlace } from './guide.js';
 import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
@@ -78,7 +79,7 @@ export interface SessionView {
     pausedAt?: string;
     index: number;
     total: number;
-    reveal: 'all' | 'hint' | 'distance' | 'map';
+    reveal: 'all' | 'hint' | 'distance' | 'map' | 'toy';
     order: 'sequence' | 'any';
     hint?: string;
     distanceBand?: string;
@@ -89,6 +90,8 @@ export interface SessionView {
     checkpoints: HuntCheckpointView[];
     /** Hints of the open checkpoints (any-order mode with hint/distance reveal). */
     openHints?: string[];
+    /** F32 – reveal `toy`: "follow your toy" and the distance if shown. */
+    toyGuide?: { text: string; distance?: string };
     /** Whether the wearer may submit a hunt guess (disabled with reveal `all`). */
     guessesAllowed: boolean;
     /** Generic note when hidden checkpoints are in difficult terrain (F17). */
@@ -123,7 +126,19 @@ export interface SessionView {
   surpriseHolds?: { zoneId: string; zoneName: string; label: string; mode: 'stay' | 'keyholder'; since: string; until: string; canRelease: boolean }[];
   /** F25 – surprise missions. */
   mission?: {
-    active?: { zoneId: string; zoneName: string; issuedAt: string; dueAt: string; by: 'random' | 'keyholder'; target: { lat: number; lng: number; radiusM: number } };
+    active?: {
+      zoneId: string;
+      zoneName: string;
+      issuedAt: string;
+      dueAt: string;
+      by: 'random' | 'keyholder';
+      /** Missing for a secret spot guided by the toy (F32). */
+      target?: { lat: number; lng: number; radiusM: number };
+      secretSpot?: boolean;
+      /** Cost of "can't reach – new spot". */
+      newTargetCost?: string;
+      toyGuide?: { text: string; distance?: string };
+    };
     /** Actions the current viewer may perform (keyholder: send / cancel, wearer: decline). */
     actions: MissionActionType[];
     declinesLeft: number;
@@ -601,7 +616,8 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
       order: h.order,
       hint: active && h.order === 'sequence' ? cp?.hint : undefined,
       openHints: active && h.order === 'any' && h.reveal !== 'all' ? open.map((c) => c.hint).filter(Boolean) : undefined,
-      distanceBand: h.reveal !== 'hint' && active ? state.hunt.lastDistanceBand : undefined,
+      distanceBand: h.reveal !== 'hint' && h.reveal !== 'toy' && active ? state.hunt.lastDistanceBand : undefined,
+      toyGuide: h.reveal === 'toy' && active ? guideStatus(config, state) : undefined,
       target: h.reveal === 'map' && h.order === 'sequence' && cp && active ? { lat: cp.lat, lng: cp.lng, radiusM: cp.radiusM } : undefined,
       checkpoints: h.reveal === 'all' || h.reveal === 'map' ? visible.map((v) => ({ index: v.index, name: v.cp.name, hint: v.cp.hint, lat: v.cp.lat, lng: v.cp.lng, radiusM: v.cp.radiusM, status: v.status })) : [],
       guessesAllowed: h.reveal !== 'all' && active,
@@ -639,17 +655,31 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
   const m = config.rules.mission;
   if (m.enabled) {
     const a = state.mission.active;
-    const zone = a ? config.zones.find((z) => z.id === a.zoneId) : undefined;
+    const place = missionTargetPlace(config, state);
     const lastZone = state.mission.last ? config.zones.find((z) => z.id === state.mission.last!.zoneId) : undefined;
+    // F32 – a secret spot guided by the toy stays hidden (seek); otherwise it is on the map
+    const hidden = !!a?.point && m.guideByToy && config.rules.toy.enabled;
     view.mission = {
-      active: a && zone ? { zoneId: zone.id, zoneName: zone.name, issuedAt: a.issuedAt, dueAt: a.dueAt, by: a.by, target: { lat: zone.lat, lng: zone.lng, radiusM: zone.radiusM } } : undefined,
+      active:
+        a && place
+          ? {
+              zoneId: a.zoneId,
+              zoneName: place.name,
+              issuedAt: a.issuedAt,
+              dueAt: a.dueAt,
+              by: a.by,
+              ...(hidden ? {} : { target: { lat: place.lat, lng: place.lng, radiusM: place.radiusM } }),
+              ...(a.point ? { secretSpot: true, newTargetCost: list(m.randomPoint.onNewTarget) } : {}),
+              ...(m.guideByToy ? { toyGuide: guideStatus(config, state) } : {}),
+            }
+          : undefined,
       actions: allowedMissionActions(config, state, role, now, isSelfLock),
       declinesLeft: missionDeclinesLeft(config, state, now),
       leadMinutes: m.leadMinutes,
       targets: role === 'keyholder' ? missionTargets(config).map((z) => ({ id: z.id, name: z.name })) : undefined,
       random: m.random.enabled,
       activeHours: m.random.activeHours.start === m.random.activeHours.end ? 'all day' : `${m.random.activeHours.start}–${m.random.activeHours.end}`,
-      last: state.mission.last ? { zoneName: lastZone?.name ?? 'a removed zone', outcome: state.mission.last.outcome, at: state.mission.last.at } : undefined,
+      last: state.mission.last ? { zoneName: state.mission.last.zoneId ? (lastZone?.name ?? 'a removed zone') : 'a secret spot', outcome: state.mission.last.outcome, at: state.mission.last.at } : undefined,
       stats: { succeeded: state.mission.succeeded, failed: state.mission.failed, declined: state.mission.declined },
     };
   }
@@ -721,13 +751,13 @@ export function computeMetadata(config: LockationConfig, state: LockationState, 
   const holdZone = config.rules.surprise.enabled ? config.zones.find((z) => state.surprise.zones[z.id]?.active) : undefined;
   const hold = holdZone ? state.surprise.zones[holdZone.id]!.active : undefined;
   const activeMission = config.rules.mission.enabled ? state.mission.active : undefined;
-  const missionZone = activeMission ? config.zones.find((z) => z.id === activeMission.zoneId) : undefined;
+  const missionZone = activeMission ? missionTargetPlace(config, state) : undefined;
   if (live && !state.tracking.deviceUser) {
     description = 'Set up live tracking!';
   } else if (holdZone && hold) {
     description = hold.mode === 'stay' ? `Stay in "${holdZone.name}" until ${formatLocalTime(new Date(hold.until), config.timezone)}` : `Wait in "${holdZone.name}" for the keyholder`;
   } else if (activeMission && missionZone) {
-    description = `Mission: be at "${missionZone.name}" by ${formatLocalTime(new Date(activeMission.dueAt), config.timezone)}`;
+    description = `Mission: be at ${activeMission.point ? 'the secret spot' : `"${missionZone.name}"`} by ${formatLocalTime(new Date(activeMission.dueAt), config.timezone)}`;
   } else if (deadline) {
     const due = formatLocalTime(deadline, config.timezone);
     description = overdue ? (live ? 'Required location overdue!' : 'Check-in overdue!') : live ? `Be in a required zone by ${due}` : `Next check-in due ${due}`;

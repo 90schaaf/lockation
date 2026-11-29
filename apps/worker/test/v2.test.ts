@@ -360,6 +360,36 @@ describe('invisible leash (F31)', () => {
   });
 });
 
+describe('hot / cold with toys (F32)', () => {
+  it('the next hunt checkpoint guides the toy; a secret-spot mission can be redrawn by the wearer', async () => {
+    const cp = { id: 'c1', name: 'Oak', lat: HOME.lat + 1500 / 111_195, lng: HOME.lng, radiusM: 50, hint: 'old oak' };
+    const cfgG = {
+      ...config,
+      zones: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100 }],
+      rules: {
+        toy: { enabled: true },
+        hunt: { enabled: true, reveal: 'toy', checkpoints: [cp] },
+        mission: { enabled: true, random: { enabled: false }, guideByToy: true, randomPoint: { enabled: true, withinKm: 1, onNewTarget: [{ type: 'add_time', seconds: 900 }] } },
+      },
+    };
+    fake.addSession('s1', cfgG as any);
+    const sent: string[] = [];
+    const ov = { ...o(), toyFetch: async (url: string) => (sent.push(url), new Response('OK')) };
+    const postT = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+      handleRequest(new Request(`https://worker.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io', ...headers }, body: JSON.stringify(body) }), env, ov);
+    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKG', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 2 });
+    const p = (await (await postT('/api/tracking/pair', { mainToken: 'wearer-token' })).json()) as any;
+    now = at(0);
+    await postT('/track/owntracks', loc(HOME, now), basic(p.username, p.password));
+    expect(sent.filter((u) => u.includes('cmd=play'))).toEqual([expect.stringContaining('level=30')]);
+    const wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.hunt.toyGuide.text).toContain('Follow your toy');
+    expect(wv.hunt.checkpoints).toEqual([]);
+    // the wearer cannot redraw a zone mission – only a secret spot (none running here)
+    expect((await post('/api/mission', { mainToken: 'wearer-token', action: { type: 'newTarget' } })).status).toBe(403);
+  });
+});
+
 describe('sealed rules (F29)', () => {
   const sealed = {
     ...config,

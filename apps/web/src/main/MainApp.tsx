@@ -159,6 +159,7 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
     if (ma) {
       const zc = out.find((c) => c.id === ma.zoneId);
       if (zc) Object.assign(zc, { selected: true, permanentLabel: true, label: `🎯 ${ma.zoneName}` });
+      else if (ma.secretSpot && ma.target) out.push({ id: 'mission-spot', ...ma.target, color: ZONE_COLORS.hunt, label: '🎯 Secret spot', permanentLabel: true, selected: true });
     }
     return out;
   }, [view]);
@@ -369,6 +370,12 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
                   </div>
                 )}
                 {view.hunt.distanceBand && <p>Last guess: the checkpoint is <strong>{view.hunt.distanceBand}</strong> away.</p>}
+                {view.hunt.toyGuide && (
+                  <p data-testid="hunt-toy-guide">
+                    {view.hunt.toyGuide.text}
+                    {view.hunt.toyGuide.distance && <> Distance: <strong>{view.hunt.toyGuide.distance}</strong>.</>}
+                  </p>
+                )}
               </>
             )}
             {view.hunt.checkpoints.length > 0 && (

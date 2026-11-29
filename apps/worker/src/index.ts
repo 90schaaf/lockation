@@ -37,6 +37,7 @@ const bodies = {
       z.object({ type: z.literal('send'), zoneId: z.string().min(1).max(100), minutes: z.number().int().min(5).max(720).optional() }),
       z.object({ type: z.literal('decline') }),
       z.object({ type: z.literal('cancel') }),
+      z.object({ type: z.literal('newTarget') }),
     ]),
   }),
 };

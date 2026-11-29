@@ -624,7 +624,7 @@ Zone setting `leash {enabled, startM, maxM, intensity {min, max}, target, shape,
   favour; state `toy.leash {zoneId, level, at}` – no position), `leashEffect` joins the desired toy effects (windows and
   free zones checked at that moment). Default intensity 10–70 %, pattern wave.
 
-### F32 – Hot / cold with toys
+### F32 – Hot / cold with toys (implemented)
 
 A toy guide for a target: `toyGuide {target, shape, startM (2000), maxM (50), direction: "closer" | "farther",
 showDistance: "none" | "band" | "metres"}`.
@@ -636,6 +636,12 @@ showDistance: "none" | "band" | "metres"}`.
 - `closer`: stronger the closer (0 % at `startM`, max at `maxM`); `farther`: the opposite (find the calm spot).
   Steps of 10 %, updated with every location; paused in a vehicle.
 - Arrival / time-out consequences as hunt / missions.
+- Implementation: `guide.ts` – `ToyGuideSchema` also has `intensity {min 10, max 80}`; `updateGuide` after the rules of
+  every accepted location (state `toy.guide {key, level, at, distance?}`), `guideEffect` only for the current target
+  (key `hunt:<index>` / `mission:<id>`; a mission guide wins over a hunt guide). Mission settings `guideByToy`,
+  `toyGuide`, `randomPoint {enabled, withinKm 2, radiusM 50, chancePercent 50, onNewTarget}`; state
+  `mission.active.point`; wearer action `newTarget`. A secret spot is hidden from the wearer only when the toy guides.
+  Snapping to F34 places follows with F34.
 
 ### F33 – Intensity curve
 
@@ -901,7 +907,7 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F29 | Sealed rules | F29 |
 | F30 | Random teasing sessions | F30 |
 | F31 | Invisible leash | F31 |
-| F32 | Hot / cold with toys | F32 (specified) |
+| F32 | Hot / cold with toys | F32 |
 | F33 | Intensity curve | F33 (specified) |
 | F34 | Geo dares from the map | F34 (specified) |
 | F35 | The key hunt | F35 (specified) |

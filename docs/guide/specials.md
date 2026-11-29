@@ -44,3 +44,17 @@ Settings page → **📍 Zones → a zone → 🔗 Invisible leash** (needs toy 
 - Never in a vehicle. The level updates with every location; between locations it stays.
 - Time penalties for being away: use the zone's "when leaving" actions (e.g. *keep running until back*).
 - Privacy: only the level is kept, never the position.
+
+## 🔥 Hot / cold with toys
+
+Needs toy control; background tracking recommended (the guide updates with every location).
+
+- **Scavenger hunt:** Reveal → **Hint + 🎮 toy guide**. The checkpoints stay secret; the wearer's toy guides them to the
+  next one (in any order: the nearest open one).
+- **Surprise missions:** **🎮 Guide by toy** – the toy guides the wearer to the mission target.
+- **Secret spots:** random missions may go to a **random point** within *N* km of the wearer (no zone needed). With the
+  toy guide it stays hidden (seek), otherwise it's on the map. A random point can be unreachable (private ground,
+  water) – the wearer can ask for **a new spot**, at the cost you set.
+- **Direction:** *hot / cold* (stronger the closer – nothing beyond *start*, the maximum within *maximum*) or *find the
+  calm spot* (the opposite). Optionally the distance is shown – roughly or in metres.
+- Paused in a vehicle. Only the level (and the distance, if shown) is kept.

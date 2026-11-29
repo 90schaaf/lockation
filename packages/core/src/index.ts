@@ -14,3 +14,4 @@ export * from './scenarios.js';
 export * from './seal.js';
 export * from './tease.js';
 export * from './leash.js';
+export * from './guide.js';
