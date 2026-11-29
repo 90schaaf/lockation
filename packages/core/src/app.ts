@@ -418,7 +418,7 @@ export class LockationApp<S extends LockSession = LockSession> {
     const now = this.ports.now();
     const punishment = s.config.rules.toy.onEmergencyStop.filter((c) => c.type !== 'toy');
     const consequences: PlannedConsequence[] = punishment.map((c, i) => ({ consequence: c, source: 'toy.onEmergencyStop', idempotencyKey: `${s.sessionId}:toy-estop:${now.toISOString()}:${i}` }));
-    const state: LockationState = { ...s.state, toy: { ...s.state.toy, connectedAt: undefined, verifiedAt: undefined, toys: [], kept: {}, running: {}, emergencyStops: s.state.toy.emergencyStops + 1 } };
+    const state: LockationState = { ...s.state, toy: { ...s.state.toy, connectedAt: undefined, verifiedAt: undefined, toys: [], kept: {}, running: {}, tease: { ...s.state.toy.tease, session: undefined }, emergencyStops: s.state.toy.emergencyStops + 1 } };
     const what = punishment.length ? punishment.map(describeConsequence).join(', ') : 'nothing';
     await this.finish(
       s,

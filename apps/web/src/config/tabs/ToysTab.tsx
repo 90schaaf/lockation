@@ -1,5 +1,6 @@
-import { ConsequenceEditor } from '../editors.js';
-import { Section, type TabProps } from '../shared.js';
+import { BODY_PARTS, TOY_TYPE_IDS, TOY_TYPES, type LockationConfig, type ToyType } from '@lockation/core';
+import { ConsequenceEditor, NumberField } from '../editors.js';
+import { checked, Section, type Edit, type TabProps } from '../shared.js';
 
 /** F27 – toy control via XToys: on / off and the optional emergency-stop punishment. Toy actions are 🎮 consequences everywhere. */
 export function ToysTab({ config, edit, commands }: TabProps) {
@@ -28,9 +29,95 @@ export function ToysTab({ config, edit, commands }: TabProps) {
         (leaving), is released (surprise hold), or for a number of minutes. Intensity changes on it stick, so "+10 % at every penalty" gets stronger over time. It ends
         by itself within 5 minutes if Lockation loses contact.
       </p>
+      <TeaseSettings config={config} edit={edit} />
       <p class="small muted" style={{ margin: 0 }}>
         Wearers can set up and try their toys on the <a href="toys.html" target="_blank" rel="noopener">toy test page</a> before the lock.
       </p>
     </Section>
+  );
+}
+
+/** F30 – random teasing sessions. */
+function TeaseSettings({ config, edit }: { config: LockationConfig; edit: Edit }) {
+  const T = config.rules.toy.tease;
+  const set = (fn: (t: LockationConfig['rules']['toy']['tease']) => void) => edit((d) => fn(d.rules.toy.tease));
+  return (
+    <div class="stack" data-testid="tease-settings">
+      <label class="check">
+        <input type="checkbox" checked={T.enabled} onChange={(e) => set((t) => { t.enabled = checked(e); })} />
+        <span>
+          <strong>😈 Random teasing</strong> – at random times a toy session starts by itself (never in a vehicle, not inside the zones you exclude). Only the emergency stop
+          ends it early. Effects that keep running pause meanwhile.
+        </span>
+      </label>
+      {T.enabled && (
+        <>
+          <div class="row">
+            <NumberField label="On average every" suffix="min, ± 50 %" min={15} value={T.everyMinutes} path="rules.toy.tease.everyMinutes" onChange={(v) => set((t) => { t.everyMinutes = v ?? 180; })} />
+            <NumberField label="At most per day" min={1} max={50} value={T.maxPerDay} path="rules.toy.tease.maxPerDay" onChange={(v) => set((t) => { t.maxPerDay = v ?? 4; })} />
+          </div>
+          <div class="row nowrap">
+            <span class="small">Active hours</span>
+            <input type="time" aria-label="active from" value={T.activeHours.start} onInput={(e) => set((t) => { t.activeHours.start = (e.target as HTMLInputElement).value; })} />
+            –
+            <input type="time" aria-label="active until" value={T.activeHours.end} onInput={(e) => set((t) => { t.activeHours.end = (e.target as HTMLInputElement).value; })} />
+          </div>
+          <div class="row">
+            <NumberField label="Shortest session" suffix="min" min={1} max={120} value={T.minMinutes} path="rules.toy.tease.minMinutes" onChange={(v) => set((t) => { t.minMinutes = v ?? 5; })} />
+            <NumberField label="Longest session" suffix="min" min={1} max={120} value={T.maxMinutes} path="rules.toy.tease.maxMinutes" onChange={(v) => set((t) => { t.maxMinutes = v ?? 15; })} />
+          </div>
+          <div class="row">
+            <NumberField label="Intensity from" suffix="%" min={0} max={100} value={T.intensity.min} path="rules.toy.tease.intensity.min" onChange={(v) => set((t) => { t.intensity.min = v ?? 0; })} />
+            <NumberField label="to" suffix="%" min={0} max={100} value={T.intensity.max} path="rules.toy.tease.intensity.max" onChange={(v) => set((t) => { t.intensity.max = v ?? 0; })} />
+          </div>
+          <div class="row">
+            <label class="field">
+              Style
+              <select value={T.style} onChange={(e) => set((t) => { t.style = (e.target as HTMLSelectElement).value as typeof T.style; })}>
+                <option value="random">Random – patterns change every minute</option>
+                <option value="build">Build – rises to the maximum</option>
+                <option value="denial">Denial – rises, then stops abruptly before the end</option>
+              </select>
+            </label>
+            <label class="field">
+              Body part
+              <select value={T.target.bodyPart} onChange={(e) => set((t) => { t.target = { ...t.target, bodyPart: (e.target as HTMLSelectElement).value }; })}>
+                <option value="all">All toys</option>
+                {BODY_PARTS.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
+              </select>
+            </label>
+            <label class="field">
+              Toy type
+              <select value={T.target.toyType ?? ''} onChange={(e) => set((t) => { t.target = { ...t.target, toyType: ((e.target as HTMLSelectElement).value || undefined) as ToyType | undefined }; })}>
+                <option value="">Any</option>
+                {TOY_TYPE_IDS.filter((x) => x !== 'estim').map((x) => (
+                  <option key={x} value={x}>{TOY_TYPES[x].label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <NumberField label="Warn the wearer before" suffix="min, 0 = surprise" min={0} max={60} value={T.warnMinutes} path="rules.toy.tease.warnMinutes" onChange={(v) => set((t) => { t.warnMinutes = v ?? 0; })} />
+          {config.zones.length > 0 && (
+            <div class="stack">
+              <span class="small">Never while the wearer is in:</span>
+              <div class="row">
+                {config.zones.map((z) => (
+                  <label key={z.id} class="check">
+                    <input
+                      type="checkbox"
+                      checked={T.excludeZoneIds.includes(z.id)}
+                      onChange={(e) => set((t) => { t.excludeZoneIds = checked(e) ? [...t.excludeZoneIds, z.id] : t.excludeZoneIds.filter((id) => id !== z.id); })}
+                    />
+                    {z.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }

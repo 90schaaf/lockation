@@ -12,3 +12,4 @@ export * from './app.js';
 export * from './toys.js';
 export * from './scenarios.js';
 export * from './seal.js';
+export * from './tease.js';

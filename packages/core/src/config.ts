@@ -7,6 +7,7 @@
  */
 import { z } from 'zod';
 import { ConsequenceListSchema, type Consequence } from './consequences.js';
+import { ToyTargetSchema } from './toys.js';
 
 export const CONFIG_VERSION = 2;
 export const MIN_RADIUS_M = 20;
@@ -358,11 +359,33 @@ export const MissionRuleSchema = z
   .default({});
 
 /** F27 – toy control via XToys: toy consequences need it enabled; the wearer's emergency stop can be punished. */
+/** F30 – random teasing sessions on the wearer's toys. */
+const TeaseSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    /** On average every … minutes (± 50 %). */
+    everyMinutes: z.number().int().min(15).max(10_080).default(180),
+    maxPerDay: z.number().int().min(1).max(50).default(4),
+    activeHours: z.object({ start: hhmm, end: hhmm }).default({ start: '09:00', end: '21:00' }),
+    /** No session while the wearer is inside one of these zones (e.g. work). */
+    excludeZoneIds: z.array(z.string()).max(MAX_PLACES).default([]),
+    minMinutes: z.number().int().min(1).max(120).default(5),
+    maxMinutes: z.number().int().min(1).max(120).default(15),
+    target: ToyTargetSchema.default({ bodyPart: 'all' }),
+    intensity: z.object({ min: z.number().int().min(0).max(100).default(20), max: z.number().int().min(0).max(100).default(70) }).default({}),
+    /** random: patterns change every minute; build: rises to the maximum; denial: rises and stops before the end. */
+    style: z.enum(['random', 'build', 'denial']).default('random'),
+    /** Push to the wearer … minutes before (0 = no warning). */
+    warnMinutes: z.number().int().min(0).max(60).default(0),
+  })
+  .default({});
+
 export const ToyRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
     /** Applied when the wearer disconnects the toys (emergency stop). Optional (empty = free). */
     onEmergencyStop: ConsequenceListSchema,
+    tease: TeaseSchema,
   })
   .default({});
 
@@ -584,6 +607,9 @@ export const LockationConfigSchema = z
     }
     if (R.toy.enabled) {
       if (R.toy.onEmergencyStop.some((c) => c.type === 'toy')) issue(['rules', 'toy', 'onEmergencyStop'], 'the emergency stop cannot trigger toy actions');
+      const te = R.toy.tease;
+      if (te.enabled && te.minMinutes > te.maxMinutes) issue(['rules', 'toy', 'tease', 'maxMinutes'], 'the longest session must not be shorter than the shortest');
+      if (te.enabled && te.intensity.min > te.intensity.max) issue(['rules', 'toy', 'tease', 'intensity', 'max'], 'the maximum intensity must not be below the minimum');
       // "Keep running until leaving / back / released" needs background tracking to notice where the wearer is.
       if (!cfg.tracking.enabled) {
         walkToyConsequences(cfg, [], (c, path) => {

@@ -18,3 +18,17 @@ Settings page → **🔒 Privacy → 🔏 Sealed rules**.
   change – at the cost you set (e.g. +2 h). The keyholder is told.
 - On locks with a keyholder, the keyholder still sees everything.
 - Set the seal **before the lock starts** – it cannot be removed while the lock runs.
+
+## 😈 Random teasing
+
+Settings page → **🎮 Toys → 😈 Random teasing** (needs toy control).
+
+- At random times – on average every *N* minutes (± 50 %), at most *M* per day, only within the active hours – a toy
+  session starts by itself on the toys you choose (body part / type), between the intensities you set.
+- **Styles:** *random* (patterns change every minute), *build* (rises to the maximum), *denial* (rises, then stops
+  abruptly before the end).
+- Optional warning push some minutes before – or none, as a surprise.
+- Never in a vehicle and never inside the zones you exclude (e.g. work) – the start then waits. Without connected toys
+  nothing happens.
+- Only the emergency stop ends a session early (its consequence applies). Effects that keep running pause meanwhile and
+  resume afterwards. Start and end are in the lock history.

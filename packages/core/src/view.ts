@@ -287,6 +287,7 @@ export function summarizeRules(config: LockationConfig): RuleSummary[] {
         config.rules.toy.onEmergencyStop.length
           ? `Emergency stop (disconnect the toys): ${list(config.rules.toy.onEmergencyStop)}.`
           : 'Emergency stop (disconnect the toys): possible at any time, without consequences.',
+        ...(config.rules.toy.tease.enabled ? [teaseLine(config)] : []),
       ],
     });
   }
@@ -399,6 +400,14 @@ export interface TravelModeView {
   goal?: { stepKm: number; pendingKm: number; dailyCapKm?: number };
   required?: { km: number; doneKm: number; everyDays: number; repeat: boolean; periodEnd?: string; done: boolean };
   forbidden?: { active: boolean; since?: string; penalties: number; nextPenaltyAt?: string; graceMinutes: number };
+}
+
+/** F30 – the rules line for random teasing. */
+function teaseLine(config: LockationConfig): string {
+  const T = config.rules.toy.tease;
+  const style = T.style === 'build' ? 'rising to the maximum' : T.style === 'denial' ? 'rising – and stopping before the end' : 'changing patterns';
+  const zones = T.excludeZoneIds.map((id) => config.zones.find((z) => z.id === id)?.name).filter(Boolean);
+  return `😈 Random teasing: about every ${fmtMinutes(T.everyMinutes)} (at most ${T.maxPerDay}× a day, ${T.activeHours.start}–${T.activeHours.end}) a ${T.minMinutes === T.maxMinutes ? T.minMinutes : `${T.minMinutes}–${T.maxMinutes}`} min session, ${style}${T.warnMinutes ? `, announced ${T.warnMinutes} min before` : ', unannounced'}. Never in a vehicle${zones.length ? ` or in ${zones.join(', ')}` : ''}.`;
 }
 
 export function buildSessionView({ role, isSelfLock, config, state, history, now, global, scenarios }: BuildViewInput): SessionView {
