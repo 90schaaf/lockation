@@ -1,5 +1,5 @@
 /** Backend abstraction: real Cloudflare Worker or in-browser demo (F13). */
-import type { CheckinPurpose, CheckinRecord, ConfigIssue, Fix, LockationConfig, SessionView, HuntAction, MissionAction, SurpriseAction } from '@lockation/core';
+import type { CheckinPurpose, CheckinRecord, ConfigIssue, Fix, LockationConfig, Scenario, ScenarioAction, SessionView, HuntAction, MissionAction, SurpriseAction } from '@lockation/core';
 
 export interface CommandInfo {
   id: string;
@@ -17,6 +17,8 @@ export interface ConfigLoad {
   role: 'wearer' | 'keyholder';
   sessionId: string | null;
   invalidStoredConfig?: ConfigIssue[];
+  /** F28 – the scenarios of this configuration (stored by the worker). */
+  scenarios?: Scenario[];
 }
 
 export interface PairingResult {
@@ -42,7 +44,10 @@ export interface Backend {
   checkin(fix: Fix, purpose: CheckinPurpose): Promise<{ record: CheckinRecord; view: SessionView }>;
   downgradePrivacy(): Promise<SessionView>;
   configGet(): Promise<ConfigLoad>;
-  configSave(config: LockationConfig): Promise<void>;
+  /** `scenarios` (F28) are stored with the configuration when given. */
+  configSave(config: LockationConfig, scenarios?: Scenario[]): Promise<void>;
+  /** F28 – keyholder: draw / pick / end a scenario; wearer: draw one when allowed. */
+  scenarioAction(action: ScenarioAction): Promise<SessionView>;
   capabilities(): Promise<{ commands: CommandInfo[]; live: boolean }>;
   pairTracking(): Promise<PairingResult>;
   unpairTracking(): Promise<SessionView>;
@@ -125,8 +130,11 @@ export class HttpBackend implements Backend {
   async configGet() {
     return this.post<ConfigLoad>('/api/config/get', this.cfg());
   }
-  async configSave(config: LockationConfig) {
-    await this.post('/api/config/save', { ...this.cfg(), config });
+  async configSave(config: LockationConfig, scenarios?: Scenario[]) {
+    await this.post('/api/config/save', { ...this.cfg(), config, ...(scenarios ? { scenarios } : {}) });
+  }
+  async scenarioAction(action: ScenarioAction) {
+    return this.post<SessionView>('/api/scenario', { ...this.main(), action });
   }
   async pairTracking() {
     return this.post<PairingResult>('/api/tracking/pair', this.main());

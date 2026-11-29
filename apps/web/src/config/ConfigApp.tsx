@@ -4,6 +4,9 @@ import {
   MAX_RADIUS_M,
   MIN_RADIUS_M,
   parseConfig,
+  parseScenarios,
+  type Scenario,
+  withScenario,
   type ConfigIssue,
   type LockationConfig,
   type Zone,
@@ -32,6 +35,7 @@ import { RewardTab } from './tabs/RewardTab.js';
 import { TrackingTab } from './tabs/TrackingTab.js';
 import { TravelTab } from './tabs/TravelTab.js';
 import { ZonesTab } from './tabs/ZonesTab.js';
+import { ScenariosTab } from './tabs/ScenariosTab.js';
 
 export { ReachNote } from './shared.js';
 export { importConfigText, SettingsFile } from './tabs/FileTab.js';
@@ -47,6 +51,7 @@ const TAB_COMPONENTS: Record<Tab, (p: TabProps) => preact.JSX.Element> = {
   surprise: SurpriseTab,
   mission: MissionsTab,
   toy: ToysTab,
+  scenarios: ScenariosTab,
   tracking: TrackingTab,
   notify: NotificationsTab,
   anticheat: AntiCheatTab,
@@ -59,7 +64,12 @@ function defaultReachCheck(): ReachCheck | null {
 }
 
 export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; bridge: ConfigBridge; reachCheck?: ReachCheck | null }) {
-  const [config, setConfig] = useState<LockationConfig>();
+  const [stored, setConfig] = useState<LockationConfig>();
+  // F28 – the scenarios (stored by the worker) and the one the tabs show (null = Base).
+  const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const editingSc = editing ? scenarios.find((s) => s.id === editing) : undefined;
+  const config = stored && editingSc ? withScenario(stored, editingSc) : stored;
   const [role, setRole] = useState<string>();
   const [running, setRunning] = useState(false);
   const [loadError, setLoadError] = useState<string>();
@@ -72,7 +82,9 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   const embedded = useMemo(isEmbedded, []);
   const checker = useMemo(() => (reachCheck === undefined ? defaultReachCheck() : reachCheck), []);
   const configRef = useRef<LockationConfig>();
-  configRef.current = config;
+  configRef.current = stored;
+  const scenariosRef = useRef<Scenario[]>([]);
+  scenariosRef.current = scenarios;
 
   useEffect(() => {
     backend
@@ -80,6 +92,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       .then((r) => {
         const cfg = r.config.zones.length === 0 && r.config.timezone === 'UTC' ? { ...r.config, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } : r.config;
         setConfig(cfg);
+        setScenarios(r.scenarios ?? []);
         setRole(r.role);
         setRunning(!!r.sessionId);
         if (r.invalidStoredConfig) setServerIssues(r.invalidStoredConfig);
@@ -90,28 +103,40 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   }, []);
 
   // F17 – reachability of every zone and checkpoint
-  const places: PlaceRef[] = config
-    ? [...config.zones, ...config.rules.hunt.checkpoints].map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, radiusM: p.radiusM }))
-    : [];
+  // (F28: the places of the shown rule set first, then those of the base and the other scenarios.)
+  const allPlaces = config ? uniquePlaces([config, ...(stored && editingSc ? [stored] : []), ...scenarios.filter((s) => s !== editingSc)]) : [];
+  const places: PlaceRef[] = allPlaces.map((p) => ({ id: p.id, lat: p.lat, lng: p.lng, radiusM: p.radiusM }));
   const reach = useReachability(places, checker, (id, status) => {
     // Moving / resizing re-checks; a confirmation whose reasons no longer match is cleared.
-    setConfig((c) => {
-      if (!c) return c;
+    const clear = <T extends { zones: Zone[]; rules: { hunt: { checkpoints: { id: string; reachabilityAck?: unknown }[] } } }>(c: T): T => {
       const p = c.zones.find((z) => z.id === id) ?? c.rules.hunt.checkpoints.find((x) => x.id === id);
-      if (!p?.reachabilityAck || ackStillValid(p.reachabilityAck, status)) return c;
-      const d = JSON.parse(JSON.stringify(c)) as LockationConfig;
+      if (!p?.reachabilityAck || ackStillValid(p.reachabilityAck as never, status)) return c;
+      const d = JSON.parse(JSON.stringify(c)) as T;
       const q = d.zones.find((z) => z.id === id) ?? d.rules.hunt.checkpoints.find((x) => x.id === id);
       if (q) delete q.reachabilityAck;
       return d;
-    });
+    };
+    setConfig((c) => (c ? clear(c) : c));
+    setScenarios((l) => l.map(clear));
   });
   const reachRef = useRef(reach);
   reachRef.current = reach;
 
-  const validation = useMemo(() => (config ? parseConfig(config) : undefined), [config]);
+  const validation = useMemo(() => (config ? parseConfig(config) : undefined), [stored, editingSc]);
   const issues = validation && !validation.ok ? validation.issues : [];
   const issueCount = countByTab(issues);
-  const unconfirmed = config ? unconfirmedPlaces([...config.zones, ...config.rules.hunt.checkpoints], reach) : [];
+  // F28 – problems of the base / the other scenarios (the shown one is on the tabs).
+  const scenarioIssues = useMemo(() => {
+    const out: Record<string, number> = {};
+    if (!stored || !scenarios.length) return out;
+    const r = parseScenarios(scenarios, stored);
+    if (!r.ok) for (const i of r.issues) { const s = scenarios[Number(i.path.split('.')[1])]; if (s) out[s.id] = (out[s.id] ?? 0) + 1; }
+    return out;
+  }, [stored, scenarios]);
+  const baseIssues = useMemo(() => (stored && editingSc ? (parseConfig(stored).ok ? 0 : 1) : 0), [stored, editingSc]);
+  const elsewhere = baseIssues + Object.entries(scenarioIssues).filter(([id]) => id !== editing).reduce((a, [, n]) => a + n, 0);
+  if (elsewhere) issueCount.scenarios = (issueCount.scenarios ?? 0) + elsewhere;
+  const unconfirmed = config ? unconfirmedPlaces(allPlaces, reach) : [];
 
   async function save() {
     const cfg = configRef.current;
@@ -121,7 +146,12 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       setSaveMsg('Please fix the problems marked on the tabs.');
       throw new Error('invalid');
     }
-    const open = unconfirmedPlaces([...cfg.zones, ...cfg.rules.hunt.checkpoints], reachRef.current);
+    const list = scenariosRef.current;
+    if (list.length && !parseScenarios(list, v.config).ok) {
+      setSaveMsg('Please fix the problems in the scenarios (🎲 Scenarios tab).');
+      throw new Error('invalid');
+    }
+    const open = unconfirmedPlaces(uniquePlaces([cfg, ...list]), reachRef.current);
     if (open.length) {
       setSaveMsg(`Safety check: please confirm or move ${open.map((p) => `"${p.name}"`).join(', ')} (${open.length === 1 ? 'it looks' : 'they look'} out of reach).`);
       throw new Error('unconfirmed_reachability');
@@ -131,7 +161,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       throw new Error('disclaimer');
     }
     try {
-      await backend.configSave(v.config);
+      await backend.configSave(v.config, list.length || v.config.scenarios.enabled ? list : undefined);
       setServerIssues(undefined);
       setSaveMsg('Saved ✓');
     } catch (e) {
@@ -159,12 +189,21 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   }
   if (!config) return <div class="container"><div class="card muted">Loading configuration…</div></div>;
 
-  const edit = (fn: (d: LockationConfig) => void) =>
-    setConfig((c) => {
-      const d = JSON.parse(JSON.stringify(c)) as LockationConfig;
-      fn(d);
-      return d;
-    });
+  const edit = (fn: (d: LockationConfig) => void) => {
+    if (!editingSc || !stored) {
+      setConfig((c) => {
+        const d = JSON.parse(JSON.stringify(c)) as LockationConfig;
+        fn(d);
+        return d;
+      });
+      return;
+    }
+    // F28 – a scenario is shown: zones and rules go to the scenario, everything else (and toy control) stays global.
+    const d = JSON.parse(JSON.stringify(withScenario(stored, editingSc))) as LockationConfig;
+    fn(d);
+    setScenarios((l) => l.map((s) => (s.id === editingSc.id ? { ...s, zones: d.zones, rules: d.rules } : s)));
+    setConfig({ ...d, zones: stored.zones, rules: { ...stored.rules, toy: d.rules.toy } });
+  };
   const R = config.rules;
   const T = config.tracking;
   const editZone = (id: string, fn: (z: Zone) => void) =>
@@ -221,18 +260,35 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   /** One confirmation for all currently flagged places. */
   function ackAll() {
     const at = new Date().toISOString();
-    edit((d) => {
+    const ack = <T extends { zones: Zone[]; rules: { hunt: { checkpoints: Zone['reachabilityAck'] extends unknown ? { id: string; reachabilityAck?: Zone['reachabilityAck'] }[] : never } } }>(c: T): T => {
+      const d = JSON.parse(JSON.stringify(c)) as T;
       for (const p of [...d.zones, ...d.rules.hunt.checkpoints]) {
         const st = reach[p.id];
         if (st?.state === 'out_of_reach' && needsConfirmation(p.reachabilityAck, st)) p.reachabilityAck = { reasons: st.reasons.slice(0, 10), at };
       }
-    });
+      return d;
+    };
+    setConfig((c) => (c ? ack(c) : c));
+    setScenarios((l) => l.map(ack));
   }
 
   const mapUsable = tab === 'zones' || tab === 'hunt';
   const TabContent = TAB_COMPONENTS[tab];
   const demoActions = backend instanceof MockBackend ? { redrawHuntRoute: () => (backend as MockBackend).redrawHuntRoute() } : undefined;
-  const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions };
+  const scenarioEditing = {
+    list: scenarios,
+    editing: editingSc ? editing : null,
+    setEditing: (id: string | null) => {
+      setEditing(id);
+      setSelected(undefined);
+      setFitKey(newId('f'));
+      if (id && tab === 'scenarios') setTab('zones');
+    },
+    update: (fn: (l: Scenario[]) => void) => setScenarios((l) => { const d = JSON.parse(JSON.stringify(l)) as Scenario[]; fn(d); return d; }),
+    issueCount: scenarioIssues,
+  };
+  const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions, scenarios: scenarioEditing };
+  const SHARED_TABS: Tab[] = ['toy', 'scenarios', 'tracking', 'notify', 'anticheat', 'privacy'];
 
   return (
     <IssuesContext.Provider value={issues}>
@@ -266,11 +322,36 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
         <div class="card small error">Server: {serverIssues.map((i) => `${i.path}: ${i.message}`).join('; ')}</div>
       )}
 
+      {config.scenarios.enabled && (
+        <div class="card small stack" data-testid="scenario-editing" style={{ padding: '8px 12px' }}>
+          <label class="row nowrap">
+            <strong>Editing:</strong>
+            <select class="grow" value={editingSc ? editing! : ''} data-testid="scenario-editing-select" onChange={(e) => scenarioEditing.setEditing((e.target as HTMLSelectElement).value || null)}>
+              <option value="">Base{config.scenarios.useBase ? ' (between scenarios)' : ' (not used)'}</option>
+              {scenarios.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.icon ? `${s.icon} ` : ''}
+                  {s.name}
+                  {scenarioIssues[s.id] ? ` ⚠ ${scenarioIssues[s.id]}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          {editingSc ? (
+            <span class="muted">
+              The tabs show the zones and rules of <strong>{editingSc.name}</strong>.{SHARED_TABS.includes(tab) ? ' This tab is shared by all scenarios.' : ''}
+            </span>
+          ) : (
+            scenarios.length === 0 && <span class="muted">No scenarios yet – add them on the 🎲 Scenarios tab.</span>
+          )}
+        </div>
+      )}
+
       <div class="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} class={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)} role="tab" aria-selected={tab === t.id}>
             {t.label}
-            {(t.id === 'tracking' ? T.enabled : t.id in R && R[t.id as keyof typeof R].enabled) ? ' ●' : ''}
+            {(t.id === 'tracking' ? T.enabled : t.id === 'scenarios' ? config.scenarios.enabled : t.id in R && R[t.id as keyof typeof R].enabled) ? ' ●' : ''}
             {issueCount[t.id] ? <span class="badge bad tab-issues" data-testid={`tab-issues-${t.id}`}>⚠ {issueCount[t.id]}</span> : null}
           </button>
         ))}
@@ -394,4 +475,12 @@ function AddressSearch({ onPick }: { onPick: (p: { lat: number; lng: number }, n
       )}
     </form>
   );
+}
+
+/** F28 – all zones and checkpoints of several rule sets, each id once (the first wins). */
+function uniquePlaces(sets: { zones: Zone[]; rules: { hunt: { checkpoints: LockationConfig['rules']['hunt']['checkpoints'] } } }[]) {
+  const seen = new Set<string>();
+  const out: (Zone | LockationConfig['rules']['hunt']['checkpoints'][number])[] = [];
+  for (const c of sets) for (const p of [...c.zones, ...c.rules.hunt.checkpoints]) if (!seen.has(p.id)) { seen.add(p.id); out.push(p); }
+  return out;
 }

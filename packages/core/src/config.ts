@@ -386,6 +386,8 @@ export const KeyholderNotifySchema = z
     mission: z.boolean().default(true),
     surprise: z.boolean().default(true),
     toys: z.boolean().default(true),
+    /** F28 – a scenario was drawn / ended. */
+    scenario: z.boolean().default(true),
     reward: z.boolean().default(false),
     verification: z.boolean().default(true),
     /** F5 – a forbidden travel mode (e.g. vehicle) was detected. */
@@ -394,24 +396,93 @@ export const KeyholderNotifySchema = z
   .default({});
 export type KeyholderNotifyKind = keyof z.infer<typeof KeyholderNotifySchema>;
 
+/** All rules of a lock (or of one scenario, F28). `toy` is global – a scenario's own `toy` is ignored. */
+export const RulesSchema = z
+  .object({
+    required: RequiredRuleSchema,
+    forbidden: ForbiddenRuleSchema,
+    reward: RewardRuleSchema,
+    travel: TravelRuleSchema,
+    hunt: HuntRuleSchema,
+    mission: MissionRuleSchema,
+    surprise: SurpriseRuleSchema,
+    toy: ToyRuleSchema,
+  })
+  .default({});
+export type Rules = z.infer<typeof RulesSchema>;
+
+/** F28 – random scenarios: at most this many per lock. */
+export const MAX_SCENARIOS = 30;
+
+/** F28 – the scenario settings (global; the scenarios themselves are stored by the worker, see `set`). */
+export const ScenarioSettingsSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    /** Reference to the stored scenario set (written by the worker on save). */
+    set: z.object({ id: z.string().min(1).max(64), version: z.number().int().min(0) }).optional(),
+    /** The lock's own zones and rules ("Base") apply while no scenario is active. Off = only the global settings. */
+    useBase: z.boolean().default(true),
+    triggers: z
+      .object({
+        atStart: z.boolean().default(true),
+        schedule: z
+          .object({
+            enabled: z.boolean().default(false),
+            /** `daily` at `time` (lock timezone), or every `everyHours` from the lock start. */
+            mode: z.enum(['daily', 'hours']).default('daily'),
+            time: hhmm.default('08:00'),
+            everyHours: z.number().int().min(1).max(720).default(24),
+          })
+          .default({}),
+        random: z.object({ enabled: z.boolean().default(false), everyMinutes: z.number().int().min(15).max(10_080).default(480) }).default({}),
+        keyholder: z.boolean().default(true),
+        /** The wearer may draw the next scenario while none is active. */
+        wearer: z.boolean().default(false),
+      })
+      .default({}),
+    /** When a scenario's timer runs out: draw the next one, or back to the base. */
+    afterTimer: z.enum(['draw', 'base']).default('draw'),
+    /** Something of the old scenario still runs (hunt, mission, surprise hold): block the switch, or end it. */
+    whileBusy: z.enum(['block', 'end']).default('block'),
+    /** Applied when a switch ends something that was still running (`whileBusy: end`). */
+    onForcedEnd: ConsequenceListSchema,
+    /** Edits of the active scenario during a lock: apply now, or keep it as it was when it started. */
+    editActive: z.enum(['apply', 'keep']).default('apply'),
+  })
+  .default({});
+export type ScenarioSettings = z.infer<typeof ScenarioSettingsSchema>;
+
+/** F28 – one scenario: a full rule set (model A) with name, weight, timer and visibility. */
+export const ScenarioSchema = z.object({
+  id,
+  /** Model A = full rule set; later B (overlay) and C (challenge). */
+  kind: z.literal('full').default('full'),
+  name: z.string().min(1).max(60),
+  icon: z.string().max(8).optional(),
+  description: z.string().max(500).optional(),
+  weight: z.number().int().min(1).max(100).default(1),
+  /** Ends after this long (then: next draw or base). */
+  timerMinutes: z.number().int().min(5).max(43_200).optional(),
+  /** The wearer sees the rules of the scenario. */
+  showRules: z.boolean().default(true),
+  /** Mystery: rules hidden, zones shown without their roles. */
+  mystery: z.boolean().default(false),
+  onStart: ConsequenceListSchema,
+  onEnd: ConsequenceListSchema,
+  zones: z.array(ZoneSchema).max(MAX_PLACES).default([]),
+  rules: RulesSchema,
+});
+export type Scenario = z.infer<typeof ScenarioSchema>;
+export type ScenarioInput = z.input<typeof ScenarioSchema>;
+
 export const LockationConfigSchema = z
   .object({
     version: z.literal(CONFIG_VERSION).default(CONFIG_VERSION),
     timezone: z.string().min(1).max(64).default('UTC'),
     matchMode: MatchModeSchema.default('lenient'),
     zones: z.array(ZoneSchema).max(MAX_PLACES).default([]),
-    rules: z
-      .object({
-        required: RequiredRuleSchema,
-        forbidden: ForbiddenRuleSchema,
-        reward: RewardRuleSchema,
-        travel: TravelRuleSchema,
-        hunt: HuntRuleSchema,
-        mission: MissionRuleSchema,
-        surprise: SurpriseRuleSchema,
-        toy: ToyRuleSchema,
-      })
-      .default({}),
+    rules: RulesSchema,
+    scenarios: ScenarioSettingsSchema,
     tracking: TrackingSchema,
     antiCheat: AntiCheatSchema,
     privacy: PrivacySchema,

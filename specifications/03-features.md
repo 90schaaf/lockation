@@ -489,9 +489,10 @@ AC: 1. Bad accuracy → rejected, rules not evaluated, state unchanged except `l
 rejected. 3. An impossible jump is handled per `onImplausible`. 4. `random` uses an injected RNG. 5. Faster than
 `minIntervalSeconds` → `rate_limited`. 6. Live verification only with `auto`, at random times around the average.
 
-### F28 – Random scenarios (specified)
+### F28 – Random scenarios
 
-> Status 2026-11-30: specified with the project owner, not implemented. Phases at the end.
+> Status 2026-11-30: **phase 1 implemented** (scenarios, editor, D1 storage, triggers start / schedule / random /
+> keyholder / wearer, weighted draws, timers, visibility / mystery, switching, demo). Phases 2–3 open.
 
 A lock can have up to **30 scenarios** – complete alternative rule sets ("🏋️ Gym day", "🏠 House arrest", "🧭 Hunt
 day", …). Lockation draws one, it applies for a while, and the next one follows. This makes locks – especially
@@ -829,4 +830,4 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F25 | Surprise missions | F25 (new) |
 | F26 | Surprise zones | F26 (new) |
 | F27 | Toy control (XToys) | F27 |
-| F28 | Random scenarios | F28 (specified) |
+| F28 | Random scenarios | F28 (phase 1) |

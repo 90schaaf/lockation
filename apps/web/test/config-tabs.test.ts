@@ -69,6 +69,7 @@ describe('config page tabs', () => {
       ['Notifications', /Keyholder – notify me about/],
       ['Anti-cheat', /Browser GPS can be faked/],
       ['Privacy', /Zones only – store which zones/],
+      ['Scenarios', /Random scenarios/],
       ['Import / Export', /Settings file/],
     ];
     for (const [label, text] of expected) {
@@ -214,6 +215,57 @@ describe('toy actions that keep running (F27)', () => {
     expect(options).toEqual(['once', 'leave', 'time']);
     expect(el.textContent).toContain('At the latest after (minutes)');
     unmount();
+  });
+});
+
+describe('random scenarios (F28)', () => {
+  it('config page: the tabs show the selected scenario; edits stay in that scenario; saved with the configuration', async () => {
+    const { el, b, tick, openTab, unmount } = await mount();
+    await openTab('Scenarios');
+    expect(el.textContent).toMatch(/Random scenarios/);
+    expect(el.querySelectorAll('[data-testid="scenario-row"]')).toHaveLength(3);
+    const sel = el.querySelector('[data-testid="scenario-editing-select"]') as HTMLSelectElement;
+    sel.value = 'gym-day';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    await openTab('Zones');
+    const names = () => [...el.querySelectorAll('input[aria-label="zone name"]')].map((x) => (x as HTMLInputElement).value);
+    expect(names()).toEqual(['Gym']);
+    const input = el.querySelector('input[aria-label="zone name"]') as HTMLInputElement;
+    input.value = 'Fitness studio';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await tick();
+    expect(el.querySelector('[data-testid="scenario-editing"]')!.textContent).toContain('Gym day');
+    (([...el.querySelectorAll('button.primary')].find((x) => x.textContent?.includes('Save configuration'))) as HTMLButtonElement).click();
+    await tick();
+    const saved = await b.configGet();
+    expect(saved.scenarios!.find((s) => s.id === 'gym-day')!.zones[0]!.name).toBe('Fitness studio');
+    expect(saved.config.zones.map((z) => z.name)).toContain('Gym'); // the base keeps its own Gym zone
+    // back to the base
+    sel.value = '';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    expect(names()).toContain('Casino');
+    unmount();
+  });
+
+  it('demo lock: the base applies until a scenario is drawn; the keyholder picks; a mystery hides rules and zone roles', async () => {
+    const { MockBackend } = await import('../src/lib/mock-backend.js');
+    const b = new MockBackend(memStore());
+    let v = await b.session();
+    expect(v.scenario).toMatchObject({ base: true, useBase: true, actions: ['draw'] }); // demo: the wearer may draw
+    v = await b.scenarioAction({ type: 'draw' });
+    expect(v.scenario?.active).toBeDefined();
+    expect(v.scenario?.actions).toEqual([]); // one is active now
+    b.setRole('keyholder');
+    v = await b.scenarioAction({ type: 'pick', id: 'house-arrest' });
+    expect(v.scenario?.active).toMatchObject({ name: 'House arrest', mystery: true, rulesHidden: false });
+    expect(v.zones.map((z) => z.name)).toEqual(['Home']);
+    b.setRole('wearer');
+    v = await b.session();
+    expect(v.scenario?.active?.rulesHidden).toBe(true);
+    expect(v.zones.map((z) => z.kinds)).toEqual([[]]);
+    expect(b.demoLog().some((l) => /Scenario "🏠 House arrest" drawn by the keyholder/.test(l.description))).toBe(true);
   });
 });
 

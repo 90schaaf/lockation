@@ -10,8 +10,9 @@ Errors: `{ "error": { "code", "message", "details"? } }`.
 | `/api/checkin` | `{ mainToken, fix: {lat,lng,accuracy,timestamp}, purpose: "general"\|"hunt" }` | `{ record, view }`; 403 `manual_disabled` when the lock uses live tracking only |
 | `/api/privacy` | `{ mainToken, coordinates: "zone_only" }` | `SessionView` |
 | `/api/config/get` | `{ configToken }` | `{ config, role, sessionId }` |
-| `/api/config/save` | `{ configToken, config }` | `{ ok, config }`, 400 with zod issues, 403 on privacy upgrade during a session |
+| `/api/config/save` | `{ configToken, config, scenarios? }` | `{ ok, config }`, 400 with zod issues, 403 on privacy upgrade during a session |
 | `/api/config/export` | `{ mainToken }` | `{ config }` – settings file of the running lock (keyholder, or the wearer of a self-lock); 403 `not_keyholder` |
+| `/api/scenario` | `{ mainToken, action: {type: 'draw'} \| {type: 'pick', id} \| {type: 'end'} }` | `SessionView` – F28; keyholder draw / pick / end, wearer draw when allowed; 403 / 409 (blocked) |
 | `/api/capabilities` | `{ mainToken }` or `{ configToken }` | `{ commands[], live }` |
 | `/api/tracking/pair` | `{ mainToken }` (wearer) | `{ link, url, username, password, view }` – OwnTracks provisioning link |
 | `/api/tracking/unpair` | `{ mainToken }` (wearer) | `SessionView` |
@@ -78,6 +79,8 @@ The browser never sends a `sessionId`; it is always resolved from the token via
 | `due` | Next time a session needs a tick (`nextDueAt` of the engine) |
 | `sent` | Sent notification keys (dedupe) and keyholder rate-limit markers (5 min) |
 | `kv` | Cron cursor |
+| `toys` | F27 – the wearer's XToys Webhook ID while connected |
+| `scenario_sets` / `session_scenarios` | F28 – the scenarios of a configuration, and each running lock's own copy |
 
 Engine state stays in the Chaster session data (`data.lockation`). Schema: `apps/worker/migrations/`.
 

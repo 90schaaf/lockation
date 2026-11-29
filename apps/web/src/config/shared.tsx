@@ -1,5 +1,5 @@
 /** Pieces shared by the config page shell and its tabs. */
-import { fmtMinutes, MAX_PLACES, type LockationConfig, type Zone } from '@lockation/core';
+import { fmtMinutes, MAX_PLACES, type LockationConfig, type Scenario, type Zone } from '@lockation/core';
 import { ZONE_COLORS } from '../components/LeafletMap.js';
 import type { CommandInfo } from '../lib/backend.js';
 import { needsConfirmation, statusText, type ReachabilityAck, type ReachStatus } from '../lib/reachability.js';
@@ -17,6 +17,7 @@ export const TABS: { id: Tab; label: string }[] = [
   { id: 'hunt', label: '🧭 Hunt' },
   { id: 'mission', label: '🎯 Missions' },
   { id: 'toy', label: '🎮 Toys' },
+  { id: 'scenarios', label: '🎲 Scenarios' },
   { id: 'tracking', label: '📡 Tracking' },
   { id: 'notify', label: '🔔 Notifications' },
   { id: 'anticheat', label: '🛡️ Anti-cheat' },
@@ -40,8 +41,21 @@ export interface TabProps {
   setTab: (t: Tab) => void;
   /** A lock is running for this configuration. */
   running: boolean;
+  /** F28 – the scenarios of this configuration and which one the tabs show. */
+  scenarios?: ScenarioEditing;
   /** Demo-only actions (undefined outside the demo). */
   demo?: { redrawHuntRoute(): Promise<{ drawn: boolean; names: string[] }> };
+}
+
+/** F28 – scenario editing state of the config page. */
+export interface ScenarioEditing {
+  list: Scenario[];
+  /** The scenario the tabs show (null = Base). */
+  editing: string | null;
+  setEditing: (id: string | null) => void;
+  update: (fn: (list: Scenario[]) => void) => void;
+  /** Problems per scenario id. */
+  issueCount: Record<string, number>;
 }
 
 export const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;

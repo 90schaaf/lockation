@@ -149,6 +149,7 @@ All `/api/*` endpoints: `POST`, JSON, CORS restricted. Errors: `{error: {code, m
 | `/api/privacy` | `{mainToken, coordinates: "zone_only"}` | `SessionView` |
 | `/api/config/get` | `{configToken}` | `{config, role, sessionId, defaults}` |
 | `/api/config/save` | `{configToken, config}` | `{ok: true}`; 400 with issues or `disclaimer_required` |
+| `/api/scenario` | `{mainToken, action}` | `SessionView` – F28 draw / pick / end |
 | `/api/config/export` | `{mainToken}` (keyholder / self-lock wearer) | `{config}` – settings file of the running lock (no `disclaimer`); 403 `not_keyholder` |
 | `/api/capabilities` | `{configToken}` or `{mainToken}` | `{commands: [{id, extension, description, inputSchema}]}` |
 | `/api/tracking/pair` | `{mainToken}` (wearer) | `{link, url, username, password, view}` |
@@ -178,3 +179,6 @@ All `/api/*` endpoints: `POST`, JSON, CORS restricted. Errors: `{error: {code, m
 | `due` | `session_id` (PK), `next_at` (indexed) | next time a session needs a tick (1-minute cron) |
 | `sent` | `session_id, key, at` (PK session_id + key) | notification dedupe and rate limit, pruned after 7 days |
 | `kv` | `key` (PK), `value` | small settings (`cron:cursor`) |
+| `toys` | `session_id` (PK), `webhook_id`, `created_at` | F27 – the wearer's XToys Webhook ID (0002) |
+| `scenario_sets` | `id` (PK), `version`, `json`, `updated_at` | F28 – the scenarios of a configuration / shared-lock template (0003) |
+| `session_scenarios` | `session_id` (PK), `set_id`, `version`, `json`, `updated_at` | F28 – a running lock's own copy, deleted at the session end (0003) |

@@ -10,6 +10,11 @@ import {
   type Fix,
   type HuntAction,
   type MissionAction,
+  parseScenarios,
+  type Scenario,
+  type ScenarioAction,
+  scenarioConfig,
+  ScenarioSchema,
   xtoysWebhookUrl,
   type SurpriseAction,
   KNOWN_COMMANDS,
@@ -68,6 +73,7 @@ export class LockationService {
   private ntfy?: Ntfy;
   private appUrl?: string;
   private now: () => Date;
+  private newId: () => string;
   readonly app: LockationApp<WorkerSession>;
 
   private toyFetch: FetchLike;
@@ -79,7 +85,7 @@ export class LockationService {
     this.appUrl = deps.appUrl;
     const now = (this.now = deps.now ?? (() => new Date()));
     const rng = deps.rng ?? Math.random;
-    const newId = deps.newId ?? (() => crypto.randomUUID());
+    const newId = (this.newId = deps.newId ?? (() => crypto.randomUUID()));
     const client = this.client;
     const store = this.store;
     const toyFetch = this.toyFetch;
@@ -120,16 +126,37 @@ export class LockationService {
   }
 
   // ---------- helpers ----------
-  private sessionOf(session: ChasterSession, config: LockationConfig = parseConfigOrDefault(session.config)): WorkerSession {
+  private async sessionOf(session: ChasterSession, config: LockationConfig = parseConfigOrDefault(session.config), scenarioOverride?: Scenario[]): Promise<WorkerSession> {
     const start = new Date(session.lock?.startDate ?? session.createdAt ?? this.now().toISOString());
-    return {
+    const sessionId = sessionIdOf(session);
+    const base: WorkerSession = {
       session,
-      sessionId: sessionIdOf(session),
+      sessionId,
       config,
       isSelfLock: !session.lock?.keyholder,
       locked: !session.lock?.status || session.lock.status === 'locked',
       state: loadState(session.data?.[STATE_KEY], config, start, this.now()),
     };
+    if (!config.scenarios.enabled) return base;
+    // F28 – the lock's own copy of its scenarios; the rules run with the active one.
+    const scenarios = scenarioOverride ?? (await this.sessionScenarios(sessionId, config));
+    const raw = session.data?.[STATE_KEY] as { scenario?: unknown } | undefined;
+    const probe = loadState(raw, config, start, this.now());
+    const effective = scenarioConfig(config, scenarios, probe);
+    return { ...base, globalConfig: config, scenarios, config: effective, state: loadState(raw, effective, start, this.now()) };
+  }
+
+  /** F28 – the scenarios of a running lock: its own copy, made from the configuration's set on first use. */
+  private async sessionScenarios(sessionId: string, config: LockationConfig): Promise<Scenario[]> {
+    let row = await this.store.sessionScenarios(sessionId);
+    if (!row && config.scenarios.set) {
+      const set = await this.store.scenarioSet(config.scenarios.set.id);
+      if (set) {
+        await this.store.setSessionScenarios(sessionId, config.scenarios.set.id, set.version, set.json, this.now());
+        row = { setId: config.scenarios.set.id, version: set.version, json: set.json };
+      }
+    }
+    return row ? readScenarios(row.json) : [];
   }
 
   private async resolve(mainToken: string): Promise<Resolved> {
@@ -139,7 +166,7 @@ export class LockationService {
     if (auth.role !== 'wearer' && auth.role !== 'keyholder') {
       throw new HttpError(403, 'not_allowed', 'Only the wearer and the keyholder of this lock can open Lockation.');
     }
-    return { role: auth.role, ...this.sessionOf(auth.session) };
+    return { role: auth.role, ...(await this.sessionOf(auth.session)) };
   }
 
   // ---------- main page ----------
@@ -173,6 +200,12 @@ export class LockationService {
   async configExport(mainToken: string) {
     const r = await this.resolve(mainToken);
     return { config: this.app.exportConfig(r, r.role) };
+  }
+
+  /** F28 – draw / pick / end a scenario. */
+  async scenarioAction(mainToken: string, action: ScenarioAction): Promise<SessionView> {
+    const r = await this.resolve(mainToken);
+    return this.app.scenarioAction(r, r.role, action);
   }
 
   async surpriseAction(mainToken: string, action: SurpriseAction): Promise<SessionView> {
@@ -232,31 +265,65 @@ export class LockationService {
     if (!configToken) throw new HttpError(401, 'missing_token', 'configToken is required');
     const c = await this.configuration(configToken);
     const parsed = parseConfig(c.config);
+    const config = parsed.ok ? parsed.config : parseConfigOrDefault(undefined);
     return {
-      config: parsed.ok ? parsed.config : parseConfigOrDefault(undefined),
+      config,
+      scenarios: await this.configScenarios(config, c.sessionId ?? null),
       invalidStoredConfig: parsed.ok ? undefined : parsed.issues,
       role: c.role,
       sessionId: c.sessionId,
     };
   }
 
-  async configSave(configToken: string, input: unknown) {
+  /** F28 – the scenarios of a configuration: the running lock's copy, else the stored set. */
+  private async configScenarios(config: LockationConfig, sessionId: string | null): Promise<Scenario[]> {
+    if (sessionId) {
+      const row = await this.store.sessionScenarios(sessionId);
+      if (row) return readScenarios(row.json);
+    }
+    const set = config.scenarios.set ? await this.store.scenarioSet(config.scenarios.set.id) : null;
+    return set ? readScenarios(set.json) : [];
+  }
+
+  async configSave(configToken: string, input: unknown, scenariosInput?: unknown) {
     if (!configToken) throw new HttpError(401, 'missing_token', 'configToken is required');
     const parsed = parseConfig(input);
     if (!parsed.ok) throw new HttpError(400, 'invalid_config', 'The configuration is invalid.', parsed.issues);
     const current = await this.configuration(configToken);
     const before = parseConfigOrDefault(current.config);
     LockationApp.checkSave(before, parsed.config, !!current.sessionId);
-    await this.client.putConfiguration(configToken, parsed.config);
+    const config = parsed.config;
+    // F28 – scenarios are stored here (D1), the configuration only keeps a reference.
+    let scenarios: Scenario[] | undefined;
+    if (scenariosInput !== undefined) {
+      const sc = parseScenarios(scenariosInput, config);
+      if (!sc.ok) throw new HttpError(400, 'invalid_config', 'A scenario is invalid.', sc.issues);
+      scenarios = sc.scenarios;
+      const json = JSON.stringify(scenarios);
+      if (current.sessionId) {
+        // A running lock edits its own copy – never the set of a (shared) template.
+        const row = await this.store.sessionScenarios(current.sessionId);
+        await this.store.setSessionScenarios(current.sessionId, row?.setId ?? before.scenarios.set?.id ?? null, (row?.version ?? 0) + 1, json, this.now());
+        config.scenarios.set = before.scenarios.set;
+      } else {
+        const id = before.scenarios.set?.id ?? this.newId();
+        const version = (before.scenarios.set?.version ?? 0) + 1;
+        await this.store.putScenarioSet(id, version, json, this.now());
+        config.scenarios.set = { id, version };
+      }
+    } else config.scenarios.set = before.scenarios.set;
+    await this.client.putConfiguration(configToken, config);
     if (current.sessionId) {
       try {
         const session = await this.client.getSession(current.sessionId);
-        await this.app.announceChanges(this.sessionOf({ ...session, config: parsed.config }, parsed.config), before);
+        const was = await this.sessionOf(session, before);
+        const now = await this.sessionOf({ ...session, config }, config, scenarios);
+        await this.app.announceChanges(now, was.config);
       } catch (e) {
         console.error('change notice failed', e);
       }
     }
-    return { ok: true as const, config: parsed.config };
+    return { ok: true as const, config };
   }
 
   async capabilities(opts: { mainToken?: string; configToken?: string }) {
@@ -280,8 +347,8 @@ export class LockationService {
 
   // ---------- cron / webhooks ----------
   /** Evaluate deadlines, warnings and escalations for one session; returns true when consequences were applied. */
-  tickSession(session: ChasterSession): Promise<boolean> {
-    return this.app.tick(this.sessionOf(session), { hadState: !!session.data?.[STATE_KEY] });
+  async tickSession(session: ChasterSession): Promise<boolean> {
+    return this.app.tick(await this.sessionOf(session), { hadState: !!session.data?.[STATE_KEY] });
   }
 
   /** Tick one session by id (1-minute cron). Removes the due entry when the session is gone. */
@@ -304,7 +371,7 @@ export class LockationService {
 
   async initSession(session: ChasterSession) {
     if (session.data?.[STATE_KEY]) return;
-    const s = this.sessionOf(session);
+    const s = await this.sessionOf(session);
     const start = new Date(session.lock?.startDate ?? session.createdAt ?? this.now().toISOString());
     await this.app.initialize(s, start);
   }
@@ -371,7 +438,7 @@ export class LockationService {
       }
       throw e;
     }
-    const s = this.sessionOf(session);
+    const s = await this.sessionOf(session);
     if (!s.locked) return [];
     if (s.state.tracking.deviceUser !== username) {
       await this.store.removeDevice(s.sessionId);
@@ -400,5 +467,15 @@ export class LockationService {
       },
     });
     return response;
+  }
+}
+
+/** Stored scenarios (lenient: an invalid entry is skipped instead of breaking the lock). */
+function readScenarios(json: string): Scenario[] {
+  try {
+    const raw = JSON.parse(json) as unknown[];
+    return Array.isArray(raw) ? raw.flatMap((r) => { const p = ScenarioSchema.safeParse(r); return p.success ? [p.data] : []; }) : [];
+  } catch {
+    return [];
   }
 }

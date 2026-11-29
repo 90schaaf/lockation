@@ -2,6 +2,12 @@
 
 ## 2026-11-30
 
+- **Random scenarios, phase 1 (F28):** `config.scenarios` (triggers, base, switching, edit behaviour) and `Scenario` (full
+  rule set + name, icon, description, weight, timer, showRules, mystery, onStart / onEnd); D1 tables `scenario_sets` /
+  `session_scenarios` (migration 0003), per-session copy; draws at the start, on a schedule, at random, by the keyholder
+  or the wearer (weighted, no repeat); switching starts the rules fresh, blocks or ends running hunts / missions /
+  holds; mystery hides rules and zone roles from the wearer; `/api/scenario`; config page selector "Editing: Base ▾ |
+  …" and 🎲 Scenarios tab; lock-page card; demo with three scenarios; keyholder switch `scenario`.
 - **Random scenarios (F28) specified:** up to 30 full rule sets per lock, drawn by triggers (start, schedule, random,
   keyholder, wearer, wheel of fortune, voting), weighted / deck, timer / until completed, success / failure / giving up,
   mystery mode, reroll tokens, switching rules; stored in D1 (Chaster configurations would get too large). Three phases.

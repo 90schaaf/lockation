@@ -128,8 +128,26 @@ export class Store {
   }
 
   // ---------- session end ----------
+  // ---------- F28 scenarios ----------
+  async scenarioSet(id: string): Promise<{ version: number; json: string } | null> {
+    return this.first<{ version: number; json: string }>('SELECT version, json FROM scenario_sets WHERE id = ?', id);
+  }
+
+  async putScenarioSet(id: string, version: number, json: string, now: Date): Promise<void> {
+    await this.run('INSERT OR REPLACE INTO scenario_sets (id, version, json, updated_at) VALUES (?, ?, ?, ?)', id, version, json, now.toISOString());
+  }
+
+  async sessionScenarios(sessionId: string): Promise<{ setId: string | null; version: number; json: string } | null> {
+    const r = await this.first<{ set_id: string | null; version: number; json: string }>('SELECT set_id, version, json FROM session_scenarios WHERE session_id = ?', sessionId);
+    return r ? { setId: r.set_id, version: r.version, json: r.json } : null;
+  }
+
+  async setSessionScenarios(sessionId: string, setId: string | null, version: number, json: string, now: Date): Promise<void> {
+    await this.run('INSERT OR REPLACE INTO session_scenarios (session_id, set_id, version, json, updated_at) VALUES (?, ?, ?, ?, ?)', sessionId, setId, version, json, now.toISOString());
+  }
+
   async purgeSession(sessionId: string): Promise<void> {
-    for (const t of ['history', 'devices', 'topics', 'due', 'sent', 'toys']) {
+    for (const t of ['history', 'devices', 'topics', 'due', 'sent', 'toys', 'session_scenarios']) {
       await this.run(`DELETE FROM ${t} WHERE session_id = ?`, sessionId);
     }
   }

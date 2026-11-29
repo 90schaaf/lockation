@@ -20,7 +20,11 @@ const bodies = {
   checkin: z.object({ mainToken: z.string().min(1), fix: FixSchema, purpose: z.enum(['general', 'hunt']).default('general') }),
   privacy: z.object({ mainToken: z.string().min(1), coordinates: z.literal('zone_only') }),
   configGet: z.object({ configToken: z.string().min(1) }),
-  configSave: z.object({ configToken: z.string().min(1), config: z.unknown() }),
+  configSave: z.object({ configToken: z.string().min(1), config: z.unknown(), scenarios: z.unknown().optional() }),
+  scenario: z.object({
+    mainToken: z.string().min(1),
+    action: z.union([z.object({ type: z.literal('draw') }), z.object({ type: z.literal('end') }), z.object({ type: z.literal('pick'), id: z.string().min(1).max(40) })]),
+  }),
   capabilities: z.object({ mainToken: z.string().optional(), configToken: z.string().optional() }),
   tracking: z.object({ mainToken: z.string().min(1) }),
   hunt: z.object({ mainToken: z.string().min(1), action: z.enum(['start', 'pause', 'resume', 'abort']) }),
@@ -144,7 +148,7 @@ export async function handleRequest(req: Request, env: Env, o: Overrides = {}): 
       }
       case '/api/config/save': {
         const b = await parseBody(req, bodies.configSave);
-        return json(await service.configSave(b.configToken, b.config), 200, cors);
+        return json(await service.configSave(b.configToken, b.config, b.scenarios), 200, cors);
       }
       case '/api/capabilities': {
         const b = await parseBody(req, bodies.capabilities);
@@ -186,6 +190,10 @@ export async function handleRequest(req: Request, env: Env, o: Overrides = {}): 
       case '/api/toy/emergency-stop': {
         const b = await parseBody(req, bodies.session);
         return json(await service.toyEmergencyStop(b.mainToken), 200, cors);
+      }
+      case '/api/scenario': {
+        const b = await parseBody(req, bodies.scenario);
+        return json(await service.scenarioAction(b.mainToken, b.action), 200, cors);
       }
       case '/api/surprise': {
         const b = await parseBody(req, bodies.surprise);

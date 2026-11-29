@@ -8,6 +8,7 @@ import { isEmbedded } from '../lib/hash.js';
 import { downloadSettingsFile, SETTINGS_FILE_NAME } from '../lib/settings-file.js';
 import type { MockBackend } from '../lib/mock-backend.js';
 import { MissionCard } from './MissionCard.js';
+import { ScenarioCard } from './ScenarioCard.js';
 import { ToyCard } from './ToyCard.js';
 import { SurpriseHoldCard, surpriseCircle } from './SurpriseCard.js';
 import { NotificationsCard } from './NotificationsCard.js';
@@ -337,6 +338,7 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
 
         {view.surpriseHolds?.map((h) => <SurpriseHoldCard key={h.zoneId} hold={h} view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />)}
 
+        {view.scenario && <ScenarioCard view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />}
         {view.mission && <MissionCard view={view} backend={backend} mock={mock} onView={setView} onError={(message) => setError({ message })} />}
 
         {view.hunt && (

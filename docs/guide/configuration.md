@@ -51,6 +51,9 @@ Each tab has an **enabled** switch and lists its zones; open a zone to override 
 - 🎮 **Toys** – toy control via XToys: on / off and an optional emergency-stop punishment. Toy actions are 🎮
   consequences in every rule; a *play* action can keep running until the situation ends (e.g. until the wearer leaves
   the zone). See [Toys](./toys).
+- 🎲 **Scenarios** – up to 30 complete rule sets that Lockation draws (at the start, on a schedule, at random, by the
+  keyholder or the wearer), with timers, weights and a mystery mode. The selector *Editing: Base ▾ | …* switches all tabs
+  to a scenario. See [Random scenarios](./scenarios).
 - 📡 **Tracking** – **How is the location collected?** *Manual check-ins only*, *manual check-ins + background tracking*
   (default with tracking; both count) or *background tracking only* (no check-in button). With [background tracking](./background-tracking): missing-signal time and consequences, optional
   **quiet hours** (no missing-signal penalties at night) and a **warning** before the penalty, **OwnTracks mode** (*Auto* /
