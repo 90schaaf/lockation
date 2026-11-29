@@ -266,6 +266,42 @@ describe('random scenarios (F28)', () => {
   });
 });
 
+describe('toys never run in a vehicle (F27)', () => {
+  it('a one-off toy action is skipped in a vehicle; an effect that keeps running starts once out of it', async () => {
+    const cfgV = {
+      ...config,
+      zones: [{ id: 'bar', name: 'Bar', ...BAR, radiusM: 100, actions: { onEnter: [{ type: 'toy', action: 'play', target: { bodyPart: 'all' }, shape: 'pulse', intensity: 50, seconds: 20 }, { type: 'toy', action: 'play', target: { bodyPart: 'all' }, shape: 'wave', intensity: 30, keep: { until: 'leave' } }] } }],
+      rules: { toy: { enabled: true } }, // travel rules off – the mode is detected anyway
+    };
+    fake.addSession('s1', cfgV as any);
+    const sent: string[] = [];
+    const toyFetch = async (url: string) => {
+      sent.push(url);
+      return new Response('OK');
+    };
+    const postT = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+      handleRequest(new Request(`https://worker.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io', ...headers }, body: JSON.stringify(body) }), env, { ...o(), toyFetch });
+    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKV', toys: [{ id: 'vibe', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 2 });
+    const p = (await (await postT('/api/tracking/pair', { mainToken: 'wearer-token' })).json()) as any;
+    const south = (m: number) => ({ lat: BAR.lat - m / 111_195, lng: BAR.lng });
+    // driving north into the bar at ~36 km/h
+    for (let i = 0; i <= 4; i++) {
+      now = new Date(at(0).getTime() + i * 30_000);
+      await postT('/track/owntracks', { ...loc(south(1200 - i * 300), now), vel: 36 }, basic(p.username, p.password));
+    }
+    expect(sent.filter((u) => u.includes('cmd=play'))).toEqual([]);
+    const log = fake.calls.filter((c) => c.path.endsWith('/logs/custom')).map((c) => c.body.description).join('\n');
+    expect(log).toMatch(/🎮 Skipped \(in a vehicle\)/);
+    // standing in the bar: after 3 min out of the vehicle, the kept-running wave starts
+    for (let i = 1; i <= 4; i++) {
+      now = new Date(at(2).getTime() + i * 60_000);
+      await postT('/track/owntracks', loc(BAR, now), basic(p.username, p.password));
+    }
+    expect(sent.some((u) => u.includes('cmd=play') && u.includes('shape=wave'))).toBe(true);
+    expect(sent.some((u) => u.includes('shape=pulse'))).toBe(false); // the one-off pulse stays skipped
+  });
+});
+
 describe('sealed rules (F29)', () => {
   const sealed = {
     ...config,
