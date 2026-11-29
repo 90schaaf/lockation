@@ -217,6 +217,20 @@ describe('toy actions that keep running (F27)', () => {
   });
 });
 
+describe('settings export of the running demo lock', () => {
+  it('keyholder only: the settings file can be imported again', async () => {
+    const { MockBackend } = await import('../src/lib/mock-backend.js');
+    const { importConfigText } = await import('../src/config/ConfigApp.js');
+    const b = new MockBackend(memStore());
+    b.setRole('keyholder');
+    const { config } = await b.configExport();
+    expect(config.disclaimer).toBeUndefined();
+    expect(importConfigText(JSON.stringify(config)).ok).toBe(true);
+    b.setRole('wearer');
+    await expect(b.configExport()).rejects.toThrow(/Only the keyholder/);
+  });
+});
+
 describe('toys in the demo (F27)', () => {
   it('connect, test, confirm and emergency stop – nothing is sent unless the wearer switches it on', async () => {
     const { MockBackend } = await import('../src/lib/mock-backend.js');

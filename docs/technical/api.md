@@ -11,6 +11,7 @@ Errors: `{ "error": { "code", "message", "details"? } }`.
 | `/api/privacy` | `{ mainToken, coordinates: "zone_only" }` | `SessionView` |
 | `/api/config/get` | `{ configToken }` | `{ config, role, sessionId }` |
 | `/api/config/save` | `{ configToken, config }` | `{ ok, config }`, 400 with zod issues, 403 on privacy upgrade during a session |
+| `/api/config/export` | `{ mainToken }` | `{ config }` – settings file of the running lock (keyholder, or the wearer of a self-lock); 403 `not_keyholder` |
 | `/api/capabilities` | `{ mainToken }` or `{ configToken }` | `{ commands[], live }` |
 | `/api/tracking/pair` | `{ mainToken }` (wearer) | `{ link, url, username, password, view }` – OwnTracks provisioning link |
 | `/api/tracking/unpair` | `{ mainToken }` (wearer) | `SessionView` |

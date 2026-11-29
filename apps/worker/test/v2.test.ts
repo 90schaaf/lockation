@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { handleRequest, runCron, type Overrides } from '../src/index.js';
 import { FakeChaster, FakeD1, FakeNtfy, makeEnv } from './fake-chaster.js';
+import { parseConfig } from '@lockation/core';
 
 const HOME = { lat: 47.3769, lng: 8.5417 };
 const BAR = { lat: 47.39, lng: 8.515 };
@@ -180,6 +181,23 @@ describe('session end', () => {
     const auth = { Authorization: `Basic ${btoa('hook:secret')}` };
     await post('/webhook', { event: 'extension_session.deleted', data: { session: { sessionId: 's1' } } }, auth);
     for (const t of ['history', 'devices', 'topics', 'due', 'sent']) expect(db.rows(t).filter((r) => r.session_id === 's1')).toHaveLength(0);
+  });
+});
+
+describe('settings export of a running lock', () => {
+  it('the keyholder gets the whole settings file (without the disclaimer acceptance); the wearer does not', async () => {
+    const r = await post('/api/config/export', { mainToken: 'kh-token' });
+    expect(r.status).toBe(200);
+    const { config: exported } = (await r.json()) as any;
+    expect(exported.zones.map((z: any) => z.name)).toEqual(['Home', 'Bar']);
+    expect(exported.disclaimer).toBeUndefined();
+    expect(parseConfig(exported).ok).toBe(true); // can be imported for the next lock
+    expect((await post('/api/config/export', { mainToken: 'wearer-token' })).status).toBe(403);
+  });
+
+  it('self-locks: the wearer is their own keyholder and may export', async () => {
+    fake.addSession('s1', config, { keyholder: false });
+    expect((await post('/api/config/export', { mainToken: 'wearer-token' })).status).toBe(200);
   });
 });
 

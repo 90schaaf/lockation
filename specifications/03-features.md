@@ -553,7 +553,10 @@ AC: 1. The hash token (URI-encoded JSON) is parsed. 2. Role-specific rendering. 
 - **Disclaimer gate (F18):** until accepted, the disclaimer box is shown on the Zones tab only and no zones or checkpoints
   can be added; afterwards it disappears.
 - **Settings import / export (F24):** export of the whole configuration as JSON; import validates it and keeps the current
-  disclaimer acceptance.
+  disclaimer acceptance. **Also while the lock runs** (2026-11-29): the lock page offers "💾 Export settings" in the rules
+  card – keyholder only, or the wearer of a self-lock, because the file contains what is hidden from the wearer (surprise
+  outcomes, hidden checkpoints, …); `POST /api/config/export {mainToken}` → `{config}` (without `disclaimer`), 403 for the
+  wearer of a lock with a keyholder.
 - postMessage protocol: `capabilities` on load; on `partner_configuration_save` → `save_loading`, then `save_success` or
   `save_failed` (validation errors, unconfirmed reachability, disclaimer). Messages only from `window.parent` (and
   `VITE_CHASTER_ORIGINS` if set).

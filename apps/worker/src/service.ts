@@ -169,6 +169,12 @@ export class LockationService {
     return this.app.huntAction(r, r.role, action);
   }
 
+  /** Settings file of the running lock (keyholder / self-lock wearer). */
+  async configExport(mainToken: string) {
+    const r = await this.resolve(mainToken);
+    return { config: this.app.exportConfig(r, r.role) };
+  }
+
   async surpriseAction(mainToken: string, action: SurpriseAction): Promise<SessionView> {
     const r = await this.resolve(mainToken);
     return this.app.surpriseAction(r, r.role, action);
