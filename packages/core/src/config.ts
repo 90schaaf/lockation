@@ -447,6 +447,8 @@ export const ScenarioSettingsSchema = z
     whileBusy: z.enum(['block', 'end']).default('block'),
     /** Applied when a switch ends something that was still running (`whileBusy: end`). */
     onForcedEnd: ConsequenceListSchema,
+    /** A scenario uses background tracking: no scenario at all is drawn before OwnTracks is set up (safe default). */
+    trackingFirst: z.boolean().default(true),
     /** The wearer may give up the active scenario (self-locks: always). */
     wearerCanGiveUp: z.boolean().default(false),
   })

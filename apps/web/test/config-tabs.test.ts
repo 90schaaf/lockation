@@ -301,16 +301,18 @@ describe('random scenarios from settings files (F28)', () => {
     expect(v.scenario?.placesToConfirm?.map((p) => p.name).sort()).toEqual(['East', 'Gym', 'Home', 'Juice bar', 'North', 'South']);
     await expect(b.scenarioAction({ type: 'draw' })).rejects.toThrow();
     v = await b.scenarioAction({ type: 'confirmPlaces' });
-    expect(v.scenario).toMatchObject({ placesConfirmed: true, actions: ['draw'] }); // demo: the wearer may draw; no draw at the start
-    v = await b.scenarioAction({ type: 'draw' });
-    expect(v.scenario?.active?.name).toBe('Hunt day'); // the others use background tracking – not set up yet
-    expect(v.scenario?.trackingNeeded).toBe(true);
+    // scenarios use background tracking: nothing starts before OwnTracks is set up (default)
+    expect(v.scenario).toMatchObject({ placesConfirmed: true, trackingNeeded: true, trackingFirst: true, actions: [] });
     b.setRole('keyholder');
-    await expect(b.scenarioAction({ type: 'pick', id: 'house-arrest' })).rejects.toThrow(/OwnTracks/);
+    await expect(b.scenarioAction({ type: 'pick', id: 'hunt-day' })).rejects.toThrow(/OwnTracks/);
     // the wearer sets up tracking and sends a location
     b.setRole('wearer');
     await b.pairTracking();
     await b.track({ lat: 47.3769, lng: 8.5417, accuracy: 10, timestamp: Date.now() });
+    v = await b.session();
+    expect(v.scenario).toMatchObject({ trackingNeeded: false, actions: ['draw'] }); // demo: the wearer may draw
+    v = await b.scenarioAction({ type: 'draw' });
+    expect(v.scenario?.active).toBeDefined();
     b.setRole('keyholder');
     v = await b.scenarioAction({ type: 'pick', id: 'house-arrest' });
     expect(v.scenario?.active).toMatchObject({ name: 'House arrest', mystery: true });

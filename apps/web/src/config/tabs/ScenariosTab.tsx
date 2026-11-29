@@ -135,6 +135,10 @@ export function ScenariosTab({ config, edit, commands, scenarios, demo }: TabPro
           The wearer can draw the next scenario while none is active
         </label>
         <label class="check">
+          <input type="checkbox" checked={S.trackingFirst} onChange={(e) => edit((d) => { d.scenarios.trackingFirst = checked(e); })} />
+          If a scenario uses background tracking: no scenario starts before the wearer has set up OwnTracks (recommended – otherwise only the scenarios without tracking run meanwhile)
+        </label>
+        <label class="check">
           <input type="checkbox" checked={S.wearerCanGiveUp} onChange={(e) => edit((d) => { d.scenarios.wearerCanGiveUp = checked(e); })} />
           The wearer can give up the active scenario – with that scenario's "when given up" consequences (self-locks: always)
         </label>

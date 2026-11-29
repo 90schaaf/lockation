@@ -94,9 +94,10 @@ describe('F28 scenarios = settings files', () => {
 describe('F28 the wearer confirms the places first', () => {
   it('until confirmed nothing is drawn; the wearer sees the places without roles; confirming draws the first scenario', () => {
     const s = initialState(lock, T0);
+    s.tracking = { ...s.tracking, deviceUser: 'dev', pairedAt: T0.toISOString(), verifiedAt: T0.toISOString() }; // OwnTracks is set up
     expect(unconfirmedScenarioPlaces(all, s, false).map((p) => p.name).sort()).toEqual(['Gym', 'Home']);
     expect(drawableScenarios(all, s, false)).toEqual([]);
-    expect(drawableScenarios(all, s, true).map((x) => x.id)).toEqual(['gym']); // self-lock: no confirmation, but House arrest needs tracking
+    expect(drawableScenarios(all, s, true)).toEqual(all); // self-lock: no confirmation needed
     expect(allowedScenarioActions(lock, s, 'wearer', false, all)).toEqual(['confirmPlaces']);
     const v = buildSessionView({ role: 'wearer', isSelfLock: false, config: lock, state: s, history: [], now: T0, global: lock, scenarios: all });
     expect(v.scenario?.placesToConfirm?.map((p) => Object.keys(p).sort())).toEqual([
@@ -258,7 +259,8 @@ describe('F28 scenarios with background tracking', () => {
   it('are drawn only after OwnTracks is set up; until then tracking runs without penalties; then the first one is drawn', () => {
     const s = initialState(lock, T0);
     s.scenario.confirmedPlaces = unconfirmedScenarioPlaces(all, s, false).map((p) => p.key);
-    expect(drawableScenarios(all, s, false).map((x) => x.id)).toEqual(['gym']);
+    expect(drawableScenarios(all, s, false)).toEqual([]); // default: nothing before OwnTracks is set up
+    expect(drawableScenarios(all, s, false, false).map((x) => x.id)).toEqual(['gym']); // switched off: those without tracking
     expect(scenarioConfig(lock, [house], s).tracking).toMatchObject({ enabled: true, heartbeatMinutes: house.config.tracking.heartbeatMinutes, onHeartbeatMissed: [] });
     const v = buildSessionView({ role: 'wearer', isSelfLock: false, config: scenarioConfig(lock, [house], s), state: s, history: [], now: T0, global: lock, scenarios: [house] });
     expect(v.scenario?.trackingNeeded).toBe(true);

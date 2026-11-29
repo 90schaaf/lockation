@@ -145,11 +145,13 @@ export function unconfirmedScenarioPlaces(scenarios: Scenario[], state: Lockatio
 
 /**
  * Scenarios that may be drawn: all their places are confirmed (not needed on self-locks) and, if they use background
- * tracking, OwnTracks is set up and has sent a location.
+ * tracking, OwnTracks is set up and has sent a location. With `trackingFirst` (default) nothing at all is drawn before
+ * that, as soon as any scenario uses tracking.
  */
-export function drawableScenarios(scenarios: Scenario[], state: LockationState, selfLock: boolean): Scenario[] {
+export function drawableScenarios(scenarios: Scenario[], state: LockationState, selfLock: boolean, trackingFirst = true): Scenario[] {
   const ok = new Set(state.scenario.confirmedPlaces);
   const tracking = trackingReady(state);
+  if (trackingFirst && !tracking && scenarios.some(scenarioNeedsTracking)) return [];
   return scenarios.filter((sc) => (selfLock || scenarioPlaces(sc).every((p) => ok.has(p.key))) && (tracking || !scenarioNeedsTracking(sc)));
 }
 
@@ -304,9 +306,9 @@ export function evaluateScenarioTick(global: LockationConfig, scenarios: Scenari
   const random = due(sc.nextRandomAt);
   const missing = (global.scenarios.triggers.schedule.enabled && !sc.nextScheduledAt) || (global.scenarios.triggers.random.enabled && !sc.nextRandomAt);
   // "At the start": the first scenario waited for the confirmation / the tracking setup – draw it as soon as possible.
-  const first = global.scenarios.triggers.atStart && !sc.activeId && !sc.history.length && drawableScenarios(scenarios, prev, selfLock).length > 0;
+  const first = global.scenarios.triggers.atStart && !sc.activeId && !sc.history.length && drawableScenarios(scenarios, prev, selfLock, global.scenarios.trackingFirst).length > 0;
   if (first) {
-    const r = switchScenario(global, scenarios, prev, drawScenario(drawableScenarios(scenarios, prev, selfLock), prev, rng)!.id, 'start', ctx);
+    const r = switchScenario(global, scenarios, prev, drawScenario(drawableScenarios(scenarios, prev, selfLock, global.scenarios.trackingFirst), prev, rng)!.id, 'start', ctx);
     // a scheduled / random draw due at the same time is used up by this one
     if (scheduled) r.state.scenario.nextScheduledAt = undefined;
     if (random) r.state.scenario.nextRandomAt = undefined;
@@ -322,7 +324,7 @@ export function evaluateScenarioTick(global: LockationConfig, scenarios: Scenari
   const by: ScenarioTrigger | undefined = timer ? 'timer' : scheduled ? 'schedule' : random ? 'random' : undefined;
   if (by) {
     const toBase = timer && global.scenarios.afterTimer === 'base' && !scheduled && !random;
-    const pool = drawableScenarios(scenarios, state, selfLock);
+    const pool = drawableScenarios(scenarios, state, selfLock, global.scenarios.trackingFirst);
     const next = toBase || !pool.length ? null : (drawScenario(pool, state, rng)?.id ?? null);
     try {
       if (!next && !toBase && !state.scenario.activeId) throw new ScenarioBlocked('The scenario cannot change now – the wearer has not confirmed the places (or set up background tracking) yet.');
@@ -346,7 +348,7 @@ export function allowedScenarioActions(global: LockationConfig, state: Lockation
   const T = global.scenarios.triggers;
   const out: ScenarioAction['type'][] = [];
   if (role === 'wearer' && unconfirmedScenarioPlaces(scenarios, state, selfLock).length) out.push('confirmPlaces');
-  const drawable = drawableScenarios(scenarios, state, selfLock).length > 0;
+  const drawable = drawableScenarios(scenarios, state, selfLock, global.scenarios.trackingFirst).length > 0;
   // Self-locks: the wearer is their own keyholder, but picking would defeat the randomness – only drawing, like a wearer.
   if (role === 'keyholder' && !selfLock && T.keyholder) {
     if (drawable) out.push('draw', 'pick');
@@ -370,7 +372,7 @@ export function applyScenarioAction(
   // Drawing would be allowed, but no scenario is confirmed yet: say so (instead of "not allowed").
   const T = global.scenarios.triggers;
   const mayDraw = global.scenarios.enabled && (role === 'keyholder' ? T.keyholder && !selfLock : T.wearer);
-  if ((action.type === 'draw' || action.type === 'pick') && mayDraw && scenarios.length && !drawableScenarios(scenarios, prev, selfLock).length) {
+  if ((action.type === 'draw' || action.type === 'pick') && mayDraw && scenarios.length && !drawableScenarios(scenarios, prev, selfLock, global.scenarios.trackingFirst).length) {
     throw new ScenarioBlocked(unconfirmedScenarioPlaces(scenarios, prev, selfLock).length ? 'The wearer has not confirmed the places of the scenarios yet.' : 'The scenarios use background tracking – the wearer has to set up OwnTracks first.');
   }
   if (!allowedScenarioActions(global, prev, role, selfLock, scenarios).includes(action.type)) {
@@ -394,14 +396,14 @@ export function applyScenarioAction(
   }
   if (action.type === 'giveUp') {
     // Like a timer that ran out: the next scenario, or back to the normal setup.
-    const pool = drawableScenarios(scenarios, prev, selfLock);
+    const pool = drawableScenarios(scenarios, prev, selfLock, global.scenarios.trackingFirst);
     const next = global.scenarios.afterTimer === 'draw' && pool.length ? (drawScenario(pool, prev, rng)?.id ?? null) : null;
     const r = switchScenario(global, scenarios, prev, next, 'giveUp', ctx, { giveUp: true });
     planScenarioTriggers(global, r.state, ctx.now, rng);
     return r;
   }
   if (!scenarios.length) throw new ScenarioBlocked('There are no scenarios.');
-  const pool = drawableScenarios(scenarios, prev, selfLock);
+  const pool = drawableScenarios(scenarios, prev, selfLock, global.scenarios.trackingFirst);
   if (action.type === 'pick' && !pool.some((s) => s.id === action.id)) {
     const sc = scenarios.find((s) => s.id === action.id);
     throw new ScenarioBlocked(sc && scenarioNeedsTracking(sc) && !trackingReady(prev) ? `"${sc.name}" uses background tracking – the wearer has to set up OwnTracks first.` : 'The wearer has not confirmed the places of this scenario yet.');

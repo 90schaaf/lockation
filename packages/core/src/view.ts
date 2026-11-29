@@ -376,6 +376,8 @@ export interface ScenarioView {
   placesConfirmed: boolean;
   /** Scenarios use background tracking, but OwnTracks is not set up yet. */
   trackingNeeded: boolean;
+  /** Then no scenario at all is drawn (default); otherwise only those without tracking. */
+  trackingFirst: boolean;
   history: { name: string; at: string; endedAt?: string; by: string; gaveUp?: boolean }[];
 }
 
@@ -456,6 +458,7 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
       placesConfirmed: !unconfirmed.length,
       // Some scenario uses background tracking and OwnTracks is not ready yet (set it up on the 📡 card).
       trackingNeeded: (scenarios ?? []).some(scenarioNeedsTracking) && !trackingReady(state),
+      trackingFirst: global.scenarios.trackingFirst,
       ...(role === 'keyholder' && !isSelfLock
         ? { list: (scenarios ?? []).map((x) => ({ id: x.id, name: x.name, icon: x.icon, weight: x.weight, timerMinutes: x.timerMinutes, mystery: x.mystery })), nextDrawAt: next }
         : {}),

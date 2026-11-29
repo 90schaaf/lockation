@@ -61,7 +61,8 @@ replaced with new places, its scenario can only be drawn once the wearer has con
 is skipped.
 
 **Background tracking:** if a scenario uses background tracking, the wearer sets up OwnTracks (📡 card) and sends a
-first location – scenarios with tracking are only drawn after that (on self-locks, too). Until then, and whenever the
+first location – by default **no scenario at all starts before that** (on self-locks, too), so the phone is always
+ready. The keyholder can relax this in the 🎲 Scenarios tab: then the scenarios without tracking run meanwhile. Until then, and whenever the
 rules that apply have no tracking, Lockation keeps tracking on **without penalties**, so the phone keeps reporting and a
 missing signal costs nothing there.
 

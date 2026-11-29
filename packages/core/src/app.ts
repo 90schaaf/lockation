@@ -490,7 +490,7 @@ export class LockationApp<S extends LockSession = LockSession> {
     const G = s.globalConfig;
     if (G?.scenarios.enabled) planScenarioTriggers(G, state, startedAt, this.ports.rng ?? Math.random);
     // The first scenario at the start – on locks with a keyholder only after the wearer confirmed the places.
-    const pool = G?.scenarios.enabled && s.scenarios ? drawableScenarios(s.scenarios, state, s.isSelfLock) : [];
+    const pool = G?.scenarios.enabled && s.scenarios ? drawableScenarios(s.scenarios, state, s.isSelfLock, G.scenarios.trackingFirst) : [];
     if (G?.scenarios.enabled && G.scenarios.triggers.atStart && pool.length && s.locked) {
       const ctx = { ...this.ctx(s), now: startedAt };
       const r = switchScenario(G, s.scenarios!, state, drawScenario(pool, state, ctx.rng ?? Math.random)!.id, 'start', ctx);

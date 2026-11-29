@@ -509,7 +509,8 @@ Up to **30 scenarios** per lock; Lockation draws one, it applies for a while, th
   over on import; not part of the rules), and "🆕 Start new scenario" next to "⬇ Export scenario". "Download" of a
   scenario writes its name / description back into `meta`.
 - **Lock settings** `config.scenarios {enabled, set?, useBase, triggers {atStart, schedule {daily HH:MM | every N h},
-  random {avg minutes ± 50 %}, keyholder, wearer}, afterTimer (draw | base), whileBusy (block | end), onForcedEnd}`.
+  random {avg minutes ± 50 %}, keyholder, wearer}, afterTimer (draw | base), whileBusy (block | end), onForcedEnd,
+  trackingFirst, wearerCanGiveUp}`.
   `useBase`: the lock's normal setup applies while no scenario is active (otherwise no zones / rules).
 - **Drawing:** weighted, never the same twice in a row. Keyholder: draw / pick / end; wearer: draw while none is active
   (self-locks: only that – picking would defeat the randomness). A scheduled / random draw that cannot replace the
@@ -524,7 +525,8 @@ Up to **30 scenarios** per lock; Lockation draws one, it applies for a while, th
   `state.scenario.confirmedPlaces`); a replaced file with new places waits for a new confirmation. With "at the start",
   confirming draws the first scenario. Self-locks skip this. The keyholder sees whether the places are confirmed.
 - **Background tracking:** a scenario whose file uses tracking is only drawn once OwnTracks is set up and has sent a
-  location (`trackingReady`; also on self-locks). While the rules that apply have no tracking but some scenario does,
+  location (`trackingReady`; also on self-locks). By default (`scenarios.trackingFirst`, on) **no scenario at all** is
+  drawn before that as soon as any scenario uses tracking; switched off, the ones without tracking run meanwhile. While the rules that apply have no tracking but some scenario does,
   tracking stays on **without penalties** (settings of the first such scenario, `onHeartbeatMissed: []`), so the 📡 card
   is there, pairing works and the phone keeps reporting. With "at the start", the cron draws the first scenario as soon
   as one becomes drawable (`trackingNeeded` in the view).
