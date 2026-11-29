@@ -5,6 +5,7 @@ import {
   MIN_RADIUS_M,
   parseConfig,
   type ConfigIssue,
+  type Scenario,
   type LockationConfig,
   type Zone,
 } from '@lockation/core';
@@ -32,6 +33,8 @@ import { RewardTab } from './tabs/RewardTab.js';
 import { TrackingTab } from './tabs/TrackingTab.js';
 import { TravelTab } from './tabs/TravelTab.js';
 import { ZonesTab } from './tabs/ZonesTab.js';
+import { ScenariosTab } from './tabs/ScenariosTab.js';
+import { demoScenarios } from '../lib/mock-backend.js';
 
 export { ReachNote } from './shared.js';
 export { importConfigText, SettingsFile } from './tabs/FileTab.js';
@@ -52,6 +55,7 @@ const TAB_COMPONENTS: Record<Tab, (p: TabProps) => preact.JSX.Element> = {
   anticheat: AntiCheatTab,
   privacy: PrivacyTab,
   file: FileTab,
+  scenarios: ScenariosTab,
 };
 
 function defaultReachCheck(): ReachCheck | null {
@@ -60,6 +64,10 @@ function defaultReachCheck(): ReachCheck | null {
 
 export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; bridge: ConfigBridge; reachCheck?: ReachCheck | null }) {
   const [config, setConfig] = useState<LockationConfig>();
+  // F28 – the lock's scenarios (settings files, stored by the worker).
+  const [scenarios, setScenarios] = useState<Scenario[]>([]);
+  const scenariosRef = useRef<Scenario[]>([]);
+  scenariosRef.current = scenarios;
   const [role, setRole] = useState<string>();
   const [running, setRunning] = useState(false);
   const [loadError, setLoadError] = useState<string>();
@@ -80,6 +88,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       .then((r) => {
         const cfg = r.config.zones.length === 0 && r.config.timezone === 'UTC' ? { ...r.config, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } : r.config;
         setConfig(cfg);
+        setScenarios(r.scenarios ?? []);
         setRole(r.role);
         setRunning(!!r.sessionId);
         if (r.invalidStoredConfig) setServerIssues(r.invalidStoredConfig);
@@ -131,7 +140,8 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       throw new Error('disclaimer');
     }
     try {
-      await backend.configSave(v.config);
+      // Scenarios switched off: the stored ones stay as they are.
+      await backend.configSave(v.config, v.config.scenarios.enabled ? scenariosRef.current : undefined);
       setServerIssues(undefined);
       setSaveMsg('Saved ✓');
     } catch (e) {
@@ -153,7 +163,9 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     return (
       <div class="container">
         <div class="card error">{loadError}</div>
-        <div class="card small">Not opened from Chaster? Try the <a href="?demo">demo configuration</a>.</div>
+        <div class="card small">
+          Not opened from Chaster? Try the <a href="?demo">demo configuration</a>, or <a href="?builder">build a scenario file</a>.
+        </div>
       </div>
     );
   }
@@ -231,8 +243,10 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
 
   const mapUsable = tab === 'zones' || tab === 'hunt';
   const TabContent = TAB_COMPONENTS[tab];
-  const demoActions = backend instanceof MockBackend ? { redrawHuntRoute: () => (backend as MockBackend).redrawHuntRoute() } : undefined;
-  const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions };
+  const builder = backend instanceof MockBackend && backend.builder;
+  const demoActions = backend instanceof MockBackend ? { redrawHuntRoute: () => (backend as MockBackend).redrawHuntRoute(), ...(builder ? {} : { examplePack: () => demoScenarios() }) } : undefined;
+  const scenarioList = { list: scenarios, update: (fn: (l: Scenario[]) => void) => setScenarios((l) => { const d = JSON.parse(JSON.stringify(l)) as Scenario[]; fn(d); return d; }) };
+  const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions, scenarios: scenarioList };
 
   return (
     <IssuesContext.Provider value={issues}>
@@ -241,9 +255,15 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
         <h1>📍 Lockation – configuration</h1>
         {role && <span class="badge accent">{role}</span>}
         {running && <span class="badge warn">lock running</span>}
-        {backend.demo && <span class="badge">demo</span>}
+        {backend.demo && <span class="badge">{builder ? 'scenario builder' : 'demo'}</span>}
       </header>
       {running && <p class="small muted" style={{ margin: 0 }}>Changes apply immediately; the wearer sees a summary of what changed.</p>}
+      {builder && (
+        <div class="notice small" data-testid="builder-hint">
+          🛠 <strong>Scenario builder</strong> – set up one scenario like a normal lock (zones, rules, travel, hunt, missions …), then <strong>💾 Export</strong> it on the Import / Export
+          tab and import the file in your lock's 🎲 Scenarios tab. Nothing here is saved anywhere but in this browser.
+        </div>
+      )}
 
       {unconfirmed.length > 0 && (
         <div class="card small stack" data-testid="reach-blocker">
@@ -341,7 +361,12 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
           <button class="primary" disabled={issues.length > 0 || unconfirmed.length > 0} onClick={() => save().catch(() => undefined)}>
             Save configuration
           </button>
-          {backend.demo && <a class="btn" href={`index.html${location.search}`}>Open demo lock →</a>}
+          {backend.demo && !builder && <a class="btn" href={`index.html${location.search}`}>Open demo lock →</a>}
+          {builder && (
+            <button onClick={() => { if (confirm('Start an empty setup? The current one is removed from this browser – export it first if you need it.')) { (backend as MockBackend).reset(); location.reload(); } }}>
+              🆕 Start empty
+            </button>
+          )}
           {saveMsg && <span class="small">{saveMsg}</span>}
           {issues.length > 0 && <IssueSummary count={issueCount} onGo={setTab} />}
         </div>

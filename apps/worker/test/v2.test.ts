@@ -213,6 +213,59 @@ describe('travel: forbidden vehicle over OwnTracks (F5)', () => {
   });
 });
 
+describe('random scenarios (F28)', () => {
+  const scGlobal = { ...config, scenarios: { enabled: true, triggers: { atStart: true, keyholder: true } }, disclaimer: ACC };
+  // scenarios = settings files exported from a normal setup
+  const gym = { id: 'gym', name: 'Gym day', weight: 1, onStart: [{ type: 'add_time', seconds: 600 }], config: { zones: [{ id: 'gym', name: 'Gym', lat: 47.37, lng: 8.55, radiusM: 100, roles: ['reward'] }], rules: { reward: { enabled: true, onEnter: [{ type: 'remove_time', seconds: 1800 }] } } } };
+  const house = { id: 'house', name: 'House arrest', mystery: true, config: { zones: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100, roles: ['required'] }], rules: { required: { enabled: true, intervalMinutes: 60 } } } };
+
+  it('stored in D1, a per-lock copy, the wearer confirms the places, then the first scenario starts', async () => {
+    fake.configTokens.set('tpl', { config: {}, role: 'keyholder', sessionId: null });
+    const r = await post('/api/config/save', { configToken: 'tpl', config: scGlobal, scenarios: [gym, house] });
+    expect(r.status).toBe(200);
+    const stored = fake.configTokens.get('tpl')!.config as any;
+    expect(stored.scenarios.set).toEqual({ id: expect.any(String), version: 1 });
+    expect(JSON.stringify(stored)).not.toContain('Gym day'); // not in the Chaster configuration
+    expect(db.rows('scenario_sets')).toHaveLength(1);
+    const g = (await (await post('/api/config/get', { configToken: 'tpl' })).json()) as any;
+    expect(g.scenarios.map((s: any) => s.id)).toEqual(['gym', 'house']);
+    const bad = await post('/api/config/save', { configToken: 'tpl', config: scGlobal, scenarios: [{ ...gym, config: { rules: { forbidden: { enabled: true } } } }] });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(await bad.json())).toContain('scenarios.0.config.rules.forbidden');
+
+    // a lock starts from the template – nothing is drawn before the wearer confirms the places
+    const s = fake.addSession('s9', stored);
+    fake.mainTokens.set('kh9', { role: 'keyholder', sessionId: 's9' });
+    fake.mainTokens.set('w9', { role: 'wearer', sessionId: 's9' });
+    await post('/webhook', { payload: { event: 'extension_session.created', data: { session: s } } }, { Authorization: `Basic ${btoa('hook:secret')}` });
+    expect(db.rows('session_scenarios')).toEqual([expect.objectContaining({ session_id: 's9' })]);
+    let wv = (await (await post('/api/session', { mainToken: 'w9' })).json()) as any;
+    expect(wv.scenario).toMatchObject({ base: true, placesConfirmed: false, actions: ['confirmPlaces'] });
+    expect(wv.scenario.placesToConfirm.map((p: any) => p.name).sort()).toEqual(['Gym', 'Home']);
+    expect(JSON.stringify(wv.scenario.placesToConfirm)).not.toMatch(/required|reward/);
+    expect((await post('/api/scenario', { mainToken: 'kh9', action: { type: 'draw' } })).status).toBe(409); // not confirmed yet
+    const cr = await post('/api/scenario', { mainToken: 'w9', action: { type: 'confirmPlaces' } });
+    wv = (await cr.json()) as any;
+    expect(wv.scenario.active).toMatchObject({ name: 'House arrest', mystery: true, rulesHidden: true }); // rng 0.99 → the last one
+    expect(wv.zones.map((z: any) => z.kinds)).toEqual([[]]);
+    const kv = (await (await post('/api/session', { mainToken: 'kh9' })).json()) as any;
+    expect(kv.scenario).toMatchObject({ placesConfirmed: true, actions: ['draw', 'pick', 'end'] });
+
+    // keyholder picks, wearer may not
+    expect((await post('/api/scenario', { mainToken: 'w9', action: { type: 'pick', id: 'gym' } })).status).toBe(403);
+    const p = (await (await post('/api/scenario', { mainToken: 'kh9', action: { type: 'pick', id: 'gym' } })).json()) as any;
+    expect(p.scenario.active.name).toBe('Gym day');
+    expect(fake.calls.some((c) => c.body?.action?.name === 'add_time' && c.body?.action?.params === 600)).toBe(true); // onStart
+    expect(p.zones.map((z: any) => z.name)).toEqual(['Gym']);
+
+    // replacing a file during the lock changes only the lock's copy, never the template's set
+    fake.configTokens.set('run', { config: (fake.sessions.get('s9') as any).config, role: 'keyholder', sessionId: 's9' });
+    expect((await post('/api/config/save', { configToken: 'run', config: scGlobal, scenarios: [{ ...gym, name: 'Gym day 2' }, house] })).status).toBe(200);
+    expect(JSON.parse(db.rows('scenario_sets')[0]!.json as string)[0].name).toBe('Gym day');
+    expect(JSON.parse(db.rows('session_scenarios')[0]!.json as string)[0].name).toBe('Gym day 2');
+  });
+});
+
 describe('settings export of a running lock', () => {
   it('the keyholder gets the whole settings file (without the disclaimer acceptance); the wearer does not', async () => {
     const r = await post('/api/config/export', { mainToken: 'kh-token' });

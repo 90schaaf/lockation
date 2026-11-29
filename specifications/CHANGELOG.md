@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-30
+
+- **Random scenarios (F28):** a scenario is a settings file (exported from a normal setup) with name, weight, timer,
+  visibility / mystery and start / end consequences; import several files or a pack, preview, download / replace, pack
+  export, demo example pack, `config.html?builder`; draws at the start, on a schedule, at random, by the keyholder or the
+  wearer; the wearer confirms all places (without roles) before the first draw; stored in D1 (migration 0003);
+  `/api/scenario`; keyholder notice kind `scenario`.
+
 ## 2026-11-29
 
 - **Travel on foot / by vehicle (F5):** replaces "every accepted location adds its straight-line distance". GPS-noise

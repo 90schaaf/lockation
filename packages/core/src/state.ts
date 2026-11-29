@@ -177,6 +177,22 @@ export const LockationStateSchema = z.object({
   /** Summary of the last configuration change during the lock, shown to the wearer until acknowledged. */
   rulesChanged: z.object({ at: iso, summary: z.array(z.string()).max(50) }).optional(),
   freezeUntil: iso.optional(),
+  /** F28 – random scenarios: the active one, the next trigger times and the recent draws. */
+  scenario: z
+    .object({
+      activeId: z.string().optional(),
+      since: iso.optional(),
+      endsAt: iso.optional(),
+      /** The previous scenario (weighted draws never repeat it right away). */
+      lastId: z.string().optional(),
+      nextScheduledAt: iso.optional(),
+      nextRandomAt: iso.optional(),
+      /** Places of the scenarios the wearer confirmed (position keys) – only those scenarios are drawn. */
+      confirmedPlaces: z.array(z.string()).max(1000).default([]),
+      placesConfirmedAt: iso.optional(),
+      history: z.array(z.object({ id: z.string(), name: z.string(), at: iso, endedAt: iso.optional(), by: z.string() })).max(50).default([]),
+    })
+    .default({}),
   checkinCount: z.number().default(0),
   acceptedCount: z.number().default(0),
 });

@@ -5,7 +5,8 @@
  * record history, deliver notices – so the worker and the demo behave identically. Everything with side effects goes
  * through `AppPorts` (Chaster API + D1 + ntfy in the worker, localStorage in the demo).
  */
-import { disclaimerAccepted, type LockationConfig, type ZoneRole } from './config.js';
+import { disclaimerAccepted, type LockationConfig, type Scenario, type ZoneRole } from './config.js';
+import { applyScenarioAction, drawableScenarios, drawScenario, evaluateScenarioTick, planScenarioTriggers, ScenarioBlocked, ScenarioNotAllowed, type ScenarioAction, scenarioConfig, switchScenario } from './scenarios.js';
 import { diffConfig } from './diff.js';
 import {
   type Actor,
@@ -59,7 +60,11 @@ export class AppError extends Error {
 /** One lock session as seen by the application service. */
 export interface LockSession {
   sessionId: string;
+  /** The configuration the rules run with – with scenarios (F28): the active scenario on top of the global settings. */
   config: LockationConfig;
+  /** F28 – the stored configuration (global settings + base) and the lock's scenarios, when scenarios are enabled. */
+  globalConfig?: LockationConfig;
+  scenarios?: Scenario[];
   state: LockationState;
   isSelfLock: boolean;
   /** The lock is running (consequences may be applied). */
@@ -113,7 +118,7 @@ export class LockationApp<S extends LockSession = LockSession> {
 
   async view(s: S, role: Role, state: LockationState = s.state): Promise<SessionView> {
     const history = await this.ports.listHistory(s);
-    const v = buildSessionView({ role, isSelfLock: s.isSelfLock, config: s.config, state, history, now: this.ports.now() });
+    const v = buildSessionView({ role, isSelfLock: s.isSelfLock, config: s.config, state, history, now: this.ports.now(), global: s.globalConfig, scenarios: s.scenarios });
     v.notifications = await this.ports.notificationStatus(s, this.audience(s, role));
     return v;
   }
@@ -481,23 +486,71 @@ export class LockationApp<S extends LockSession = LockSession> {
 
   /** First state of a new session (webhook `extension_session.created`). */
   async initialize(s: S, startedAt: Date): Promise<void> {
-    await this.ports.saveState(s, initialState(s.config, startedAt));
+    const state = initialState(s.config, startedAt);
+    const G = s.globalConfig;
+    if (G?.scenarios.enabled) planScenarioTriggers(G, state, startedAt, this.ports.rng ?? Math.random);
+    // The first scenario at the start – on locks with a keyholder only after the wearer confirmed the places.
+    const pool = G?.scenarios.enabled && s.scenarios ? drawableScenarios(s.scenarios, state, s.isSelfLock) : [];
+    if (G?.scenarios.enabled && G.scenarios.triggers.atStart && pool.length && s.locked) {
+      const ctx = { ...this.ctx(s), now: startedAt };
+      const r = switchScenario(G, s.scenarios!, state, drawScenario(pool, state, ctx.rng ?? Math.random)!.id, 'start', ctx);
+      s.state = r.state;
+      this.refreshScenario(s);
+      await this.finish(s, r, 'tick');
+      return;
+    }
+    await this.ports.saveState(s, state);
+  }
+
+  /** F28 – recompute the rules of a session after its scenario changed. */
+  private refreshScenario(s: S) {
+    if (s.globalConfig) s.config = scenarioConfig(s.globalConfig, s.scenarios ?? [], s.state);
+  }
+
+  /** F28 – keyholder: draw / pick / end a scenario; wearer: draw one when allowed and none is active. */
+  async scenarioAction(s: S, role: Role, action: ScenarioAction): Promise<SessionView> {
+    this.requireLocked(s);
+    if (!s.globalConfig?.scenarios.enabled) throw new AppError(409, 'scenarios_disabled', 'This lock has no scenarios.');
+    let result: EvalResult;
+    try {
+      result = applyScenarioAction(s.globalConfig, s.scenarios ?? [], s.state, action, role, s.isSelfLock, this.ctx(s));
+    } catch (e) {
+      if (e instanceof ScenarioNotAllowed) throw new AppError(403, 'scenario_not_allowed', e.message);
+      if (e instanceof ScenarioBlocked) throw new AppError(409, 'scenario_blocked', e.message);
+      throw e;
+    }
+    s.state = result.state;
+    this.refreshScenario(s);
+    await this.finish(s, result, 'tick');
+    return this.view(s, role);
   }
 
   // ---------- cron ----------
 
   /** Deadlines, warnings, escalations … Returns whether consequences were applied. */
   async tick(s: S, opts: { hadState?: boolean } = {}): Promise<boolean> {
+    // F28 – a scenario timer, a scheduled or a random draw first; the rules then run with the new scenario.
+    let switched = false;
+    if (s.globalConfig?.scenarios.enabled && s.locked) {
+      const r = evaluateScenarioTick(s.globalConfig, s.scenarios ?? [], s.state, { ...this.ctx(s), evalId: `scenario-${this.ports.now().toISOString()}` }, s.isSelfLock);
+      if (r) {
+        s.state = r.state;
+        this.refreshScenario(s);
+        await this.finish(s, r, 'tick');
+        switched = r.consequences.length > 0;
+        opts = { ...opts, hadState: true };
+      }
+    }
     const result = evaluateTick(s.config, s.state, { ...this.ctx(s), evalId: `tick-${this.ports.now().toISOString()}` });
     if (!tickIsNoop(result) || opts.hadState === false) {
       await this.finish(s, result, 'tick'); // syncs the toys once, after applying
-      return result.consequences.length > 0;
+      return switched || result.consequences.length > 0;
     }
     // Nothing happened – except, maybe, toy renewals or ended kept-running actions.
     const synced = await this.syncToyEffects(s, result.state);
     if (JSON.stringify(synced) === JSON.stringify(s.state)) {
       await this.ports.idle?.(s);
-      return false;
+      return switched;
     }
     await this.finish(s, { ...result, state: synced }, 'tick');
     return result.consequences.length > 0;

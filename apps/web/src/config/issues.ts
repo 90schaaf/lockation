@@ -6,7 +6,7 @@ import type { ConfigIssue, LockationConfig } from '@lockation/core';
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 
-export type Tab = 'zones' | 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'surprise' | 'mission' | 'toy' | 'tracking' | 'notify' | 'anticheat' | 'privacy' | 'file';
+export type Tab = 'zones' | 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'surprise' | 'mission' | 'toy' | 'scenarios' | 'tracking' | 'notify' | 'anticheat' | 'privacy' | 'file';
 
 export function issueTab(path: string): Tab {
   const p = path.split('.');
@@ -15,6 +15,7 @@ export function issueTab(path: string): Tab {
     const r = p[1];
     if (r === 'required' || r === 'forbidden' || r === 'reward' || r === 'travel' || r === 'hunt' || r === 'mission' || r === 'surprise' || r === 'toy') return r;
   }
+  if (p[0] === 'scenarios') return 'scenarios';
   if (p[0] === 'tracking') return 'tracking';
   if (p[0] === 'notifications') return 'notify';
   if (p[0] === 'antiCheat') return 'anticheat';

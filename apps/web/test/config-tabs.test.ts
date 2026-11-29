@@ -266,3 +266,60 @@ describe('toys in the demo (F27)', () => {
     }
   });
 });
+
+describe('random scenarios from settings files (F28)', () => {
+  const file = (name: string, content: unknown) => ({ name, text: async () => JSON.stringify(content) });
+  const pick = async (input: HTMLInputElement, files: unknown[], tick: () => Promise<unknown>) => {
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await tick();
+    await tick();
+  };
+
+  it('settings page: import several files and a pack, preview them, save with the configuration', async () => {
+    const m = await mount((c) => c);
+    await m.openTab('Scenarios');
+    expect(m.el.querySelectorAll('[data-testid="scenario-row"]')).toHaveLength(3); // the demo pack
+    const input = m.el.querySelector('[data-testid="scenario-import"]') as HTMLInputElement;
+    await pick(input, [file('Gym day.json', { zones: [{ id: 'g', name: 'Gym', lat: 47.37, lng: 8.55, radiusM: 100, roles: ['reward'] }], rules: { reward: { enabled: true } } }), file('broken.json', { rules: { forbidden: { enabled: true } } })], m.tick);
+    expect(m.el.querySelector('[data-testid="scenario-import-result"]')!.textContent).toMatch(/✓ Gym day\.json.*✕ broken\.json/);
+    expect([...m.el.querySelectorAll('[data-testid="scenario-preview"]')].map((x) => x.textContent).at(-1)).toBe('1 zone: 🏆 Gym');
+    (m.el.querySelector('[data-testid="scenario-example-pack"]') as HTMLButtonElement).click();
+    await m.tick();
+    expect(m.el.querySelectorAll('[data-testid="scenario-row"]')).toHaveLength(7);
+    (([...m.el.querySelectorAll('button.primary')].find((x) => x.textContent?.includes('Save configuration'))) as HTMLButtonElement).click();
+    await m.tick();
+    expect((await m.b.configGet()).scenarios!.map((s) => s.name)).toEqual(['Gym day', 'House arrest', 'Hunt day', 'Gym day', 'Gym day', 'House arrest', 'Hunt day']);
+    m.unmount();
+  });
+
+  it('demo lock: the wearer confirms the places first (no roles), then draws; mystery hides rules and roles', async () => {
+    const { MockBackend } = await import('../src/lib/mock-backend.js');
+    const b = new MockBackend(memStore());
+    let v = await b.session();
+    expect(v.scenario).toMatchObject({ base: true, placesConfirmed: false, actions: ['confirmPlaces'] });
+    expect(v.scenario?.placesToConfirm?.map((p) => p.name).sort()).toEqual(['East', 'Gym', 'Home', 'Juice bar', 'North', 'South']);
+    await expect(b.scenarioAction({ type: 'draw' })).rejects.toThrow();
+    v = await b.scenarioAction({ type: 'confirmPlaces' });
+    expect(v.scenario).toMatchObject({ placesConfirmed: true, actions: ['draw'] }); // demo: the wearer may draw; no draw at the start
+    v = await b.scenarioAction({ type: 'draw' });
+    expect(v.scenario?.active).toBeDefined();
+    b.setRole('keyholder');
+    v = await b.scenarioAction({ type: 'pick', id: 'house-arrest' });
+    expect(v.scenario?.active).toMatchObject({ name: 'House arrest', mystery: true });
+    b.setRole('wearer');
+    v = await b.session();
+    expect(v.scenario?.active?.rulesHidden).toBe(true);
+    expect(v.zones.map((z) => z.kinds)).toEqual([[]]);
+  });
+
+  it('builder: an empty local setup, kept apart from the demo', async () => {
+    const { MockBackend } = await import('../src/lib/mock-backend.js');
+    const store = memStore();
+    const builder = new MockBackend(store, undefined, { builder: true });
+    const r = await builder.configGet();
+    expect(r.config.zones).toEqual([]);
+    expect(r.sessionId).toBeNull();
+    expect((await new MockBackend(store).configGet()).config.zones.length).toBeGreaterThan(0); // the demo is untouched
+  });
+});

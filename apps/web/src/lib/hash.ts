@@ -19,6 +19,11 @@ export function isDemo(search: string): boolean {
   return new URLSearchParams(search).has('demo');
 }
 
+/** F28 – the scenario builder (`config.html?builder`): an empty local setup, only to export settings files. */
+export function isBuilder(search: string): boolean {
+  return new URLSearchParams(search).has('builder');
+}
+
 export function isEmbedded(): boolean {
   try {
     return window.self !== window.top;
