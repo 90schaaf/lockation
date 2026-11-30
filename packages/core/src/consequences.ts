@@ -38,6 +38,8 @@ const BaseConsequenceSchema = z.discriminatedUnion('type', [
     /** `play` only: keep running until the situation ends (instead of `seconds`). */
     keep: ToyKeepSchema.optional(),
   }),
+  /** F34 – send the wearer on a dare: a surprise mission to a map place (or a mission zone), unless one is running. */
+  z.object({ type: z.literal('dare'), minutes: z.number().int().min(5).max(720).optional() }),
   z.object({
     type: z.literal('command'),
     commandId: z.string().regex(/^[a-z0-9-]+\.[a-z0-9-_.]+$/, 'commandId must look like "<extension>.<command>"'),
@@ -128,6 +130,8 @@ export function describeConsequence(c: Consequence): string {
       return 'verification picture';
     case 'command':
       return c.label ?? `run ${c.commandId}`;
+    case 'dare':
+      return `🎯 a dare${c.minutes ? ` (${c.minutes} min)` : ''}`;
     case 'toy': {
       const who = `${c.target.toyType ? TOY_TYPES[c.target.toyType].label.toLowerCase() : 'toys'}${c.target.bodyPart === 'all' ? '' : ` – ${c.target.bodyPart}`}${c.target.channel ? ` ${c.target.channel}` : ''}`;
       if (c.action === 'play' && c.keep) return `🎮 ${c.shape ?? 'pulse'} ${c.intensity ?? 50} % ${keepText(c.keep)} (${who})`;

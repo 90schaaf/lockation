@@ -213,6 +213,7 @@ const TYPES: { type: Consequence['type']; label: string }[] = [
   { type: 'log', label: '📝 Log only' },
   { type: 'command', label: '🔌 Other extension command' },
   { type: 'toy', label: '🎮 Toy (XToys)' },
+  { type: 'dare', label: '🎯 Dare (a mission now)' },
 ];
 
 export function defaultConsequence(type: Consequence['type']): Consequence {
@@ -235,6 +236,8 @@ export function defaultConsequence(type: Consequence['type']): Consequence {
       return { type, commandId: 'tasks.assign', input: {} };
     case 'toy':
       return { type, action: 'play', target: { bodyPart: 'all' }, shape: 'pulse', intensity: 50, seconds: 30 };
+    case 'dare':
+      return { type };
   }
 }
 
@@ -379,6 +382,12 @@ function ConsequenceFields({ c, onChange, commands, toyKeep }: { c: Consequence;
         </label>
       )}
       {c.type === 'command' && <CommandFields c={c} onChange={onChange} commands={commands} />}
+      {c.type === 'dare' && (
+        <div class="stack">
+          <NumberField label="Time to get there" suffix="min, empty = mission default" optional min={5} max={720} value={c.minutes} onChange={(v) => onChange({ ...c, minutes: v })} />
+          <span class="small muted">Sends the wearer to a random map place (or mission zone) – needs surprise missions; skipped while a mission is running.</span>
+        </div>
+      )}
     </div>
   );
 }

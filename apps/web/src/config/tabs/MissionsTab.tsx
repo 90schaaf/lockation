@@ -2,6 +2,7 @@ import { fmtMinutes, missionTargets } from '@lockation/core';
 import { ConsequenceEditor, NumberField } from '../editors.js';
 import { checked, Section, type TabProps } from '../shared.js';
 import { ToyGuideEditor } from '../ToyTargetFields.js';
+import { MapPlacesEditor } from '../MapPlacesEditor.js';
 
 /** F25 – surprise missions: "be at zone X within N minutes" (never a forbidden zone). */
 export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
@@ -78,6 +79,7 @@ export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
       <p class="small muted" style={{ margin: 0 }}>
         Arrival counts by check-in or background location. With background tracking a location taken in time counts even if it arrives up to 5 minutes late.
       </p>
+      <MapPlacesEditor config={config} edit={edit} />
       <label class="check">
         <input type="checkbox" checked={M.randomPoint.enabled} onChange={(e) => edit((d) => { d.rules.mission.randomPoint.enabled = checked(e); })} />
         <span>

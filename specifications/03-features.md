@@ -661,7 +661,7 @@ showDistance: "none" | "band" | "metres"}`.
   lastPenaltyAt?, changedAt?}`; `escalationDueTimes` wakes the cron for the time step and the clean stretch. Settings in
   a new tab "📈 Curve"; default driver both, every 24 h / 3 penalties, +20 %, max 5.
 
-### F34 – Geo dares from the map
+### F34 – Geo dares from the map (implemented)
 
 Places from OpenStreetMap as mission targets: `rules.mission.mapPlaces {enabled, area {lat, lng, radiusKm},
 categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
@@ -674,6 +674,12 @@ categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
 - **Use:** missions pick zones and / or map places (random, scheduled, sent by the keyholder, as a consequence – new
   consequence `dare`); at the place: arrive, optionally stay N min, optional verification picture, optional toy pulse.
 - No opening-hour logic – the mission's active hours (e.g. 09–20) cover it.
+- Implementation: `mapPlaces {enabled, area?, categories, places, radiusM 60, chancePercent 50, stayMinutes 0,
+  verificationPicture}`; the mission target is `mission.active.point {…, name, placeId}` (+ `arrivedAt` for the stay –
+  arrival by the deadline, the stay may end after it; leaving resets it); keyholder `send` with `place:<id>`; consequence
+  `{type: 'dare', minutes?}` – handled by the app (`startDare` in `finish`), never sent to Chaster. Overpass query and
+  parsing in `apps/web/src/lib/map-places.ts` (exclusions by tag and by name, nearest 100). F32 secret spots snap to a
+  map place in range.
 
 ### F35 – The key hunt
 
@@ -916,5 +922,5 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F31 | Invisible leash | F31 |
 | F32 | Hot / cold with toys | F32 |
 | F33 | Intensity curve | F33 |
-| F34 | Geo dares from the map | F34 (specified) |
+| F34 | Geo dares from the map | F34 |
 | F35 | The key hunt | F35 (specified) |

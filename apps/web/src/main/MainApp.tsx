@@ -159,7 +159,7 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
     if (ma) {
       const zc = out.find((c) => c.id === ma.zoneId);
       if (zc) Object.assign(zc, { selected: true, permanentLabel: true, label: `🎯 ${ma.zoneName}` });
-      else if (ma.secretSpot && ma.target) out.push({ id: 'mission-spot', ...ma.target, color: ZONE_COLORS.hunt, label: '🎯 Secret spot', permanentLabel: true, selected: true });
+      else if (ma.target) out.push({ id: 'mission-spot', ...ma.target, color: ZONE_COLORS.hunt, label: `🎯 ${ma.secretSpot ? 'Secret spot' : ma.zoneName}`, permanentLabel: true, selected: true });
     }
     return out;
   }, [view]);

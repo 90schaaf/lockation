@@ -419,6 +419,26 @@ describe('intensity curve (F33)', () => {
   });
 });
 
+describe('geo dares (F34)', () => {
+  it('a dare consequence sends the wearer to a map place – nothing goes to Chaster for it', async () => {
+    const cfgD = {
+      ...config,
+      zones: [{ id: 'bar', name: 'Bar', ...BAR, radiusM: 100, roles: ['forbidden'] }],
+      rules: {
+        forbidden: { enabled: true, firstWarningAfterMinutes: null, firstPenaltyAfterMinutes: 0, repeatWarningAfterMinutes: null, onEnter: [{ type: 'dare', minutes: 30 }] },
+        mission: { enabled: true, random: { enabled: false }, mapPlaces: { enabled: true, places: [{ id: 'w1', name: 'City Park', lat: BAR.lat + 0.02, lng: BAR.lng, category: 'park' }] } },
+      },
+    };
+    fake.addSession('s1', cfgD as any);
+    await post('/api/checkin', { mainToken: 'wearer-token', fix: { ...BAR, accuracy: 10, timestamp: now.getTime() }, purpose: 'general' });
+    expect(fake.actionCalls()).toEqual([]);
+    const wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.mission.active).toMatchObject({ zoneName: 'City Park', mapPlace: true });
+    const log = fake.calls.filter((c) => c.path.endsWith('/logs/custom')).map((c) => c.body.description).join(' ');
+    expect(log).toContain('🎯 Dare: be at "City Park"');
+  });
+});
+
 describe('sealed rules (F29)', () => {
   const sealed = {
     ...config,

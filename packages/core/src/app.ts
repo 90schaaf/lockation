@@ -16,6 +16,7 @@ import {
   applyMissionAction,
   desiredToyEffects,
   inVehicle,
+  startDare,
   keepToyConsequences,
   pruneKeptToyEffects,
   applySurpriseAction,
@@ -133,7 +134,9 @@ export class LockationApp<S extends LockSession = LockSession> {
   private async apply(s: S, state: LockationState, list: PlannedConsequence[]): Promise<Applied> {
     const applied: { ok: boolean; error?: string }[] = new Array(list.length);
     const lines: string[] = [];
-    const lock = list.map((p, i) => [p, i] as const).filter(([p]) => p.consequence.type !== 'toy');
+    // F34 – a dare is not for Chaster: `finish` starts the mission
+    list.forEach((p, i) => { if (p.consequence.type === 'dare') applied[i] = { ok: true }; });
+    const lock = list.map((p, i) => [p, i] as const).filter(([p]) => p.consequence.type !== 'toy' && p.consequence.type !== 'dare');
     const toy = list.map((p, i) => [p, i] as const).filter(([p]) => p.consequence.type === 'toy');
     if (lock.length) {
       const r = await this.ports.applyConsequences(s, lock.map(([p]) => p));
@@ -210,6 +213,13 @@ export class LockationApp<S extends LockSession = LockSession> {
     const r: Applied = result.consequences.length ? await this.apply(s, result.state, result.consequences) : { applied: [], lines: [], paused: [] };
     const { applied, lines } = r;
     if (result.record) result.record.consequences = result.record.consequences.map((x, i) => ({ ...x, ok: applied[i]?.ok, error: applied[i]?.error }));
+    // F34 – a dare starts a mission (unless one is running)
+    const dare = result.consequences.find((c) => c.consequence.type === 'dare')?.consequence as { minutes?: number } | undefined;
+    if (dare) {
+      const d = startDare(s.config, result.state, dare.minutes, { ...this.ctx(s), evalId: `dare-${this.ports.now().toISOString()}` });
+      if (d) result = { ...result, state: d.state, events: [...result.events, ...d.events], notices: [...result.notices, ...d.notices] };
+      else lines.push('🎯 Dare skipped – a mission is running or there is no target.');
+    }
     // the wearer's own actions (peek, confirming the places) are logged as they are, also when sealed
     const entry = opts.plainLog ? buildLogEntry(kind, [...result.events, ...lines], result.consequences, result.record) : this.logEntry(s, kind, [...result.events, ...lines], result.consequences, result.record);
     if (entry) await this.ports.log(s, entry).catch(() => undefined);

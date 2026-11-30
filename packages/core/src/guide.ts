@@ -22,7 +22,7 @@ interface GuideTarget {
 export function missionTargetPlace(config: LockationConfig, state: LockationState) {
   const a = state.mission.active;
   if (!a) return undefined;
-  if (a.point) return { name: 'a secret spot', ...a.point };
+  if (a.point) return { ...a.point, name: a.point.name ?? 'a secret spot' };
   const z = config.zones.find((x) => x.id === a.zoneId);
   return z ? { name: z.name, lat: z.lat, lng: z.lng, radiusM: z.radiusM } : undefined;
 }

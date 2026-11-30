@@ -139,6 +139,10 @@ export interface SessionView {
       secretSpot?: boolean;
       /** Cost of "can't reach – new spot". */
       newTargetCost?: string;
+      /** F34 – a place from the map; stay there N minutes (since `arrivedAt`). */
+      mapPlace?: boolean;
+      stayMinutes?: number;
+      arrivedAt?: string;
       toyGuide?: { text: string; distance?: string };
     };
     /** Actions the current viewer may perform (keyholder: send / cancel, wearer: decline). */
@@ -671,7 +675,7 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
     const place = missionTargetPlace(config, state);
     const lastZone = state.mission.last ? config.zones.find((z) => z.id === state.mission.last!.zoneId) : undefined;
     // F32 – a secret spot guided by the toy stays hidden (seek); otherwise it is on the map
-    const hidden = !!a?.point && m.guideByToy && config.rules.toy.enabled;
+    const hidden = !!a?.point && !a.point.name && m.guideByToy && config.rules.toy.enabled;
     view.mission = {
       active:
         a && place
@@ -682,17 +686,18 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
               dueAt: a.dueAt,
               by: a.by,
               ...(hidden ? {} : { target: { lat: place.lat, lng: place.lng, radiusM: place.radiusM } }),
-              ...(a.point ? { secretSpot: true, newTargetCost: list(m.randomPoint.onNewTarget) } : {}),
+              ...(a.point && !a.point.name ? { secretSpot: true, newTargetCost: list(m.randomPoint.onNewTarget) } : {}),
+              ...(a.point?.placeId ? { mapPlace: true, ...(m.mapPlaces.stayMinutes ? { stayMinutes: m.mapPlaces.stayMinutes } : {}), ...(a.arrivedAt ? { arrivedAt: a.arrivedAt } : {}) } : {}),
               ...(m.guideByToy ? { toyGuide: guideStatus(config, state) } : {}),
             }
           : undefined,
       actions: allowedMissionActions(config, state, role, now, isSelfLock),
       declinesLeft: missionDeclinesLeft(config, state, now),
       leadMinutes: m.leadMinutes,
-      targets: role === 'keyholder' ? missionTargets(config).map((z) => ({ id: z.id, name: z.name })) : undefined,
+      targets: role === 'keyholder' ? [...missionTargets(config).map((z) => ({ id: z.id, name: z.name })), ...(m.mapPlaces.enabled ? m.mapPlaces.places.map((p) => ({ id: `place:${p.id}`, name: `🗺️ ${p.name}` })) : [])] : undefined,
       random: m.random.enabled,
       activeHours: m.random.activeHours.start === m.random.activeHours.end ? 'all day' : `${m.random.activeHours.start}–${m.random.activeHours.end}`,
-      last: state.mission.last ? { zoneName: state.mission.last.zoneId ? (lastZone?.name ?? 'a removed zone') : 'a secret spot', outcome: state.mission.last.outcome, at: state.mission.last.at } : undefined,
+      last: state.mission.last ? { zoneName: state.mission.last.zoneId ? (lastZone?.name ?? 'a removed zone') : (state.mission.last.name ?? 'a secret spot'), outcome: state.mission.last.outcome, at: state.mission.last.at } : undefined,
       stats: { succeeded: state.mission.succeeded, failed: state.mission.failed, declined: state.mission.declined },
     };
   }
@@ -770,7 +775,7 @@ export function computeMetadata(config: LockationConfig, state: LockationState, 
   } else if (holdZone && hold) {
     description = hold.mode === 'stay' ? `Stay in "${holdZone.name}" until ${formatLocalTime(new Date(hold.until), config.timezone)}` : `Wait in "${holdZone.name}" for the keyholder`;
   } else if (activeMission && missionZone) {
-    description = `Mission: be at ${activeMission.point ? 'the secret spot' : `"${missionZone.name}"`} by ${formatLocalTime(new Date(activeMission.dueAt), config.timezone)}`;
+    description = `Mission: be at ${activeMission.point && !activeMission.point.name ? 'the secret spot' : `"${missionZone.name}"`} by ${formatLocalTime(new Date(activeMission.dueAt), config.timezone)}`;
   } else if (deadline) {
     const due = formatLocalTime(deadline, config.timezone);
     description = overdue ? (live ? 'Required location overdue!' : 'Check-in overdue!') : live ? `Be in a required zone by ${due}` : `Next check-in due ${due}`;
