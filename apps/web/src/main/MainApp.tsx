@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { LeafletMap, ZONE_COLORS, type MapCircle, type MapPoint } from '../components/LeafletMap.js';
 import { ApiError, type Backend } from '../lib/backend.js';
 import { GeoError, geolocationGranted, getFix, watchFix } from '../lib/geolocation.js';
-import { formatCountdown, useNow } from '../lib/time-ui.js';
+import { clockTime, formatCountdown, useNow } from '../lib/time-ui.js';
 import { isEmbedded } from '../lib/hash.js';
 import { downloadSettingsFile, SETTINGS_FILE_NAME } from '../lib/settings-file.js';
 import type { MockBackend } from '../lib/mock-backend.js';
@@ -603,6 +603,15 @@ function ResultCard({ record }: { record: CheckinRecord }) {
   );
 }
 
+/** "2 h 10 min", "1 d 3 h". */
+function fmtSkip(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  const d = Math.floor(m / 1440);
+  const h = Math.floor((m % 1440) / 60);
+  const mm = m % 60;
+  return [d ? `${d} d` : '', h ? `${h} h` : '', mm || (!d && !h) ? `${mm} min` : ''].filter(Boolean).join(' ');
+}
+
 function DemoBar({
   mock,
   role,
@@ -623,13 +632,25 @@ function DemoBar({
   trackingOn: boolean;
 }) {
   const [showLog, setShowLog] = useState(false);
+  const [skipping, setSkipping] = useState(false);
+  const controls = mock.controls;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const skip = async (minutes: number) => {
+    setSkipping(true);
+    try {
+      await mock.skipTime(minutes);
+    } finally {
+      setSkipping(false);
+      onChange();
+    }
+  };
   return (
     <div>
       <div class="demo-bar">
         <strong>DEMO</strong>
         <span>no Chaster account needed – data stays in this browser</span>
         <span class="grow" />
-        <button onClick={() => { mock.setRole(role === 'wearer' ? 'keyholder' : 'wearer'); onChange(); }}>{role === 'wearer' ? '🔑 View as keyholder' : '🔒 View as wearer'}</button>
+        {!controls.selfLock && <button onClick={() => { mock.setRole(role === 'wearer' ? 'keyholder' : 'wearer'); onChange(); }}>{role === 'wearer' ? '🔑 View as keyholder' : '🔒 View as wearer'}</button>}
         {simulating && <button onClick={onClearSim}>📍 Use real GPS</button>}
         {trackingOn && role === 'wearer' && (
           <button onClick={onToggleClickSends} aria-pressed={clickSends} data-testid="demo-click-sends" title="What a click on the map does">
@@ -648,6 +669,32 @@ function DemoBar({
         </button>
         <a class="btn" href={`config.html${location.search}`}>⚙️ Edit config</a>
         <button onClick={() => setShowLog((s) => !s)}>📜 {showLog ? 'Hide' : 'Show'} Chaster log</button>
+      </div>
+      <div class="demo-bar" data-testid="demo-controls">
+        <label class="check" title="A self-lock has no keyholder: the wearer configures the lock; keyholder-only actions don't exist">
+          <input type="checkbox" checked={controls.selfLock} data-testid="demo-self-lock" onChange={(e) => { mock.setSelfLock((e.target as HTMLInputElement).checked); onChange(); }} />
+          Self-lock
+        </label>
+        <span>
+          ⏰ Timer {controls.lockEndsAt ? <>ends <strong>{clockTime(controls.lockEndsAt, tz, controls.now.getTime())}</strong></> : 'none'}
+        </span>
+        <button onClick={() => { mock.setTimerEnd(0); onChange(); }} data-testid="demo-timer-now" title="Chaster's timer runs out now (e.g. starts the key hunt)">ends now</button>
+        <button onClick={() => { mock.setTimerEnd(60); onChange(); }}>in 1 h</button>
+        {controls.lockEndsAt && <button onClick={() => { mock.setTimerEnd(undefined); onChange(); }}>no timer</button>}
+        <span class="grow" />
+        <span title="The demo clock (skipped time is simulated like the server's minute check)">
+          🕒 {clockTime(controls.now.toISOString(), tz, controls.now.getTime())}
+          {controls.offsetMs > 0 ? ` (+${fmtSkip(controls.offsetMs)})` : ''}
+        </span>
+        {[
+          [10, '+10 min'],
+          [60, '+1 h'],
+          [24 * 60, '+1 day'],
+        ].map(([m, label]) => (
+          <button key={m} disabled={skipping} data-testid={`demo-skip-${m}`} onClick={() => void skip(m as number)}>
+            ⏩ {label}
+          </button>
+        ))}
       </div>
       {showLog && (
         <div class="container">

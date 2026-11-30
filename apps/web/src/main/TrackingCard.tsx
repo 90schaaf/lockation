@@ -3,6 +3,7 @@ import type { SessionView, TrackingStatus } from '@lockation/core';
 import qrcode from 'qrcode-generator';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Backend, PairingResult } from '../lib/backend.js';
+import { appNow } from '../lib/clock.js';
 import { clockTime, formatCountdown, useNow } from '../lib/time-ui.js';
 
 export const OWNTRACKS_IOS = 'https://apps.apple.com/app/owntracks/id692424691';
@@ -26,7 +27,7 @@ const MODE_NAME = { move: 'Move', significant: 'Significant' } as const;
 
 const ago = (iso?: string) => {
   if (!iso) return 'never';
-  const m = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  const m = Math.round((appNow() - Date.parse(iso)) / 60_000);
   if (m < 1) return 'just now';
   if (m < 60) return `${m} min ago`;
   const h = Math.round(m / 60);

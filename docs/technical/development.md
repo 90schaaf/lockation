@@ -22,6 +22,13 @@ location there (like OwnTracks, including the manual-send setup confirmation; th
 demo bar button *🖱 Map click* switches between "send location" and "only set position" (then the click only sets the
 position for the next check-in or *Demo: send as background update*).
 
+**Demo controls** (second row of the demo bar):
+- **Self-lock** – turns the demo lock into a self-lock (no keyholder; the wearer owns the settings – closed while sealed).
+- **⏰ Timer** – *ends now* / *in 1 h* / *no timer*: Chaster's timer end (e.g. starts a key hunt set to "timer end").
+- **⏩ +10 min / +1 h / +1 day** – skip time. The server's minute check runs at every due moment on the way, so
+  teasing, deadlines, missions, the intensity curve and mission goals behave as in a real lock. *Reset around me*
+  sets the clock back.
+
 **Random hunt route:** in the demo configuration (Hunt tab, *Random route* enabled) **🎲 Draw a new route (demo)** restarts the
 demo hunt with a newly drawn route (from the saved settings) and shows it. Real locks have no such button – the route is
 drawn once and stays fixed.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 (demo controls)
+
+- **Demo controls:** self-lock switch, Chaster timer end (now / in 1 h / none) and ⏩ skip time (+10 min / +1 h /
+  +1 day, the simulated cron runs at every due time on the way); the page clock follows the demo clock.
+
 ## 2026-11-30 (mission goals)
 
 - **Mission goals:** `rules.mission.goals` – at least / at most this many accomplished missions per day, week and lock.

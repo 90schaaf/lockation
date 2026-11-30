@@ -891,7 +891,18 @@ keyholder), resets the demo around the current position, links to the config pag
 history. Positions: real GPS, or a **map click as fake GPS**; with tracking on, a toggle makes map clicks send fake
 background locations (a click inside a zone is a normal map click where zones aren't selectable).
 
+**Demo controls** (second row of the demo bar, added 2026-11-30):
+- **Self-lock** switch: the demo lock becomes a self-lock (`isSelfLock`) – no keyholder view, keyholder-only actions are
+  gone, "keyholder starts" becomes "timer end", and the settings page belongs to the wearer (blocked while sealed,
+  like the worker).
+- **⏰ Timer:** "ends now" / "in 1 h" / "no timer" – Chaster's `lock.endDate` (`lockEndsAt`, e.g. the key hunt's start).
+- **⏩ Skip time** (+10 min, +1 h, +1 day): the demo clock moves forward; the simulated cron runs at every due time on
+  the way (`nextDueAt`, at least one minute apart), so teasing sessions, deadlines, mission goals, … happen as in a real
+  lock. The page clock (`lib/clock.ts`) follows, locations are stamped on the demo clock. "Reset around me" sets the
+  clock back to real time.
+
 AC: 1. Demo works without Chaster and worker. 2. Map clicks produce check-ins / background locations through the same engine.
+3. Skipping time runs every due cron step in between.
 
 ### F9 – Privacy
 

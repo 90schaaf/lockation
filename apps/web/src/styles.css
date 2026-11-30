@@ -97,6 +97,8 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: flex; flex-directio
 .countdown { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .demo-bar { background: var(--accent); color: var(--accent-text); padding: 8px 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 0.9rem; }
 .demo-bar button, .demo-bar .btn { padding: 4px 10px; font-size: inherit; line-height: 1.45; border-radius: 10px; }
+.demo-bar + .demo-bar { padding-top: 0; }
+.demo-bar label.check { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
 /* The tab bar itself may scroll horizontally (swipe) when the tabs don't fit. */
 .tabs { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; padding-bottom: 4px; max-width: 100%; }
 .tabs button { flex: none; white-space: nowrap; }
