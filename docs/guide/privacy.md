@@ -7,6 +7,7 @@
 | Which zones you were in, accuracy, result, consequences | ✅ | ✅ |
 | Coordinates of each check-in (visible to keyholder) | ❌ | ✅ |
 | Last accepted position (needed for speed and travel checks; never shown) | rounded to ~110 m | exact |
+| Movement detection point (walking distance, vehicle detection – only with travel rules or toys with background tracking; one point, never shown) | exact | exact |
 | Background tracking: every location update | evaluated, then discarded – only zone changes and consequences are kept | as left, plus coordinates of recorded events |
 
 - The wearer can switch from *exact* to *zones only* at any time on the check-in page. Existing

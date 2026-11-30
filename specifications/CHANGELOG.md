@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 (privacy decision)
+
+- **F9 / F5:** the movement detection point (`travel.motion.anchor` / `candidate`) stays exact also with "zones only"
+  (decision by the project owner); spec, data model and the privacy guide say so.
+
 ## 2026-11-30 (demo controls)
 
 - **Demo controls:** self-lock switch, Chaster timer end (now / in 1 h / none) and ⏩ skip time (+10 min / +1 h /
