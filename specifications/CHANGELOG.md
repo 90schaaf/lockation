@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 (F35 give-up)
+
+- **Key hunt – giving up:** `keyHunt.wearerCanGiveUp` (default on): the wearer may give up the running hunt; it counts as
+  failed (`onFail`) and no longer blocks unlocking. `/api/keyhunt` action `giveUp`.
+
 ## 2026-11-30 (F35)
 
 - **Key hunt (F35):** `config.keyHunt` – unlocking blocked until the key is found; start at the timer end / after N h / at

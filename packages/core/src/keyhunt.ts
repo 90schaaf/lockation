@@ -3,7 +3,8 @@
  * appears when Chaster's timer runs out (or after N hours, at a time, at a random time, or when the keyholder starts it).
  * The target is a random zone, a random point (snapped to a map place in range) or a map place; it is revealed by a
  * shrinking circle, the distance, the direction, the toy (hot / cold) or hints. Time limit with a penalty and a new
- * target, "can't reach – new target" at a cost, optional verification picture on arrival, a night window.
+ * target, "can't reach – new target" at a cost, optional verification picture on arrival, a night window. The wearer may
+ * give up (counts as failed: the `onFail` consequences; unlocking is no longer blocked).
  */
 import type { LockationConfig } from './config.js';
 import { describeConsequence } from './consequences.js';
@@ -12,7 +13,7 @@ import { distanceBand, haversineM, isInside } from './geo.js';
 import type { LockationState } from './state.js';
 import { adjustForQuietHours, formatLocalTime, HOUR, isInQuietHours, MINUTE } from './time.js';
 
-export type KeyHuntAction = 'start' | 'newTarget';
+export type KeyHuntAction = 'start' | 'newTarget' | 'giveUp';
 export class KeyHuntError extends Error {}
 
 type Target = NonNullable<LockationState['keyHunt']['target']>;
@@ -209,13 +210,14 @@ export function evalKeyHuntFix(config: LockationConfig, state: LockationState, f
   else if (K.reveal === 'hints') k.lastHint = `${k.target.name ? `At a place called "${k.target.name}" – ` : ''}${distanceBand(dist)} away`;
 }
 
-/** Keyholder: start now (not on self-locks); wearer: can't reach – new target (at a cost). */
+/** Keyholder: start now (not on self-locks); wearer: can't reach – new target (at a cost), give up (counts as failed). */
 export function allowedKeyHuntActions(config: LockationConfig, state: LockationState, role: 'wearer' | 'keyholder', selfLock: boolean): KeyHuntAction[] {
   const K = config.keyHunt;
   if (!K.enabled) return [];
   const out: KeyHuntAction[] = [];
   if (role === 'keyholder' && !selfLock && state.keyHunt.status === 'waiting') out.push('start');
   if (role === 'wearer' && state.keyHunt.status === 'active' && K.reroll.allowed) out.push('newTarget');
+  if (role === 'wearer' && state.keyHunt.status === 'active' && K.wearerCanGiveUp) out.push('giveUp');
   return out;
 }
 
@@ -223,6 +225,21 @@ export function applyKeyHuntAction(config: LockationConfig, state: LockationStat
   if (!allowedKeyHuntActions(config, state, role, selfLock).includes(action)) throw new KeyHuntError(`The ${role} cannot do that now.`);
   if (action === 'start') {
     begin(config, state, ctx, plan, 'started by the keyholder');
+    return;
+  }
+  if (action === 'giveUp') {
+    const K = config.keyHunt;
+    const k = state.keyHunt;
+    k.status = 'givenUp';
+    k.givenUpAt = ctx.now.toISOString();
+    k.failures += 1;
+    k.dueAt = undefined;
+    k.lastHint = undefined;
+    state.toy.guide = undefined;
+    const what = K.onFail.length ? `: ${K.onFail.map(describeConsequence).join(', ')}` : '';
+    plan.add('keyHunt.onFail', K.onFail, 1, ':giveup');
+    plan.event(`🏳 The wearer gave up the key hunt – it counts as failed${what}. Unlocking is no longer blocked by it.`);
+    plan.notify({ audience: 'keyholder', kind: 'hunt', title: 'Lockation: key hunt given up', message: `The wearer gave up the key hunt (counts as failed${what ? ` – ${K.onFail.map(describeConsequence).join(', ')}` : ''}).`, priority: 'default', key: 'keyhunt:giveup' });
     return;
   }
   const t = drawKeyTarget(config, state, ctx.rng ?? Math.random);
@@ -234,9 +251,9 @@ export function applyKeyHuntAction(config: LockationConfig, state: LockationStat
   plan.notify({ audience: 'keyholder', kind: 'hunt', title: 'Lockation: key moved', message: "The wearer couldn't reach the key and asked for a new place.", priority: 'default', key: `keyhunt:reroll:${ctx.now.toISOString()}` });
 }
 
-/** The key hunt blocks unlocking until the key is found. */
+/** The key hunt blocks unlocking until the key is found (or the wearer gave up). */
 export function keyHuntBlocks(config: LockationConfig, state: LockationState): string | undefined {
-  if (!config.keyHunt.enabled || state.keyHunt.status === 'found') return undefined;
+  if (!config.keyHunt.enabled || state.keyHunt.status === 'found' || state.keyHunt.status === 'givenUp') return undefined;
   return state.keyHunt.status === 'active' ? 'The key has not been found yet (key hunt).' : 'The key hunt has not started yet – the key must be found before unlocking.';
 }
 

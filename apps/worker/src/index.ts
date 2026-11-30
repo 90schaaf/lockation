@@ -21,7 +21,7 @@ const bodies = {
   privacy: z.object({ mainToken: z.string().min(1), coordinates: z.literal('zone_only') }),
   configGet: z.object({ configToken: z.string().min(1) }),
   configSave: z.object({ configToken: z.string().min(1), config: z.unknown(), scenarios: z.unknown().optional() }),
-  keyHunt: z.object({ mainToken: z.string().min(1), action: z.enum(['start', 'newTarget']) }),
+  keyHunt: z.object({ mainToken: z.string().min(1), action: z.enum(['start', 'newTarget', 'giveUp']) }),
   seal: z.object({ mainToken: z.string().min(1), action: z.enum(['confirmPlaces', 'peek']) }),
   scenario: z.object({
     mainToken: z.string().min(1),

@@ -1,4 +1,4 @@
-import type { SessionView } from '@lockation/core';
+import type { KeyHuntAction, SessionView } from '@lockation/core';
 import { useState } from 'preact/hooks';
 import type { Backend } from '../lib/backend.js';
 import { clockTime, formatCountdown, useNow } from '../lib/time-ui.js';
@@ -8,7 +8,7 @@ export function KeyHuntCard({ view, backend, onView, onError }: { view: SessionV
   const K = view.keyHunt!;
   const now = useNow();
   const [busy, setBusy] = useState(false);
-  const act = async (action: 'start' | 'newTarget') => {
+  const act = async (action: KeyHuntAction) => {
     setBusy(true);
     try {
       onView(await backend.keyHuntAction(action));
@@ -23,7 +23,7 @@ export function KeyHuntCard({ view, backend, onView, onError }: { view: SessionV
     <div class={`card${K.status === 'active' ? ' mission-active' : ''}`} data-testid="keyhunt-card">
       <h2>
         🔑 Key hunt{' '}
-        {K.status === 'found' ? <span class="badge ok">found</span> : K.status === 'active' && K.dueAt ? <span class={`badge ${left < 10 * 60_000 ? 'bad' : 'warn'}`}>{left > 0 ? formatCountdown(left) : 'time is up'}</span> : null}
+        {K.status === 'found' ? <span class="badge ok">found</span> : K.status === 'givenUp' ? <span class="badge bad">given up</span> : K.status === 'active' && K.dueAt ? <span class={`badge ${left < 10 * 60_000 ? 'bad' : 'warn'}`}>{left > 0 ? formatCountdown(left) : 'time is up'}</span> : null}
       </h2>
       {K.status === 'waiting' && (
         <p style={{ margin: 0 }}>
@@ -42,6 +42,11 @@ export function KeyHuntCard({ view, backend, onView, onError }: { view: SessionV
         </>
       )}
       {K.status === 'found' && <p style={{ margin: 0 }}>The key was found{K.foundAt ? ` at ${clockTime(K.foundAt, view.timezone, now)}` : ''} – unlocking is possible.</p>}
+      {K.status === 'givenUp' && (
+        <p style={{ margin: 0 }} data-testid="keyhunt-given-up">
+          The key hunt was given up{K.givenUpAt ? ` at ${clockTime(K.givenUpAt, view.timezone, now)}` : ''} – it counted as failed. It no longer blocks unlocking.
+        </p>
+      )}
       <div class="row">
         {K.actions.includes('start') && (
           <button class="primary" disabled={busy} data-testid="keyhunt-start" onClick={() => confirm('Start the key hunt now?') && act('start')}>
@@ -55,6 +60,18 @@ export function KeyHuntCard({ view, backend, onView, onError }: { view: SessionV
             onClick={() => confirm(`Can't reach the key's place? It moves somewhere else.${K.rerollCost !== 'nothing' ? `\n\nThis costs: ${K.rerollCost}.` : ''}`) && act('newTarget')}
           >
             🔄 Can't reach it – move the key{K.rerollCost !== 'nothing' ? ` (${K.rerollCost})` : ''}
+          </button>
+        )}
+        {K.actions.includes('giveUp') && (
+          <button
+            class="danger"
+            disabled={busy}
+            data-testid="keyhunt-give-up"
+            onClick={() => confirm(`Give up the key hunt? It counts as failed.${K.giveUpCost !== 'nothing' ? `
+
+This costs: ${K.giveUpCost}.` : ''}`) && act('giveUp')}
+          >
+            🏳 Give up{K.giveUpCost !== 'nothing' ? ` (${K.giveUpCost})` : ''}
           </button>
         )}
       </div>

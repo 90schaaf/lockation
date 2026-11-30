@@ -101,7 +101,7 @@ export interface SessionView {
   };
   /** F35 – the key hunt. */
   keyHunt?: {
-    status: 'waiting' | 'active' | 'found';
+    status: 'waiting' | 'active' | 'found' | 'givenUp';
     /** Waiting: when it starts ("timerEnd": when the timer runs out; "keyholder": when started). */
     starts: string;
     startAt?: string;
@@ -113,7 +113,10 @@ export interface SessionView {
     target?: { lat: number; lng: number; radiusM: number; name?: string };
     actions: KeyHuntAction[];
     rerollCost: string;
+    /** What giving up costs (the "not found" consequences). */
+    giveUpCost: string;
     foundAt?: string;
+    givenUpAt?: string;
   };
   /** F33 – the intensity curve (not shown to the wearer of a sealed lock). */
   escalation?: { level: number; max: number; percent: number };
@@ -547,7 +550,9 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
       ...(role === 'keyholder' && !isSelfLock && k.target && k.status !== 'waiting' ? { target: { lat: k.target.lat, lng: k.target.lng, radiusM: k.target.radiusM, ...(k.target.name ? { name: k.target.name } : {}) } } : {}),
       actions: allowedKeyHuntActions(config, state, role, isSelfLock),
       rerollCost: list(K.reroll.cost),
+      giveUpCost: list(K.onFail),
       ...(k.foundAt ? { foundAt: k.foundAt } : {}),
+      ...(k.givenUpAt ? { givenUpAt: k.givenUpAt } : {}),
     };
     view.rules.push({
       rule: 'keyHunt',
@@ -557,6 +562,7 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
         `The key is ${K.target.source === 'zones' ? 'in one of the zones' : `${K.target.minKm}–${K.target.maxKm} km from ${K.target.from === 'home' ? 'home' : 'where you are'}`} – ${K.reveal === 'circle' ? 'a circle on the map shrinks around it' : K.reveal === 'toy' ? 'your toy guides you' : K.reveal === 'distance' ? 'you see the distance' : K.reveal === 'direction' ? 'you see the direction' : 'follow the hints'}.`,
         ...(K.timeLimitMinutes ? [`Find it within ${K.timeLimitMinutes} min – otherwise ${list(K.onFail)}${K.newTargetOnFail ? ' and it moves' : ''}.`] : []),
         ...(K.reroll.allowed ? [`Can't reach it? A new place: ${list(K.reroll.cost)}.`] : []),
+        ...(K.wearerCanGiveUp ? [`You may give up the hunt – it counts as failed: ${list(K.onFail)}.`] : []),
       ],
     });
   }

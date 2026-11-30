@@ -103,5 +103,7 @@ Settings page → **🔑 Key hunt**.
   the direction, hints, or the toy (hot / cold).
 - **Time limit** (optional): not found in time → the penalty, and the key moves (new time limit). "Can't reach it" moves
   the key at the cost you set. Optional verification picture on arrival.
+- **Giving up** (on by default): the wearer may give up a running hunt with **🏳 Give up**. It counts as failed – the
+  "not found" penalty applies – and the hunt no longer blocks unlocking.
 - The keyholder (not on self-locks) sees the key's place on the map; the wearer never does. When the key is found, the
   blocker goes and the keyholder is told.

@@ -9,6 +9,7 @@ import {
   type CheckinRecord,
   type Fix,
   type HuntAction,
+  type KeyHuntAction,
   type MissionAction,
   parseScenarios,
   type Scenario,
@@ -218,7 +219,7 @@ export class LockationService {
   }
 
   /** F35 – keyholder starts the key hunt; wearer asks for a new target. */
-  async keyHuntAction(mainToken: string, action: 'start' | 'newTarget'): Promise<SessionView> {
+  async keyHuntAction(mainToken: string, action: KeyHuntAction): Promise<SessionView> {
     const r = await this.resolve(mainToken);
     return this.app.keyHuntAction(r, r.role, action);
   }

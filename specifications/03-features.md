@@ -686,7 +686,7 @@ categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
 `config.keyHunt {enabled, start {mode: "timerEnd" | "after" | "at" | "random" | "keyholder", afterHours?, at?,
 randomFromHours?, randomToHours?}, target {source: "zones" | "random" | "mapPlaces", zoneIds?, minKm, maxKm, from:
 "home" | "position"}, reveal: "circle" | "distance" | "direction" | "toy" | "hints", circle {startM, endM, shrinkMinutes},
-timeLimitMinutes?, onFail, newTargetOnFail, picture, reroll {allowed, cost}, night {start, end}}`.
+timeLimitMinutes?, onFail, newTargetOnFail, picture, reroll {allowed, cost}, wearerCanGiveUp, night {start, end}}`.
 
 - **Unlocking is blocked** (`reasonsPreventingUnlocking`) from the lock start until the key is found.
 - **Start:** when Chaster's timer runs out (`endDate` / `isReadyToUnlock`), after N hours, at a fixed time, at a random
@@ -696,13 +696,16 @@ timeLimitMinutes?, onFail, newTargetOnFail, picture, reroll {allowed, cost}, nig
 - **Reveal:** a circle that shrinks over time (default), distance only, direction, hot / cold with toys (F32), or hints.
 - **Failure:** after the time limit `onFail` (e.g. +2 h) and optionally a new target. "Can't reach – new target" with
   `reroll.cost`. Optional verification picture on arrival. Maximum distance and the night window protect the wearer.
+- **Giving up** (`wearerCanGiveUp`, default on – like the scavenger hunt): the wearer may give up the running hunt. It
+  counts as failed: `onFail` is applied once, the hunt ends (`givenUp`) and no longer blocks unlocking; the keyholder
+  is told. Not before the hunt has started.
 - The key hunt ends the lock's Lockation part: once found, the blocker is removed and the keyholder is notified.
 - Implementation: `keyhunt.ts`; extra settings `target.homeZoneId?`, `radiusM` (50), `toyGuide` (reveal toy, F32),
   night default 22:00–07:00, circle 2000 → 150 m in 60 min (centre offset from the key, moving onto it as it shrinks).
-  State `keyHunt {status waiting|active|found, startAt?, startedAt?, target?, targetAt?, circleOffset?, dueAt?,
-  lastHint?, failures, rerolls, foundAt?}` – distance / direction / hints are computed at each location (no position
+  State `keyHunt {status waiting|active|found|givenUp, startAt?, startedAt?, target?, targetAt?, circleOffset?, dueAt?,
+  lastHint?, failures, rerolls, foundAt?, givenUpAt?}` – distance / direction / hints are computed at each location (no position
   kept). The timer end comes from Chaster's `lock.endDate` (`EvalContext.lock.endsAt`); "keyholder" on a self-lock
-  starts at the timer end. `/api/keyhunt {action: start | newTarget}`; the keyholder (not on self-locks) sees the key
+  starts at the timer end. `/api/keyhunt {action: start | newTarget | giveUp}`; the keyholder (not on self-locks) sees the key
   on the map. The key hunt is lock-wide (kept with scenarios).
 
 ---
