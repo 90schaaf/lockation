@@ -1,4 +1,5 @@
 /** F13 – demo backend: runs the real rule engine in the browser, persisted in localStorage. */
+import { setClockOffset } from './clock.js';
 import {
   parseScenarios,
   type Scenario,
@@ -11,6 +12,9 @@ import {
   type Fix,
   type HuntAction,
   type KeyHuntAction,
+  nextDueAt,
+  type SessionView,
+  settingsOpenForWearer,
   type MissionAction,
   type SurpriseAction,
   huntRoute,
@@ -46,6 +50,12 @@ export interface DemoStore {
   toyReal?: boolean;
   /** F28 – the demo's scenarios (the worker keeps them in D1). */
   scenarios?: unknown[];
+  /** Demo controls: the lock is a self-lock (no keyholder). */
+  selfLock?: boolean;
+  /** Demo controls: when Chaster's timer ends (key hunt "timer end"). */
+  lockEndsAt?: string;
+  /** Demo controls: how far the demo clock is ahead of real time ("⏩ skip time"). */
+  timeOffsetMs?: number;
 }
 
 const KEY = 'lockation-demo-v1';
@@ -246,12 +256,16 @@ export class MockBackend implements Backend {
   readonly builder: boolean;
   private app: LockationApp<DemoSession>;
 
+  /** Demo controls: the demo clock is this far ahead of real time. */
+  private offset = 0;
+
   constructor(
     private storage: StorageLike = window.localStorage,
-    private now: () => Date = () => new Date(),
+    private realNow: () => Date = () => new Date(),
     opts: { builder?: boolean } = {},
   ) {
     this.builder = !!opts.builder;
+    if (!this.builder) this.setOffset(this.load().timeOffsetMs ?? 0);
     const self = this;
     this.app = new LockationApp<DemoSession>({
       now: () => self.now(),
@@ -307,6 +321,16 @@ export class MockBackend implements Backend {
     });
   }
 
+  /** The demo clock: real time plus the skipped time. */
+  private now(): Date {
+    return new Date(this.realNow().getTime() + this.offset);
+  }
+
+  private setOffset(ms: number) {
+    this.offset = Math.max(0, ms);
+    setClockOffset(this.offset);
+  }
+
   load(): DemoStore {
     try {
       const raw = this.storage.getItem(this.key);
@@ -327,7 +351,62 @@ export class MockBackend implements Backend {
 
   reset(center?: { lat: number; lng: number }) {
     if (this.builder) return this.save(emptyStore());
-    this.save({ config: demoConfig(center), scenarios: demoScenarios(center), history: [], log: [], role: this.load().role });
+    const role = this.load().role;
+    this.setOffset(0);
+    this.save({ config: demoConfig(center), scenarios: demoScenarios(center), history: [], log: [], role });
+  }
+
+  // ---------- demo controls ----------
+
+  /** Self-lock, timer end and the demo clock. */
+  get controls(): { selfLock: boolean; lockEndsAt?: string; offsetMs: number; now: Date } {
+    const s = this.load();
+    return { selfLock: !!s.selfLock, ...(s.lockEndsAt ? { lockEndsAt: s.lockEndsAt } : {}), offsetMs: this.offset, now: this.now() };
+  }
+
+  /** A self-lock has no keyholder: the demo then always shows the wearer. */
+  setSelfLock(on: boolean) {
+    const s = this.load();
+    s.selfLock = on;
+    if (on) s.role = 'wearer';
+    this.save(s);
+  }
+
+  /** When Chaster's timer ends (undefined = no timer); `minutesFromNow` 0 = now. */
+  setTimerEnd(minutesFromNow: number | undefined) {
+    const s = this.load();
+    if (minutesFromNow === undefined) delete s.lockEndsAt;
+    else s.lockEndsAt = new Date(this.now().getTime() + minutesFromNow * 60_000).toISOString();
+    this.save(s);
+  }
+
+  /**
+   * Skip time: moves the demo clock forward and runs the cron at every due time on the way (like the worker's minute
+   * cron would), so nothing in between is lost – teasing sessions, deadlines, a day's mission goal, ….
+   */
+  async skipTime(minutes: number): Promise<SessionView> {
+    return this.run(async () => {
+      const target = this.now().getTime() + minutes * 60_000;
+      for (let i = 0; i < 1000; i++) {
+        const d = this.demoSession(this.load());
+        const cur = this.now().getTime();
+        const due = d.state ? nextDueAt(d.config, d.state, this.now())?.getTime() : undefined;
+        const step = due === undefined || due > target ? target : Math.max(due, cur + 60_000);
+        this.setOffset(this.offset + (Math.min(step, target) - cur));
+        const s = this.load();
+        s.timeOffsetMs = this.offset;
+        this.save(s);
+        await this.session_();
+        if (step >= target) break;
+      }
+      const d = await this.session_();
+      return this.app.view(d, d.store.role);
+    });
+  }
+
+  /** Fixes carry real time – on the demo clock they are taken "now". */
+  private shift(fix: Fix): Fix {
+    return this.offset ? { ...fix, timestamp: fix.timestamp + this.offset } : fix;
   }
 
   setRole(role: Role) {
@@ -368,7 +447,7 @@ export class MockBackend implements Backend {
     return this.run(async () => {
       const d = await this.session_();
       if (d.store.role !== 'wearer') throw new AppError(403, 'not_wearer', 'Only the wearer can check in (switch role in the demo bar).');
-      return this.app.checkin(d, d.store.role, fix, purpose);
+      return this.app.checkin(d, d.store.role, this.shift(fix), purpose);
     });
   }
 
@@ -381,10 +460,11 @@ export class MockBackend implements Backend {
   private demoSession(store: DemoStore, config = parseConfigOrDefault(store.config), scenarios = this.scenariosOf(store)): DemoSession {
     const raw = store.state;
     const probe = raw ? loadState(raw, config, this.now(), this.now()) : initialState(config, this.now());
-    if (!config.scenarios.enabled && !config.seal.enabled && !config.escalation.enabled) return { sessionId: 'demo', config, state: probe, isSelfLock: false, locked: true, store };
-    const effective = effectiveConfig(config, scenarios, probe, false);
+    const lock = { isSelfLock: !!store.selfLock, locked: true, ...(store.lockEndsAt ? { lockEndsAt: store.lockEndsAt } : {}) };
+    if (!config.scenarios.enabled && !config.seal.enabled && !config.escalation.enabled) return { sessionId: 'demo', config, state: probe, ...lock, store };
+    const effective = effectiveConfig(config, scenarios, probe, !!store.selfLock);
     const state = raw ? loadState(raw, effective, this.now(), this.now()) : initialState(effective, this.now());
-    return { sessionId: 'demo', config: effective, globalConfig: config, scenarios, state, isSelfLock: false, locked: true, store };
+    return { sessionId: 'demo', config: effective, globalConfig: config, scenarios, state, ...lock, store };
   }
 
   private scenariosOf(store: DemoStore): Scenario[] {
@@ -396,7 +476,13 @@ export class MockBackend implements Backend {
 
   async configGet() {
     const s = this.load();
-    return { config: parseConfigOrDefault(s.config), scenarios: this.scenariosOf(s), role: 'keyholder' as const, sessionId: s.state && !this.builder ? 'demo' : null };
+    const config = parseConfigOrDefault(s.config);
+    const running = !!s.state && !this.builder;
+    const role = s.selfLock && !this.builder ? ('wearer' as const) : ('keyholder' as const);
+    if (role === 'wearer' && running && s.state && !settingsOpenForWearer(config, loadState(s.state, config, this.now(), this.now()), this.now())) {
+      throw new ApiError(403, 'sealed', 'The rules of this lock are sealed. Peek at them on the lock page (if allowed).');
+    }
+    return { config, scenarios: this.scenariosOf(s), role, sessionId: running ? 'demo' : null };
   }
 
   async keyHuntAction(action: KeyHuntAction) {
@@ -426,6 +512,8 @@ export class MockBackend implements Backend {
       if (!parsed.ok) throw new AppError(400, 'invalid_config', 'The configuration is invalid.', parsed.issues);
       const store = this.load();
       const before = parseConfigOrDefault(store.config);
+      // like the worker: the wearer of a sealed running self-lock cannot change the rules (a peek only shows them)
+      if (store.selfLock && store.state && !this.builder && before.seal.enabled) throw new AppError(403, 'sealed', 'The rules of this lock are sealed – they cannot be changed during the lock.');
       LockationApp.checkSave(before, parsed.config, false); // the demo lock may switch privacy freely
       const was = store.state && !this.builder ? this.demoSession(store, before) : undefined;
       if (scenarios) {
@@ -589,7 +677,7 @@ export class MockBackend implements Backend {
   /** Demo only: pretend OwnTracks sent this position (like tapping ↑ in the app, which also completes the setup). */
   async track(fix: Fix, opts: { ignoreSpeed?: boolean } = {}) {
     const d = await this.session_();
-    const { results } = await this.app.tracked(d, [{ fix, manual: true }], { ignoreSpeed: opts.ignoreSpeed });
+    const { results } = await this.app.tracked(d, [{ fix: this.shift(fix), manual: true }], { ignoreSpeed: opts.ignoreSpeed });
     const record: CheckinRecord = results[0]!.record;
     return { record, view: await this.app.view(d, d.store.role) };
   }

@@ -169,9 +169,15 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     return (
       <div class="container">
         <div class="card error">{loadError}</div>
-        <div class="card small">
-          Not opened from Chaster? Try the <a href="?demo">demo configuration</a>, or <a href="?builder">build a scenario file</a>.
-        </div>
+        {backend.demo ? (
+          <div class="card small">
+            <a class="btn" href={`index.html${location.search}`}>← Back to the demo lock</a>
+          </div>
+        ) : (
+          <div class="card small">
+            Not opened from Chaster? Try the <a href="?demo">demo configuration</a>, or <a href="?builder">build a scenario file</a>.
+          </div>
+        )}
       </div>
     );
   }

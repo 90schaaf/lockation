@@ -1,11 +1,12 @@
 /** Small time helpers shared by the check-in page components. */
 import { useEffect, useState } from 'preact/hooks';
+import { appNow } from './clock.js';
 
 /** Re-renders every `intervalMs` and returns the current time (ms). */
 export function useNow(intervalMs = 1000) {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => appNow());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    const t = setInterval(() => setNow(appNow()), intervalMs);
     return () => clearInterval(t);
   }, [intervalMs]);
   return now;
@@ -26,7 +27,7 @@ export function formatCountdown(ms: number): string {
 }
 
 /** Clock time in the lock's timezone, with weekday if not today. */
-export function clockTime(iso: string, tz: string, now = Date.now()): string {
+export function clockTime(iso: string, tz: string, now = appNow()): string {
   const d = new Date(iso);
   const sameDay = new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(d) === new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(new Date(now));
   return new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: '2-digit', minute: '2-digit', ...(sameDay ? {} : { weekday: 'short' }) }).format(d);
