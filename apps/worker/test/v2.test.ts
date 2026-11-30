@@ -302,6 +302,31 @@ describe('toys never run in a vehicle (F27)', () => {
   });
 });
 
+describe('random teasing (F30)', () => {
+  it('the cron starts a session on the connected toys, changes it and stops it at the end', async () => {
+    const cfgT = { ...config, rules: { toy: { enabled: true, tease: { enabled: true, everyMinutes: 15, minMinutes: 2, maxMinutes: 2, style: 'build' } } } };
+    fake.addSession('s1', cfgT as any);
+    const sent: string[] = [];
+    const ov = { ...o(), toyFetch: async (url: string) => (sent.push(url), new Response('OK')) };
+    await handleRequest(
+      new Request('https://worker.test/api/toy/connect', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io' }, body: JSON.stringify({ mainToken: 'wearer-token', webhookId: 'HOOKT', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 2 }) }),
+      env,
+      ov,
+    );
+    for (let m = 1; m <= 30; m++) {
+      now = at(m);
+      await runCron(env, ov, 40, { full: true });
+    }
+    const plays = sent.filter((u) => u.includes('cmd=play'));
+    expect(plays.length).toBeGreaterThanOrEqual(1);
+    expect(sent.slice(sent.indexOf(plays[0]!)).some((u) => u.includes('cmd=stop'))).toBe(true);
+    const log = fake.calls.filter((c) => c.path.endsWith('/logs/custom')).map((c) => c.body.description).join('\n');
+    expect(log).toContain('😈 Teasing session (2 min).');
+    expect(log).toContain('😈 Teasing session over.');
+    expect(log).not.toContain('HOOKT');
+  });
+});
+
 describe('sealed rules (F29)', () => {
   const sealed = {
     ...config,

@@ -132,6 +132,16 @@ export const LockationStateSchema = z.object({
       kept: z.record(KeptToyEffectSchema).default({}),
       /** Effects running now, per toy channel (renewed before they end by themselves). */
       running: z.record(RunningToyEffectSchema).default({}),
+      /** F30 – teasing: the next start, today's count, the running session. */
+      tease: z
+        .object({
+          nextAt: iso.optional(),
+          warnedFor: iso.optional(),
+          day: z.string().default(''),
+          count: z.number().int().default(0),
+          session: z.object({ id: z.string(), startedAt: iso, endsAt: iso, style: z.enum(['random', 'build', 'denial']) }).optional(),
+        })
+        .default({}),
     })
     .default({}),
   /** F26 – surprise zones: visits, last outcome and a running hold (stay / keyholder release). */

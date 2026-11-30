@@ -16,6 +16,7 @@ import {
   zonesWithRole,
 } from './config.js';
 import { scenarioDueTimes } from './scenarios.js';
+import { evalTease, teaseDueTimes, teaseEffect } from './tease.js';
 import { type DesiredToyEffect, type KeptToyEffect, targetsOverlap, type ToyConsequence } from './toys.js';
 import { appliesAt, type Consequence, describeConsequence, formatDuration, scaleConsequence } from './consequences.js';
 import { distanceBand, haversineM, isInside, roundCoord } from './geo.js';
@@ -1312,6 +1313,10 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
   }
 
   evalTravelRules(config, state, now, plan);
+  // F30 – teasing sessions
+  const te = evalTease(config, state, now, ctx.rng ?? Math.random);
+  for (const e of te.events) plan.event(e);
+  for (const n of te.notices) plan.notify(n);
   trackFreeze(state, plan.list.filter((p) => p.source !== 'freeze.expired'), now);
   return { state, consequences: plan.list, events: plan.events, notices: plan.finish() };
 }
@@ -1371,6 +1376,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
   for (const k of Object.values(state.toy.kept)) if (k.endsAt) push(Date.parse(k.endsAt));
   for (const x of travelDueTimes(config, state)) push(x);
   for (const x of scenarioDueTimes(config, state)) push(x);
+  for (const x of teaseDueTimes(config, state, now)) push(x);
   const m = config.rules.mission;
   if (m.enabled) {
     const a = state.mission.active;
@@ -1805,6 +1811,9 @@ export function applySurpriseAction(config: LockationConfig, prevState: Lockatio
 /** The "while inside" / "while outside the required zones" effects that should run now. */
 export function desiredToyEffects(config: LockationConfig, state: LockationState, now: Date): DesiredToyEffect[] {
   if (!config.rules.toy.enabled) return [];
+  // F30 – a teasing session takes the toys over; effects that keep running pause meanwhile
+  const tease = teaseEffect(config, state, now);
+  if (tease || state.toy.tease.session) return tease ? [tease] : [];
   return Object.entries(state.toy.kept)
     .filter(([, k]) => !keptEnded(config, state, k, now))
     .map(([id, k]) => ({ source: id, label: k.label, effect: { target: k.target, shape: k.shape, intensity: k.level } }));

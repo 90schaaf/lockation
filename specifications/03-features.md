@@ -596,7 +596,7 @@ consequences are skipped in `apply`, the desired effects are empty in `syncToyEf
 AC: 1. A sealed lock shows the wearer no roles, rules or causes – only costs, deadlines, targets and warnings. 2. The seal
 cannot be removed during the lock. 3. Peeking applies its cost once per peek and opens the settings for 15 minutes.
 
-### F30 – Random teasing sessions (toys)
+### F30 – Random teasing sessions (toys) (implemented)
 
 `rules.toy.tease {enabled, everyMinutes, maxPerDay, activeHours {start, end}, excludeZoneIds, minMinutes, maxMinutes,
 target, intensity {min, max}, style: "random" | "build" | "denial", warnMinutes (0 = none)}` – defaults: every 180 min
@@ -607,6 +607,9 @@ target, intensity {min, max}, style: "random" | "build" | "denial", warnMinutes 
 - Optional warning push `warnMinutes` before. Only the emergency stop ends a session early (its consequence applies).
 - Kept-running effects pause during a session and resume after; the higher intensity wins otherwise (as F27).
 - Logged in the lock history (start / end); no keyholder push per session.
+- Implementation: `tease.ts` – `evalTease` on every tick (plan, warn, start or retry after 5 min, end), `teaseEffect`
+  (what runs now; deterministic per session and minute, levels in steps of 10 %), `teaseDueTimes` (every minute during
+  a session). `desiredToyEffects` returns only the session while one runs.
 
 ### F31 – Invisible leash (toys)
 
@@ -893,7 +896,7 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F27 | Toy control (XToys) | F27 |
 | F28 | Random scenarios (settings files) | F28 |
 | F29 | Sealed rules | F29 |
-| F30 | Random teasing sessions | F30 (specified) |
+| F30 | Random teasing sessions | F30 |
 | F31 | Invisible leash | F31 (specified) |
 | F32 | Hot / cold with toys | F32 (specified) |
 | F33 | Intensity curve | F33 (specified) |

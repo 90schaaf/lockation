@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (F30)
+
+- **Random teasing (F30):** `rules.toy.tease`: sessions at random times within active hours (random / build / denial),
+  optional warning, never in a vehicle or excluded zones; kept-running effects pause meanwhile; settings in the toys tab,
+  a line in the rules summary.
+
 ## 2026-11-30 (F27 addition)
 
 - **Toys never run in a vehicle:** mode detection also runs with toy control (travel rules off); in a vehicle, effects pause
