@@ -908,7 +908,10 @@ AC: 1. Demo works without Chaster and worker. 2. Map clicks produce check-ins / 
 
 `privacy.coordinates: zone_only` | `exact` (default since 2026-11-30; the wearer sees it before accepting and can switch to zones only at any time).
 - `zone_only`: history stores zones, accuracy and outcome, no coordinates; the state keeps the last position rounded to 3
-  decimals (~110 m) for speed and travel.
+  decimals (~110 m) for speed and travel. **Exception (decided 2026-11-30):** the movement detection of F5 (travel rules,
+  and the toy vehicle pause of F27) keeps its reference point (`travel.motion.anchor` / `candidate`) **exact** – rounding
+  would make walking distances and the vehicle detection inaccurate. It is one point (the last counted position), never
+  shown to anyone, replaced with every counted location and deleted with the lock data.
 - `exact`: history stores coordinates; the keyholder sees them on a map.
 - The wearer can downgrade to `zone_only` at any time (redacts history; cannot be undone during the session); nobody can
   upgrade during a session.

@@ -76,6 +76,7 @@ export const LockationStateSchema = z.object({
           mode: z.enum(['still', 'foot', 'vehicle']).default('still'),
           since: iso.optional(),
           lastAt: iso.optional(),
+          /** Exact also in zone-only mode (F9 exception: distances / vehicle detection need it); never shown. */
           anchor: z.object({ lat: z.number(), lng: z.number(), at: iso, acc: z.number() }).optional(),
           /** A first fast location, not yet confirmed as vehicle (a GPS outlier if the next one comes back). */
           candidate: z.object({ lat: z.number(), lng: z.number(), at: iso, acc: z.number() }).optional(),

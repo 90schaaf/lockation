@@ -80,7 +80,8 @@ or `anywhere`); warnings before penalties; required interval ≥ 3 min when back
               windowLastTriggered? },
   forbidden: { visits: Record<zoneId, { since, lastInside, leftAt?, penalties, lastPenaltyAt?, warnedStep }> },
   reward: { lastTriggered: Record<zoneId, ISO>, day, countToday, countByZone: Record<zoneId, number> },
-  travel: { day, motion {mode, since?, lastAt?, anchor?, candidate?, slowSince?}, foot|vehicle {totalKm, kmToday, pendingKm,
+  travel: { day, motion {mode, since?, lastAt?, anchor?, candidate?, slowSince?},   // anchor / candidate: exact, also zone-only (F9)
+            foot|vehicle {totalKm, kmToday, pendingKm,
             period {index, km, done}, violation? {since, penalties}} },
   hunt: { index, found: string[], status: "not_started" | "active" | "paused" | "completed" | "failed" | "aborted",
           startedAt?, pausedAt?, pausedMs, lastWrongAt?, lastDistanceBand? },
