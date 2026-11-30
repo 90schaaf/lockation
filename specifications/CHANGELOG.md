@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-30 (F29)
+
+- **Sealed rules (F29):** `config.seal {enabled, peek {allowed, cost}}`; the wearer sees no rules or causes (only costs,
+  deadlines, targets, warnings), zones without roles; places confirmed first (one confirmation with scenarios); peek
+  opens the settings for 15 min at a cost; the seal cannot be removed during the lock. Also: confirming the places now
+  draws the first scenario only from scenarios that are ready (e.g. OwnTracks set up).
+
 ## 2026-11-30 (spec)
 
 - **Self-lock specials specified (F29–F35):** sealed rules, random teasing sessions, invisible leash, hot / cold with toys,

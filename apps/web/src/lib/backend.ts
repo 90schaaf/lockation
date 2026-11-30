@@ -48,6 +48,8 @@ export interface Backend {
   configSave(config: LockationConfig, scenarios?: Scenario[]): Promise<void>;
   /** F28 – keyholder: draw / pick / end a scenario; wearer: draw one when allowed. */
   scenarioAction(action: ScenarioAction): Promise<SessionView>;
+  /** F29 – the wearer confirms the places of a sealed lock, or peeks at the sealed rules. */
+  sealAction(action: 'confirmPlaces' | 'peek'): Promise<SessionView>;
   capabilities(): Promise<{ commands: CommandInfo[]; live: boolean }>;
   pairTracking(): Promise<PairingResult>;
   unpairTracking(): Promise<SessionView>;
@@ -135,6 +137,9 @@ export class HttpBackend implements Backend {
   }
   async scenarioAction(action: ScenarioAction) {
     return this.post<SessionView>('/api/scenario', { ...this.main(), action });
+  }
+  async sealAction(action: 'confirmPlaces' | 'peek') {
+    return this.post<SessionView>('/api/seal', { ...this.main(), action });
   }
   async pairTracking() {
     return this.post<PairingResult>('/api/tracking/pair', this.main());

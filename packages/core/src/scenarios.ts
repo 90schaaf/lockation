@@ -26,9 +26,9 @@ const BY: Record<ScenarioTrigger, string> = {
   giveUp: 'after the wearer gave up',
 };
 
-/** A scenario's settings file on top of the lock: everything applies, except timezone, privacy, disclaimer and scenarios. */
+/** A scenario's settings file on top of the lock: everything applies, except timezone, privacy, disclaimer, scenarios and seal. */
 export function withScenario(lock: LockationConfig, sc: Pick<Scenario, 'config'>): LockationConfig {
-  return { ...sc.config, timezone: lock.timezone, privacy: lock.privacy, disclaimer: lock.disclaimer, scenarios: lock.scenarios };
+  return { ...sc.config, timezone: lock.timezone, privacy: lock.privacy, disclaimer: lock.disclaimer, scenarios: lock.scenarios, seal: lock.seal };
 }
 
 /** Validate a scenario list. Issue paths start with `scenarios.<index>` (the settings file: `scenarios.<i>.config.…`). */
@@ -124,9 +124,43 @@ export interface ScenarioPlace {
 
 const placeKey = (p: { lat: number; lng: number; radiusM: number }) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)},${Math.round(p.radiusM)}`;
 
+/** Zones and hunt checkpoints of a configuration (name, position, radius – no roles). */
+export function configPlaces(c: Pick<LockationConfig, 'zones' | 'rules'>): ScenarioPlace[] {
+  return [...c.zones, ...c.rules.hunt.checkpoints].map((p) => ({ key: placeKey(p), name: p.name, lat: p.lat, lng: p.lng, radiusM: p.radiusM }));
+}
+
 /** Zones and hunt checkpoints of one scenario. */
 export function scenarioPlaces(sc: Scenario): ScenarioPlace[] {
-  return [...sc.config.zones, ...sc.config.rules.hunt.checkpoints].map((p) => ({ key: placeKey(p), name: p.name, lat: p.lat, lng: p.lng, radiusM: p.radiusM }));
+  return configPlaces(sc.config);
+}
+
+/** Every place the wearer has to confirm: of all scenarios and – when sealed (F29) – of the lock's own setup. */
+export function allPlacesToConfirm(global: LockationConfig, scenarios: Scenario[]): ScenarioPlace[] {
+  const seen = new Map<string, ScenarioPlace>();
+  const list = [...(global.seal.enabled ? configPlaces(global) : []), ...(global.scenarios.enabled ? allScenarioPlaces(scenarios) : [])];
+  for (const p of list) if (!seen.has(p.key)) seen.set(p.key, p);
+  return [...seen.values()];
+}
+
+/**
+ * The wearer confirms all places (scenarios, and the lock's own when sealed). With "at the start", the first scenario
+ * that is ready is drawn right away.
+ */
+export function confirmAllPlaces(global: LockationConfig, scenarios: Scenario[], prev: LockationState, selfLock: boolean, ctx: EvalContext): EvalResult {
+  const rng = ctx.rng ?? Math.random;
+  const state: LockationState = { ...prev, scenario: { ...prev.scenario, confirmedPlaces: allPlacesToConfirm(global, scenarios).map((p) => p.key), placesConfirmedAt: ctx.now.toISOString() } };
+  const events = ['📍 The wearer confirmed the places.'];
+  const notices: Notice[] = [{ audience: 'keyholder', kind: 'scenario', title: 'Lockation: places confirmed', message: 'The wearer confirmed the places of the lock.', priority: 'default', key: `scenario:places:${ctx.now.toISOString()}` }];
+  if (global.scenarios.enabled && !state.scenario.activeId && !state.scenario.history.length && global.scenarios.triggers.atStart) {
+    const pool = drawableScenarios(scenarios, state, selfLock, global.scenarios.trackingFirst);
+    const first = pool.length ? drawScenario(pool, state, rng) : undefined;
+    if (first) {
+      const r = switchScenario(global, scenarios, state, first.id, 'start', ctx);
+      planScenarioTriggers(global, r.state, ctx.now, rng);
+      return { ...r, events: [...events, ...r.events], notices: [...notices, ...r.notices] };
+    }
+  }
+  return { state, consequences: [], events, notices };
 }
 
 /** All places of all scenarios, each once. */
@@ -136,7 +170,14 @@ export function allScenarioPlaces(scenarios: Scenario[]): ScenarioPlace[] {
   return [...seen.values()];
 }
 
-/** Places the wearer has not confirmed yet (self-locks: none – the wearer made them). */
+/** Places (of the lock, when sealed, and of the scenarios) the wearer has not confirmed yet; self-locks: none. */
+export function unconfirmedPlaces(global: LockationConfig, scenarios: Scenario[], state: LockationState, selfLock: boolean): ScenarioPlace[] {
+  if (selfLock) return [];
+  const ok = new Set(state.scenario.confirmedPlaces);
+  return allPlacesToConfirm(global, scenarios).filter((p) => !ok.has(p.key));
+}
+
+/** Places of the scenarios the wearer has not confirmed yet (self-locks: none – the wearer made them). */
 export function unconfirmedScenarioPlaces(scenarios: Scenario[], state: LockationState, selfLock: boolean): ScenarioPlace[] {
   if (selfLock) return [];
   const ok = new Set(state.scenario.confirmedPlaces);
@@ -347,7 +388,7 @@ export function allowedScenarioActions(global: LockationConfig, state: Lockation
   if (!global.scenarios.enabled) return [];
   const T = global.scenarios.triggers;
   const out: ScenarioAction['type'][] = [];
-  if (role === 'wearer' && unconfirmedScenarioPlaces(scenarios, state, selfLock).length) out.push('confirmPlaces');
+  if (role === 'wearer' && unconfirmedPlaces(global, scenarios, state, selfLock).length) out.push('confirmPlaces');
   const drawable = drawableScenarios(scenarios, state, selfLock, global.scenarios.trackingFirst).length > 0;
   // Self-locks: the wearer is their own keyholder, but picking would defeat the randomness – only drawing, like a wearer.
   if (role === 'keyholder' && !selfLock && T.keyholder) {
@@ -379,21 +420,7 @@ export function applyScenarioAction(
     throw new ScenarioNotAllowed(role === 'wearer' ? 'Only the keyholder can do this (or no scenario may be drawn right now).' : 'Drawing scenarios by the keyholder is switched off for this lock.');
   }
   const rng = ctx.rng ?? Math.random;
-  if (action.type === 'confirmPlaces') {
-    const state: LockationState = { ...prev, scenario: { ...prev.scenario, confirmedPlaces: allScenarioPlaces(scenarios).map((p) => p.key), placesConfirmedAt: ctx.now.toISOString() } };
-    const events = ['🎲 The wearer confirmed the places of the scenarios.'];
-    const notices: Notice[] = [{ audience: 'keyholder', kind: 'scenario', title: 'Lockation: places confirmed', message: 'The wearer confirmed the places of the scenarios.', priority: 'default', key: `scenario:places:${ctx.now.toISOString()}` }];
-    // The first scenario waited for this.
-    if (!state.scenario.activeId && !state.scenario.history.length && global.scenarios.triggers.atStart) {
-      const first = drawScenario(scenarios, state, rng);
-      if (first) {
-        const r = switchScenario(global, scenarios, state, first.id, 'start', ctx);
-        planScenarioTriggers(global, r.state, ctx.now, rng);
-        return { ...r, events: [...events, ...r.events], notices: [...notices, ...r.notices] };
-      }
-    }
-    return { state, consequences: [], events, notices };
-  }
+  if (action.type === 'confirmPlaces') return confirmAllPlaces(global, scenarios, prev, selfLock, ctx);
   if (action.type === 'giveUp') {
     // Like a timer that ran out: the next scenario, or back to the normal setup.
     const pool = drawableScenarios(scenarios, prev, selfLock, global.scenarios.trackingFirst);

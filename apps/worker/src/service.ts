@@ -14,6 +14,8 @@ import {
   type Scenario,
   type ScenarioAction,
   scenarioConfig,
+  effectiveConfig,
+  settingsOpenForWearer,
   ScenarioSchema,
   xtoysWebhookUrl,
   type SurpriseAction,
@@ -137,12 +139,13 @@ export class LockationService {
       locked: !session.lock?.status || session.lock.status === 'locked',
       state: loadState(session.data?.[STATE_KEY], config, start, this.now()),
     };
-    if (!config.scenarios.enabled) return base;
+    if (!config.scenarios.enabled && !config.seal.enabled) return base;
     // F28 – the lock's own copy of its scenarios; the rules run with the active one.
-    const scenarios = scenarioOverride ?? (await this.sessionScenarios(sessionId, config));
+    // F29 – sealed: nothing applies before the wearer confirmed the places.
+    const scenarios = config.scenarios.enabled ? (scenarioOverride ?? (await this.sessionScenarios(sessionId, config))) : [];
     const raw = session.data?.[STATE_KEY] as { scenario?: unknown } | undefined;
     const probe = loadState(raw, config, start, this.now());
-    const effective = scenarioConfig(config, scenarios, probe);
+    const effective = effectiveConfig(config, scenarios, probe, base.isSelfLock);
     return { ...base, globalConfig: config, scenarios, config: effective, state: loadState(raw, effective, start, this.now()) };
   }
 
@@ -266,6 +269,7 @@ export class LockationService {
     const c = await this.configuration(configToken);
     const parsed = parseConfig(c.config);
     const config = parsed.ok ? parsed.config : parseConfigOrDefault(undefined);
+    await this.requireUnsealed(config, c.role, c.sessionId ?? null);
     return {
       config,
       scenarios: await this.configScenarios(config, c.sessionId ?? null),
@@ -273,6 +277,20 @@ export class LockationService {
       role: c.role,
       sessionId: c.sessionId,
     };
+  }
+
+  /** F29 – the settings page of a sealed running lock is closed for the wearer, except during a peek. */
+  private async requireUnsealed(config: LockationConfig, role: string, sessionId: string | null) {
+    if (role !== 'wearer' || !sessionId || !config.seal.enabled) return;
+    const session = await this.client.getSession(sessionId);
+    const state = loadState(session.data?.[STATE_KEY], config, this.now(), this.now());
+    if (!settingsOpenForWearer(config, state, this.now())) throw new HttpError(403, 'sealed', 'The rules of this lock are sealed. Peek at them on the lock page (if allowed).');
+  }
+
+  /** F29 – confirm the places / peek at the sealed rules. */
+  async sealAction(mainToken: string, action: 'confirmPlaces' | 'peek'): Promise<SessionView> {
+    const r = await this.resolve(mainToken);
+    return this.app.sealAction(r, r.role, action);
   }
 
   /** F28 – the scenarios of a configuration: the running lock's copy, else the stored set. */
@@ -291,6 +309,8 @@ export class LockationService {
     if (!parsed.ok) throw new HttpError(400, 'invalid_config', 'The configuration is invalid.', parsed.issues);
     const current = await this.configuration(configToken);
     const before = parseConfigOrDefault(current.config);
+    // F29 – the wearer of a sealed running lock cannot change the rules (a peek only shows them).
+    if (current.role === 'wearer' && current.sessionId && before.seal.enabled) throw new HttpError(403, 'sealed', 'The rules of this lock are sealed – they cannot be changed during the lock.');
     LockationApp.checkSave(before, parsed.config, !!current.sessionId);
     const config = parsed.config;
     // F28 – scenarios are stored here (D1), the configuration only keeps a reference.

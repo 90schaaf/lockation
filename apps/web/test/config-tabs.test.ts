@@ -372,3 +372,27 @@ describe('scenario builder page (F28)', () => {
     el.remove();
   });
 });
+
+describe('sealed rules in the demo (F29)', () => {
+  it('confirm the places, then the rules run; the wearer sees only "sealed"; peek at a cost; the keyholder sees all', async () => {
+    const b = new MockBackend(memStore());
+    const { config } = await b.configGet();
+    await b.configSave({ ...config, disclaimer: DISCLAIMER, scenarios: { ...config.scenarios, enabled: false }, seal: { enabled: true, peek: { allowed: true, cost: [{ type: 'add_time', seconds: 7200 }] } } });
+    let v = await b.session();
+    expect(v.seal).toMatchObject({ placesConfirmed: false, peek: { allowed: true, cost: 'add 2h' } });
+    expect(v.seal?.placesToConfirm?.length).toBeGreaterThan(0);
+    expect(v.rules.map((r) => r.rule)).toEqual(['seal']);
+    expect(v.zones).toEqual([]); // nothing applies before the confirmation
+    v = await b.sealAction('confirmPlaces');
+    expect(v.seal?.placesConfirmed).toBe(true);
+    expect(v.zones.length).toBeGreaterThan(0);
+    expect(v.zones.every((z) => z.kinds.length === 0)).toBe(true);
+    v = await b.sealAction('peek');
+    expect(v.seal?.peek.openUntil).toBeDefined();
+    expect(b.demoLog().some((l) => /peeked at the sealed rules/.test(l.description))).toBe(true);
+    b.setRole('keyholder');
+    v = await b.session();
+    expect(v.rules.map((r) => r.rule)).toContain('forbidden');
+    expect(v.zones.some((z) => z.kinds.length > 0)).toBe(true);
+  });
+});

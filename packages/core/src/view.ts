@@ -1,5 +1,5 @@
 /** View models sent to the browser, Chaster metadata (F12) and privacy helpers (F9). */
-import { activeScenario, allowedScenarioActions, type ScenarioAction, scenarioNeedsTracking, trackingReady, unconfirmedScenarioPlaces } from './scenarios.js';
+import { activeScenario, allowedScenarioActions, type ScenarioAction, unconfirmedPlaces, scenarioNeedsTracking, trackingReady, unconfirmedScenarioPlaces } from './scenarios.js';
 import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
@@ -27,7 +27,7 @@ export interface ZoneView {
 }
 
 export interface RuleSummary {
-  rule: 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'mission' | 'surprise' | 'toy' | 'tracking' | 'zoneActions' | 'scenario';
+  rule: 'required' | 'forbidden' | 'reward' | 'travel' | 'hunt' | 'mission' | 'surprise' | 'toy' | 'tracking' | 'zoneActions' | 'scenario' | 'seal';
   title: string;
   lines: string[];
 }
@@ -93,6 +93,14 @@ export interface SessionView {
     /** Generic note when hidden checkpoints are in difficult terrain (F17). */
     terrainNote?: string;
     deadline?: string;
+  };
+  /** F29 – sealed rules. */
+  seal?: {
+    /** Wearer: the places to confirm before anything applies (no roles). */
+    placesToConfirm?: { name: string; lat: number; lng: number; radiusM: number }[];
+    placesConfirmed: boolean;
+    peek: { allowed: boolean; cost: string; openUntil?: string };
+    peeks: number;
   };
   /** F28 – random scenarios. */
   scenario?: ScenarioView;
@@ -464,6 +472,38 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
         : {}),
       history: state.scenario.history.slice(-10).reverse().map((h) => ({ name: h.name, at: h.at, endedAt: h.endedAt, by: h.by, gaveUp: h.gaveUp })),
     };
+  }
+  const g = global ?? config;
+  if (g.seal.enabled) {
+    // F29 – one confirmation for the lock's places and the scenarios' (the seal card); the wearer sees no rules or causes.
+    const unconfirmed = unconfirmedPlaces(g, scenarios ?? [], state, isSelfLock);
+    const open = state.seal.peekUntil && Date.parse(state.seal.peekUntil) > now.getTime() ? state.seal.peekUntil : undefined;
+    view.seal = {
+      placesConfirmed: !unconfirmed.length,
+      ...(role === 'wearer' && unconfirmed.length ? { placesToConfirm: unconfirmed.map((p) => ({ name: p.name, lat: p.lat, lng: p.lng, radiusM: p.radiusM })) } : {}),
+      peek: { allowed: g.seal.peek.allowed, cost: list(g.seal.peek.cost), ...(open ? { openUntil: open } : {}) },
+      peeks: state.seal.peeks,
+    };
+    if (view.scenario) delete view.scenario.placesToConfirm;
+    if (role === 'wearer') {
+      view.rules = [
+        {
+          rule: 'seal',
+          title: '🔏 Sealed rules',
+          lines: [
+            'The rules of this lock are secret. You see what something costs, what you have to do (deadlines, targets, hints) and every warning – not why.',
+            ...(config.tracking.enabled ? ['Keep background tracking (OwnTracks) running.'] : []),
+          ],
+        },
+      ];
+      view.zones = view.zones.map((z) => ({ ...z, kinds: [], windows: [], windowActive: false, surprise: undefined }));
+      view.history = view.history.map((h) => ({
+        ...h,
+        events: [h.consequences.length ? `🔏 A sealed rule was triggered: ${h.consequences.map((c) => c.description).join(', ')}.` : '🔏 Location recorded.'],
+        // the source would tell the rule
+        consequences: h.consequences.map((c) => ({ ...c, source: 'sealed' })),
+      }));
+    }
   }
   const la = state.lastAccepted;
   if (la && (role === 'wearer' || (role === 'keyholder' && privacy === 'exact'))) {

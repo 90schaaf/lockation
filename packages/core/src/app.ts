@@ -6,7 +6,8 @@
  * through `AppPorts` (Chaster API + D1 + ntfy in the worker, localStorage in the demo).
  */
 import { disclaimerAccepted, type LockationConfig, type Scenario, type ZoneRole } from './config.js';
-import { applyScenarioAction, drawableScenarios, drawScenario, evaluateScenarioTick, planScenarioTriggers, ScenarioBlocked, ScenarioNotAllowed, type ScenarioAction, scenarioConfig, switchScenario } from './scenarios.js';
+import { effectiveConfig, peekAtRules, SealError, sealedLine } from './seal.js';
+import { applyScenarioAction, confirmAllPlaces, drawableScenarios, drawScenario, evaluateScenarioTick, planScenarioTriggers, ScenarioBlocked, ScenarioNotAllowed, type ScenarioAction, scenarioConfig, switchScenario } from './scenarios.js';
 import { diffConfig } from './diff.js';
 import {
   type Actor,
@@ -118,7 +119,7 @@ export class LockationApp<S extends LockSession = LockSession> {
 
   async view(s: S, role: Role, state: LockationState = s.state): Promise<SessionView> {
     const history = await this.ports.listHistory(s);
-    const v = buildSessionView({ role, isSelfLock: s.isSelfLock, config: s.config, state, history, now: this.ports.now(), global: s.globalConfig, scenarios: s.scenarios });
+    const v = buildSessionView({ role, isSelfLock: s.isSelfLock, config: s.config, state, history, now: this.ports.now(), global: s.globalConfig ?? s.config, scenarios: s.scenarios });
     v.notifications = await this.ports.notificationStatus(s, this.audience(s, role));
     return v;
   }
@@ -189,11 +190,12 @@ export class LockationApp<S extends LockSession = LockSession> {
   }
 
   /** Apply, log, persist, record and notify the result of one evaluation. */
-  async finish(s: S, result: EvalResult & { record?: CheckinRecord }, kind: 'checkin' | 'tick', opts: { history?: boolean } = {}) {
+  async finish(s: S, result: EvalResult & { record?: CheckinRecord }, kind: 'checkin' | 'tick', opts: { history?: boolean; plainLog?: boolean } = {}) {
     const r: Applied = result.consequences.length ? await this.apply(s, result.state, result.consequences) : { applied: [], lines: [], paused: [] };
     const { applied, lines } = r;
     if (result.record) result.record.consequences = result.record.consequences.map((x, i) => ({ ...x, ok: applied[i]?.ok, error: applied[i]?.error }));
-    const entry = buildLogEntry(kind, [...result.events, ...lines], result.consequences, result.record);
+    // the wearer's own actions (peek, confirming the places) are logged as they are, also when sealed
+    const entry = opts.plainLog ? buildLogEntry(kind, [...result.events, ...lines], result.consequences, result.record) : this.logEntry(s, kind, [...result.events, ...lines], result.consequences, result.record);
     if (entry) await this.ports.log(s, entry).catch(() => undefined);
     await this.ports.saveState(s, await this.syncToyEffects(s, afterApply(result.state, r)));
     if (result.record && opts.history !== false) await this.ports.appendHistory(s, result.record);
@@ -326,7 +328,8 @@ export class LockationApp<S extends LockSession = LockSession> {
       await ports!.send(s, webhookId, c.body).catch(() => (ok = false));
       if (c.body.cmd === 'stop') lines.push(`🎮 ${c.toy.name}: stopped (${before?.label ?? 'effect ended'}).`);
       else if (!before || before.source !== after?.source || before.level !== after?.level || before.shape !== after?.shape) {
-        lines.push(`🎮 ${c.toy.name}: ${after?.shape} ${after?.level} % ${after?.label ?? ''}${ok ? '' : ' (XToys did not accept it)'}.`);
+        // F29: sealed – what runs, not why
+        lines.push(`🎮 ${c.toy.name}: ${after?.shape} ${after?.level} %${s.config.seal.enabled ? '' : ` ${after?.label ?? ''}`}${ok ? '' : ' (XToys did not accept it)'}.`);
       }
     }
     if (lines.length) await this.ports.log(s, { title: 'Lockation toys', description: lines.join('\n').slice(0, 2000), icon: 'gamepad' }).catch(() => undefined);
@@ -470,7 +473,7 @@ export class LockationApp<S extends LockSession = LockSession> {
         result.record.consequences = result.record.consequences.map((x, i) => ({ ...x, ok: r.applied[i]?.ok, error: r.applied[i]?.error }));
       }
       if (result.consequences.length || result.notices.some((n) => n.audience === 'wearer')) {
-        const entry = buildLogEntry('checkin', [...result.events, ...lines], result.consequences, result.record);
+        const entry = this.logEntry(s, 'checkin', [...result.events, ...lines], result.consequences, result.record);
         if (entry) await this.ports.log(s, entry).catch(() => undefined);
       }
       if (result.notable) await this.ports.appendHistory(s, result.record);
@@ -502,9 +505,34 @@ export class LockationApp<S extends LockSession = LockSession> {
     await this.ports.saveState(s, state);
   }
 
-  /** F28 – recompute the rules of a session after its scenario changed. */
+  /** F28 / F29 – recompute the rules of a session after its scenario or the confirmed places changed. */
   private refreshScenario(s: S) {
-    if (s.globalConfig) s.config = scenarioConfig(s.globalConfig, s.scenarios ?? [], s.state);
+    if (s.globalConfig) s.config = effectiveConfig(s.globalConfig, s.scenarios ?? [], s.state, s.isSelfLock);
+  }
+
+  /** The lock-history entry; sealed (F29): what it costs, not why. */
+  private logEntry(s: S, kind: 'checkin' | 'tick', events: string[], consequences: PlannedConsequence[], record?: CheckinRecord) {
+    if (!s.config.seal.enabled) return buildLogEntry(kind, events, consequences, record);
+    if (!consequences.length && (kind === 'tick' || record?.source === 'tracked')) return undefined;
+    return buildLogEntry(kind, [sealedLine(consequences.map((c) => c.consequence))], [], record);
+  }
+
+  /** F29 – the wearer confirms the places (sealed lock / scenarios) or peeks at the sealed rules. */
+  async sealAction(s: S, role: Role, action: 'confirmPlaces' | 'peek'): Promise<SessionView> {
+    if (role !== 'wearer') throw new AppError(403, 'not_wearer', 'Only the wearer can do this.');
+    this.requireLocked(s);
+    const global = s.globalConfig ?? s.config;
+    let result: EvalResult;
+    try {
+      result = action === 'peek' ? peekAtRules(global, s.state, this.ctx(s)) : confirmAllPlaces(global, s.scenarios ?? [], s.state, s.isSelfLock, this.ctx(s));
+    } catch (e) {
+      if (e instanceof SealError) throw new AppError(409, 'seal', e.message);
+      throw e;
+    }
+    s.state = result.state;
+    this.refreshScenario(s);
+    await this.finish(s, result, 'tick', { plainLog: true });
+    return this.view(s, role);
   }
 
   /** F28 – keyholder: draw / pick / end a scenario; wearer: draw one when allowed and none is active. */
@@ -564,6 +592,7 @@ export class LockationApp<S extends LockSession = LockSession> {
     if (running && before && before.privacy.coordinates === 'zone_only' && after.privacy.coordinates === 'exact') {
       throw new AppError(403, 'privacy_upgrade', 'Coordinate sharing cannot be enabled while the lock is running.');
     }
+    if (running && before?.seal.enabled && !after.seal.enabled) throw new AppError(403, 'seal_locked', 'The seal cannot be removed while the lock is running.');
   }
 
   /** Mid-lock configuration change: history entry, wearer notification and "rules changed" notice. `s.config` is the new config. */
