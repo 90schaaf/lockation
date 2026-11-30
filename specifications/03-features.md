@@ -558,7 +558,7 @@ lock's scenarios.
 > self-locks and on locks with a keyholder. F31, F32, F34 and F35 need background tracking (validated; "OwnTracks
 > first" of F28 applies).
 
-### F27 addition – toys never run in a vehicle
+### F27 addition – toys never run in a vehicle (implemented)
 
 Always on, not switchable (also for passengers). Mode detection of F5 then runs whenever background tracking is on,
 independent of the travel rules. While the mode is `vehicle`:
@@ -571,7 +571,8 @@ independent of the travel rules. While the mode is `vehicle`:
 | The wearer's own toy test | still possible |
 
 The safety notes say "toys never run in a vehicle"; the limit (detection needs a stretch over 15 km/h) is named in the
-guide.
+guide. Implementation: `motionNeeded` (travel rules, or toy control with background tracking), `inVehicle`; one-off toy
+consequences are skipped in `apply`, the desired effects are empty in `syncToyEffects`.
 
 ### F29 – Sealed rules (implemented)
 

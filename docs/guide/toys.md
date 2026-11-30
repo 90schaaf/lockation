@@ -104,3 +104,15 @@ the endings that fit the trigger:
 
 In the demo, the casino plays a wave that keeps running until you leave – 10 % stronger at every second penalty – on top
 of the punishment pulse.
+
+## Never in a vehicle
+
+With background tracking, Lockation knows when the wearer is in a vehicle (faster than 15 km/h – car, bus, train, bike)
+and **toys never run then** – always, also for passengers:
+
+- effects that keep running (and the leash / hot-cold guides) **pause** and continue when on foot or standing again;
+- one-off toy actions (e.g. a punishment pulse) are **skipped** and logged ("🎮 Skipped (in a vehicle)");
+- a "stop" always goes through, and the wearer's own toy test stays possible.
+
+The detection needs a stretch above 15 km/h – in the very first moments of a drive a toy can still be running.
+

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-30 (F27 addition)
+
+- **Toys never run in a vehicle:** mode detection also runs with toy control (travel rules off); in a vehicle, effects pause
+  and one-off toy actions are skipped and logged; stop and the wearer's toy test still work. Safety note updated.
+
 ## 2026-11-30 (F29)
 
 - **Sealed rules (F29):** `config.seal {enabled, peek {allowed, cost}}`; the wearer sees no rules or causes (only costs,

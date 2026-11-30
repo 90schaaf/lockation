@@ -911,7 +911,18 @@ function rollTravelDay(config: LockationConfig, state: LockationState, at: Date)
 }
 
 /** Count `km` for a mode: totals, today, the required period and the goals (steps). */
+/** Mode detection runs for the travel rules and for toy control (toys never run in a vehicle). */
+export function motionNeeded(config: LockationConfig): boolean {
+  return config.rules.travel.enabled || (config.rules.toy.enabled && config.tracking.enabled);
+}
+
+/** F27 – the wearer is in a vehicle right now (toys pause, one-off toy actions are skipped). */
+export function inVehicle(state: LockationState): boolean {
+  return state.travel.motion.mode === 'vehicle';
+}
+
 function addTravelKm(config: LockationConfig, state: LockationState, mode: TravelMode, km: number, at: Date, plan: Planner) {
+  if (!config.rules.travel.enabled) return; // only the mode is needed (toys)
   const rule = config.rules.travel[mode];
   const ms = state.travel[mode];
   rollRequired(config, state, mode, at, plan);
@@ -941,7 +952,8 @@ function addTravelKm(config: LockationConfig, state: LockationState, mode: Trave
  */
 function evalTravelMotion(config: LockationConfig, state: LockationState, fix: Fix, at: Date, plan: Planner): boolean {
   const t = config.rules.travel;
-  if (!t.enabled) return false;
+  // The mode is also needed when only toy control is on (F27: toys never run in a vehicle).
+  if (!motionNeeded(config)) return false;
   rollTravelDay(config, state, at);
   const mo = state.travel.motion;
   const before = mo.mode;
@@ -1108,8 +1120,7 @@ function evalForbiddenMode(config: LockationConfig, state: LockationState, mode:
 
 /** Time-based travel rules (after every observation and on every tick): staleness, required periods, forbidden modes. */
 function evalTravelRules(config: LockationConfig, state: LockationState, now: Date, plan: Planner) {
-  if (!config.rules.travel.enabled) return;
-  rollTravelDay(config, state, now);
+  if (!motionNeeded(config)) return;
   const mo = state.travel.motion;
   if (mo.mode !== 'still' && mo.lastAt && now.getTime() - Date.parse(mo.lastAt) > TRAVEL_MAX_GAP_MINUTES * MINUTE) {
     mo.mode = 'still';
@@ -1117,6 +1128,8 @@ function evalTravelRules(config: LockationConfig, state: LockationState, now: Da
     mo.candidate = undefined;
     mo.slowSince = undefined;
   }
+  if (!config.rules.travel.enabled) return;
+  rollTravelDay(config, state, now);
   for (const m of TRAVEL_MODES) {
     rollRequired(config, state, m, now, plan);
     evalForbiddenMode(config, state, m, now, plan);
@@ -1126,10 +1139,11 @@ function evalTravelRules(config: LockationConfig, state: LockationState, now: Da
 /** Next times the travel rules need an evaluation without a new location. */
 function travelDueTimes(config: LockationConfig, state: LockationState): number[] {
   const t = config.rules.travel;
-  if (!t.enabled) return [];
+  if (!motionNeeded(config)) return [];
   const out: number[] = [];
   const mo = state.travel.motion;
   if (mo.mode !== 'still' && mo.lastAt) out.push(Date.parse(mo.lastAt) + TRAVEL_MAX_GAP_MINUTES * MINUTE + MINUTE);
+  if (!t.enabled) return out;
   for (const m of TRAVEL_MODES) {
     const r = t[m].required;
     const p = state.travel[m].period;
