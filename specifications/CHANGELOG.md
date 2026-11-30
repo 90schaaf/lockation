@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (mission goals)
+
+- **Mission goals:** `rules.mission.goals` – at least / at most this many accomplished missions per day, week and lock.
+  A day / week below its minimum → `onShortfall` per missing mission; the minimum per lock blocks unlocking; a maximum
+  stops random missions and requests; the wearer may ask for a mission (`request`) while a minimum is open.
+
 ## 2026-11-30 (F35 give-up)
 
 - **Key hunt – giving up:** `keyHunt.wearerCanGiveUp` (default on): the wearer may give up the running hunt; it counts as

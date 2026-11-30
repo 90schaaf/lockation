@@ -47,7 +47,8 @@ Each tab has an **enabled** switch and lists its zones; open a zone to override 
 - 🎁 **Surprise** – the possible outcomes of each surprise zone (text, weight, consequences, optional hold: stay for a while or
   until the keyholder releases), once or every visit, and whether the wearer may see the possible outcomes.
 - 🎯 **Missions** – surprise missions: target zones (never forbidden ones), time to get there, random missions (how often,
-  from / until), whether the keyholder may send missions, declines per day, and the consequences *arrived in time* / *too late*.
+  from / until), whether the keyholder may send missions, declines per day, the consequences *arrived in time* / *too late*, and
+  *how many missions* (at least / at most per day, week and lock).
 - 🎮 **Toys** – toy control via XToys: on / off and an optional emergency-stop punishment. Toy actions are 🎮
   consequences in every rule; a *play* action can keep running until the situation ends (e.g. until the wearer leaves
   the zone). See [Toys](./toys).

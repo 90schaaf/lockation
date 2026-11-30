@@ -4,6 +4,44 @@ import { checked, Section, type TabProps } from '../shared.js';
 import { ToyGuideEditor } from '../ToyTargetFields.js';
 import { MapPlacesEditor } from '../MapPlacesEditor.js';
 
+type Scope = 'perDay' | 'perWeek' | 'perSession';
+const SCOPES: { key: Scope; label: string; top: number }[] = [
+  { key: 'perDay', label: 'Per day', top: 50 },
+  { key: 'perWeek', label: 'Per week (Mon–Sun)', top: 300 },
+  { key: 'perSession', label: 'Per lock', top: 1000 },
+];
+
+/** Mission goals: lower / upper limits of accomplished missions per day, week and lock. */
+function MissionGoalsEditor({ config, edit, commands }: Pick<TabProps, 'config' | 'edit' | 'commands'>) {
+  const G = config.rules.mission.goals;
+  const anyMin = SCOPES.some((s) => G[s.key].min !== undefined);
+  return (
+    <div class="stack" data-testid="mission-goals">
+      <h3>How many missions</h3>
+      <p class="small muted" style={{ margin: 0 }}>Accomplished missions only. Empty = no limit.</p>
+      {SCOPES.map((s) => (
+        <div key={s.key} class="grid2">
+          <NumberField path={`rules.mission.goals.${s.key}.min`} label={`${s.label} – at least`} optional min={1} max={s.top} value={G[s.key].min} onChange={(v) => edit((d) => { d.rules.mission.goals[s.key].min = v; })} />
+          <NumberField path={`rules.mission.goals.${s.key}.max`} label="at most" optional min={1} max={s.top} value={G[s.key].max} onChange={(v) => edit((d) => { d.rules.mission.goals[s.key].max = v; })} />
+        </div>
+      ))}
+      {(G.perDay.min !== undefined || G.perWeek.min !== undefined) && (
+        <ConsequenceEditor label="Per missing mission when a day / week ends below its minimum" value={G.onShortfall} commands={commands} onChange={(v) => edit((d) => { d.rules.mission.goals.onShortfall = v; })} />
+      )}
+      {anyMin && (
+        <label class="check">
+          <input type="checkbox" checked={G.wearerCanRequest} onChange={(e) => edit((d) => { d.rules.mission.goals.wearerCanRequest = checked(e); })} />
+          While a minimum is not reached, the wearer can ask for a mission ("🎯 Give me a mission")
+        </label>
+      )}
+      <p class="small muted" style={{ margin: 0 }}>
+        The first (partial) day and week of the lock are not checked. A minimum per lock blocks unlocking until it is reached. A maximum stops random missions and
+        requests for the rest of that day / week / lock – missions the keyholder sends and dares still come.
+      </p>
+    </div>
+  );
+}
+
 /** F25 – surprise missions: "be at zone X within N minutes" (never a forbidden zone). */
 export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
   const M = config.rules.mission;
@@ -79,6 +117,7 @@ export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
       <p class="small muted" style={{ margin: 0 }}>
         Arrival counts by check-in or background location. With background tracking a location taken in time counts even if it arrives up to 5 minutes late.
       </p>
+      <MissionGoalsEditor config={config} edit={edit} commands={commands} />
       <MapPlacesEditor config={config} edit={edit} />
       <label class="check">
         <input type="checkbox" checked={M.randomPoint.enabled} onChange={(e) => edit((d) => { d.rules.mission.randomPoint.enabled = checked(e); })} />

@@ -617,6 +617,24 @@ describe('surprise mission endpoint', () => {
     expect(d.mission.active).toBeUndefined();
     expect(d.mission.stats.declined).toBe(1);
   });
+  it('mission goals: the wearer asks for a mission; the minimum per lock blocks unlocking until reached', async () => {
+    const target = config.zones.find((z: any) => !z.roles.includes('forbidden'))!;
+    fake.addSession('s1', { ...config, rules: { ...config.rules, mission: { enabled: true, zoneIds: [target.id], random: { enabled: false }, goals: { perSession: { min: 1 } } } } } as any);
+    const reasons = () => ((fake.sessions.get('s1') as any).metadata?.reasonsPreventingUnlocking ?? []) as string[];
+    await runCron(env, o(), 40, { full: true });
+    expect(reasons()).toContain('1 more surprise mission must be accomplished (at least 1 per lock).');
+    let wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.mission.actions).toContain('request');
+    expect(wv.mission.goals.session).toEqual({ done: 0, min: 1 });
+    expect((await post('/api/mission', { mainToken: 'kh-token', action: { type: 'request' } })).status).toBe(403);
+    const r = await post('/api/mission', { mainToken: 'wearer-token', action: { type: 'request' } });
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as any).mission.active.zoneName).toBe(target.name);
+    await post('/api/checkin', { mainToken: 'wearer-token', fix: { lat: target.lat, lng: target.lng, accuracy: 10, timestamp: now.getTime() }, purpose: 'general' });
+    wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.mission.goals.session).toEqual({ done: 1, min: 1 });
+    expect(reasons()).not.toContain('1 more surprise mission must be accomplished (at least 1 per lock).');
+  });
 });
 
 describe('toys (F27)', () => {

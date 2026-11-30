@@ -370,6 +370,9 @@ export type CoordinatePrivacy = 'zone_only' | 'exact';
  * F25 – surprise missions: "be at zone X within N minutes". Targets are never forbidden zones. Random missions come on
  * average every `everyMinutes` (±50 %) and only within the active hours; the keyholder can also send one by hand.
  */
+/** A lower and / or upper limit (empty = none). */
+const GoalLimitSchema = (top: number) => z.object({ min: z.number().int().min(1).max(top).optional(), max: z.number().int().min(1).max(top).optional() }).default({});
+
 export const MissionRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
@@ -425,6 +428,18 @@ export const MissionRuleSchema = z
         chancePercent: z.number().int().min(0).max(100).default(50),
         /** The wearer can't reach the point: a new one – at this cost. */
         onNewTarget: ConsequenceListSchema,
+      })
+      .default({}),
+    /** Lower / upper limits of accomplished missions per day, week (Mon–Sun) and lock (see mission-goals.ts). */
+    goals: z
+      .object({
+        perDay: GoalLimitSchema(50),
+        perWeek: GoalLimitSchema(300),
+        perSession: GoalLimitSchema(1000),
+        /** A day / week ends below its minimum: applied once per missing mission. */
+        onShortfall: ConsequenceListSchema,
+        /** While a minimum is not reached, the wearer may ask for a mission now. */
+        wearerCanRequest: z.boolean().default(true),
       })
       .default({}),
   })
@@ -771,6 +786,15 @@ export const LockationConfigSchema = z
       if (!missionTargets(cfg).length && !R.mission.randomPoint.enabled && !(R.mission.mapPlaces.enabled && R.mission.mapPlaces.places.length)) issue(['rules', 'mission', 'enabled'], 'add at least one zone that is not forbidden as a mission target (or map places / secret spots)');
       if (!M.random.enabled && !M.keyholderCanSend) issue(['rules', 'mission', 'random', 'enabled'], 'enable random missions or let the keyholder send missions');
       if (M.warnBeforeMinutes >= M.leadMinutes) issue(['rules', 'mission', 'warnBeforeMinutes'], 'the reminder must come before the mission ends');
+      const G = M.goals;
+      for (const k of ['perDay', 'perWeek', 'perSession'] as const) {
+        const l = G[k];
+        if (l.min !== undefined && l.max !== undefined && l.min > l.max) issue(['rules', 'mission', 'goals', k, 'min'], 'the minimum cannot be larger than the maximum');
+      }
+      if (G.perDay.min !== undefined && G.perWeek.max !== undefined && G.perDay.min * 7 > G.perWeek.max) issue(['rules', 'mission', 'goals', 'perWeek', 'max'], `at least ${G.perDay.min} per day needs at least ${G.perDay.min * 7} per week`);
+      if (G.perDay.max !== undefined && G.perWeek.min !== undefined && G.perDay.max * 7 < G.perWeek.min) issue(['rules', 'mission', 'goals', 'perWeek', 'min'], `at most ${G.perDay.max} per day allows only ${G.perDay.max * 7} per week`);
+      const anyMin = G.perDay.min !== undefined || G.perWeek.min !== undefined || G.perSession.min !== undefined;
+      if (anyMin && !M.random.enabled && !G.wearerCanRequest && !M.keyholderCanSend) issue(['rules', 'mission', 'goals', 'wearerCanRequest'], 'a minimum needs a way to get missions: random missions, wearer requests or the keyholder');
     }
     const rnd = R.hunt.random;
     if (rnd.enabled) {
