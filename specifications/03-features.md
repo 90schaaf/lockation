@@ -681,7 +681,7 @@ categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
   parsing in `apps/web/src/lib/map-places.ts` (exclusions by tag and by name, nearest 100). F32 secret spots snap to a
   map place in range.
 
-### F35 – The key hunt
+### F35 – The key hunt (implemented)
 
 `config.keyHunt {enabled, start {mode: "timerEnd" | "after" | "at" | "random" | "keyholder", afterHours?, at?,
 randomFromHours?, randomToHours?}, target {source: "zones" | "random" | "mapPlaces", zoneIds?, minKm, maxKm, from:
@@ -697,6 +697,13 @@ timeLimitMinutes?, onFail, newTargetOnFail, picture, reroll {allowed, cost}, nig
 - **Failure:** after the time limit `onFail` (e.g. +2 h) and optionally a new target. "Can't reach – new target" with
   `reroll.cost`. Optional verification picture on arrival. Maximum distance and the night window protect the wearer.
 - The key hunt ends the lock's Lockation part: once found, the blocker is removed and the keyholder is notified.
+- Implementation: `keyhunt.ts`; extra settings `target.homeZoneId?`, `radiusM` (50), `toyGuide` (reveal toy, F32),
+  night default 22:00–07:00, circle 2000 → 150 m in 60 min (centre offset from the key, moving onto it as it shrinks).
+  State `keyHunt {status waiting|active|found, startAt?, startedAt?, target?, targetAt?, circleOffset?, dueAt?,
+  lastHint?, failures, rerolls, foundAt?}` – distance / direction / hints are computed at each location (no position
+  kept). The timer end comes from Chaster's `lock.endDate` (`EvalContext.lock.endsAt`); "keyholder" on a self-lock
+  starts at the timer end. `/api/keyhunt {action: start | newTarget}`; the keyholder (not on self-locks) sees the key
+  on the map. The key hunt is lock-wide (kept with scenarios).
 
 ---
 
@@ -923,4 +930,4 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F32 | Hot / cold with toys | F32 |
 | F33 | Intensity curve | F33 |
 | F34 | Geo dares from the map | F34 |
-| F35 | The key hunt | F35 (specified) |
+| F35 | The key hunt | F35 |

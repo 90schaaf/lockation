@@ -8,6 +8,7 @@ import { isEmbedded } from '../lib/hash.js';
 import { downloadSettingsFile, SETTINGS_FILE_NAME } from '../lib/settings-file.js';
 import type { MockBackend } from '../lib/mock-backend.js';
 import { MissionCard } from './MissionCard.js';
+import { KeyHuntCard } from './KeyHuntCard.js';
 import { ScenarioCard } from './ScenarioCard.js';
 import { SealCard } from './SealCard.js';
 import { ToyCard } from './ToyCard.js';
@@ -155,6 +156,10 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
         });
       }
     } else if (view.hunt?.target) out.push({ id: 'hunt', ...view.hunt.target, color: ZONE_COLORS.hunt, label: 'Next checkpoint', dashed: true });
+    // F35 – the shrinking circle (wearer) / the key's place (keyholder)
+    const kh = view.keyHunt;
+    if (kh?.circle) out.push({ id: 'key-circle', ...kh.circle, color: ZONE_COLORS.hunt, label: '🔑 The key is in here', dashed: true, permanentLabel: true });
+    if (kh?.target) out.push({ id: 'key-target', ...kh.target, color: ZONE_COLORS.hunt, label: `🔑 Key${kh.target.name ? ` – ${kh.target.name}` : ''}`, selected: true });
     const ma = view.mission?.active;
     if (ma) {
       const zc = out.find((c) => c.id === ma.zoneId);
@@ -347,6 +352,7 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
         )}
         {view.seal && <SealCard view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />}
         {view.scenario && <ScenarioCard view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />}
+        {view.keyHunt && <KeyHuntCard view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />}
         {view.mission && <MissionCard view={view} backend={backend} mock={mock} onView={setView} onError={(message) => setError({ message })} />}
 
         {view.hunt && (

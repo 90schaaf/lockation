@@ -8,6 +8,7 @@
 import { disclaimerAccepted, type LockationConfig, type Scenario, type ZoneRole } from './config.js';
 import { effectiveConfig, peekAtRules, SealError, sealedLine } from './seal.js';
 import { updateEscalation } from './escalation.js';
+import { KeyHuntError, type KeyHuntAction } from './keyhunt.js';
 import { applyScenarioAction, confirmAllPlaces, drawableScenarios, drawScenario, evaluateScenarioTick, planScenarioTriggers, ScenarioBlocked, ScenarioNotAllowed, type ScenarioAction, scenarioConfig, switchScenario } from './scenarios.js';
 import { diffConfig } from './diff.js';
 import {
@@ -16,6 +17,7 @@ import {
   applyMissionAction,
   desiredToyEffects,
   inVehicle,
+  keyHuntAction,
   startDare,
   keepToyConsequences,
   pruneKeptToyEffects,
@@ -73,6 +75,8 @@ export interface LockSession {
   isSelfLock: boolean;
   /** The lock is running (consequences may be applied). */
   locked: boolean;
+  /** F35 – when Chaster's timer ends (key hunt "timer end"). */
+  lockEndsAt?: string;
 }
 
 export interface LogEntry {
@@ -112,7 +116,7 @@ export class LockationApp<S extends LockSession = LockSession> {
   constructor(private ports: AppPorts<S>) {}
 
   private ctx(s: S) {
-    return { now: this.ports.now(), sessionId: s.sessionId, evalId: this.ports.newId(), rng: this.ports.rng?.bind(this.ports) };
+    return { now: this.ports.now(), sessionId: s.sessionId, evalId: this.ports.newId(), rng: this.ports.rng?.bind(this.ports), lock: { selfLock: s.isSelfLock, ...(s.lockEndsAt ? { endsAt: new Date(s.lockEndsAt) } : {}) } };
   }
 
   /** The audience a viewer's notifications go to (self-locks: always the wearer). */
@@ -542,6 +546,21 @@ export class LockationApp<S extends LockSession = LockSession> {
     if (!s.config.seal.enabled) return buildLogEntry(kind, events, consequences, record);
     if (!consequences.length && (kind === 'tick' || record?.source === 'tracked')) return undefined;
     return buildLogEntry(kind, [sealedLine(consequences.map((c) => c.consequence))], [], record);
+  }
+
+  /** F35 – keyholder: start the key hunt; wearer: can't reach – new target. */
+  async keyHuntAction(s: S, role: Role, action: KeyHuntAction): Promise<SessionView> {
+    this.requireLocked(s);
+    let result: EvalResult;
+    try {
+      result = keyHuntAction(s.config, s.state, action, role, s.isSelfLock, this.ctx(s));
+    } catch (e) {
+      if (e instanceof KeyHuntError) throw new AppError(403, 'key_hunt', e.message);
+      throw e;
+    }
+    s.state = result.state;
+    await this.finish(s, result, 'tick', { plainLog: true });
+    return this.view(s, role);
   }
 
   /** F29 – the wearer confirms the places (sealed lock / scenarios) or peeks at the sealed rules. */

@@ -29,6 +29,7 @@ import { ToysTab } from './tabs/ToysTab.js';
 import { HuntTab } from './tabs/HuntTab.js';
 import { NotificationsTab } from './tabs/NotificationsTab.js';
 import { EscalationTab } from './tabs/EscalationTab.js';
+import { KeyHuntTab } from './tabs/KeyHuntTab.js';
 import { PrivacyTab } from './tabs/PrivacyTab.js';
 import { RequiredTab } from './tabs/RequiredTab.js';
 import { RewardTab } from './tabs/RewardTab.js';
@@ -60,6 +61,7 @@ const TAB_COMPONENTS: Record<Tab, (p: TabProps) => preact.JSX.Element> = {
   file: FileTab,
   scenarios: ScenariosTab,
   escalation: EscalationTab,
+  keyhunt: KeyHuntTab,
 };
 
 function defaultReachCheck(): ReachCheck | null {

@@ -87,3 +87,21 @@ Settings page → **🎯 Missions → 🗺️ Geo dares** (needs surprise missio
   right away – unless a mission is running.
 - Secret spots (hot / cold) are snapped to a map place when one is in range.
 - Opening hours are not checked – the mission's active hours (e.g. 09–20) cover it.
+
+## 🔑 Key hunt
+
+Settings page → **🔑 Key hunt**.
+
+- **Unlocking is blocked** from the lock start until the wearer has found the key – also when Chaster's timer has run
+  out.
+- **Start:** when the lock's timer runs out (default), after *N* hours, at a fixed time, at a random time in a window,
+  or when the keyholder starts it (on self-locks: at the timer end). Never at night – a start inside the night window
+  moves to its end.
+- **Where:** a random point *min*–*max* km from home or from where the wearer is (snapped to a map place of the geo
+  dares when one is in range), one of the zones, or a map place.
+- **How to find it:** a circle on the map that shrinks over time (default – it always contains the key), the distance,
+  the direction, hints, or the toy (hot / cold).
+- **Time limit** (optional): not found in time → the penalty, and the key moves (new time limit). "Can't reach it" moves
+  the key at the cost you set. Optional verification picture on arrival.
+- The keyholder (not on self-locks) sees the key's place on the map; the wearer never does. When the key is found, the
+  blocker goes and the keyholder is told.

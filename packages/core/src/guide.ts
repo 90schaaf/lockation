@@ -30,6 +30,8 @@ export function missionTargetPlace(config: LockationConfig, state: LockationStat
 /** What guides the toy right now (a mission before a hunt). */
 function guideTarget(config: LockationConfig, state: LockationState): GuideTarget | undefined {
   if (!config.rules.toy.enabled) return undefined;
+  const k = state.keyHunt;
+  if (config.keyHunt.enabled && config.keyHunt.reveal === 'toy' && k.status === 'active' && k.target) return { key: `key:${k.targetAt}`, places: [k.target], guide: config.keyHunt.toyGuide, what: 'the key' };
   const m = config.rules.mission;
   const a = state.mission.active;
   if (m.enabled && m.guideByToy && a) {

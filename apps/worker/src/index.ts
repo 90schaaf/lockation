@@ -21,6 +21,7 @@ const bodies = {
   privacy: z.object({ mainToken: z.string().min(1), coordinates: z.literal('zone_only') }),
   configGet: z.object({ configToken: z.string().min(1) }),
   configSave: z.object({ configToken: z.string().min(1), config: z.unknown(), scenarios: z.unknown().optional() }),
+  keyHunt: z.object({ mainToken: z.string().min(1), action: z.enum(['start', 'newTarget']) }),
   seal: z.object({ mainToken: z.string().min(1), action: z.enum(['confirmPlaces', 'peek']) }),
   scenario: z.object({
     mainToken: z.string().min(1),
@@ -192,6 +193,10 @@ export async function handleRequest(req: Request, env: Env, o: Overrides = {}): 
       case '/api/toy/emergency-stop': {
         const b = await parseBody(req, bodies.session);
         return json(await service.toyEmergencyStop(b.mainToken), 200, cors);
+      }
+      case '/api/keyhunt': {
+        const b = await parseBody(req, bodies.keyHunt);
+        return json(await service.keyHuntAction(b.mainToken, b.action), 200, cors);
       }
       case '/api/seal': {
         const b = await parseBody(req, bodies.seal);

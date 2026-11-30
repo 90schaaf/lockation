@@ -205,6 +205,24 @@ export const LockationStateSchema = z.object({
   freezeUntil: iso.optional(),
   /** F29 – sealed rules: peeking at the settings. */
   seal: z.object({ peekUntil: iso.optional(), peeks: z.number().int().default(0) }).default({}),
+  /** F35 – the key hunt. */
+  keyHunt: z
+    .object({
+      status: z.enum(['waiting', 'active', 'found']).default('waiting'),
+      startAt: iso.optional(),
+      startedAt: iso.optional(),
+      target: z.object({ lat: z.number(), lng: z.number(), radiusM: z.number(), name: z.string().optional(), zoneId: z.string().optional(), placeId: z.string().optional() }).optional(),
+      targetAt: iso.optional(),
+      /** Offset of the shrinking circle's centre from the key (metres, at the start). */
+      circleOffset: z.object({ north: z.number(), east: z.number() }).optional(),
+      dueAt: iso.optional(),
+      /** Distance / direction / hint at the last location (never the position). */
+      lastHint: z.string().optional(),
+      failures: z.number().int().default(0),
+      rerolls: z.number().int().default(0),
+      foundAt: iso.optional(),
+    })
+    .default({}),
   /** F33 – the intensity curve: level, the last time step, violations towards the next level. */
   escalation: z
     .object({ level: z.number().int().min(1).default(1), stepAt: iso.optional(), violations: z.number().int().default(0), lastPenaltyAt: iso.optional(), changedAt: iso.optional() })
