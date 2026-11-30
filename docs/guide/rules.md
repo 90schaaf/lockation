@@ -132,6 +132,15 @@ vehicle warning. The history notes "🚗 Vehicle detected" and "🚶 On foot aga
 - **Arrival** counts by check-in or background location inside the zone before the deadline → *arrived in time*.
   Otherwise *too late* applies (with background tracking, a location taken in time still counts if it arrives up to 5 minutes later).
 - **Safety:** the wearer can decline a mission ("can't right now") without penalty – by default once per day. The keyholder is told.
+- **How many missions** (optional): *at least* and / or *at most* this many **accomplished** missions per day, per week
+  (Monday–Sunday) and per lock.
+  - A day or week that ends below its minimum costs the penalty you set **per missing mission** (the lock's first,
+    partial day and week don't count).
+  - A minimum per lock **blocks unlocking** until it is reached.
+  - Once a maximum is reached, no more random missions come in that day / week / lock (the keyholder can still send
+    one, dares still happen).
+  - While a minimum is not reached, the wearer can tap **🎯 Give me a mission** (can be switched off).
+  - The mission card shows the progress, e.g. "today: 1 (at least 2) · this lock: 4 (at least 10)".
 - The wearer gets a push notification for each mission and a reminder shortly before the end.
 
 ## Surprise zones

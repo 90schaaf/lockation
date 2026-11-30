@@ -39,6 +39,7 @@ const bodies = {
       z.object({ type: z.literal('decline') }),
       z.object({ type: z.literal('cancel') }),
       z.object({ type: z.literal('newTarget') }),
+      z.object({ type: z.literal('request') }),
     ]),
   }),
 };

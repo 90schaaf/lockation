@@ -20,6 +20,7 @@ import { evalTease, teaseDueTimes, teaseEffect } from './tease.js';
 import { leashEffect, updateLeash } from './leash.js';
 import { guideEffect, missionTargetPlace, updateGuide } from './guide.js';
 import { escalationDueTimes } from './escalation.js';
+import { canRequestMission, countMissionSuccess, missionGoalsDueTimes, missionsCapped, rollMissionGoals } from './mission-goals.js';
 import { applyKeyHuntAction, evalKeyHuntFix, evalKeyHuntTick, type KeyHuntAction, keyHuntDueTimes } from './keyhunt.js';
 import { type DesiredToyEffect, type KeptToyEffect, targetsOverlap, type ToyConsequence } from './toys.js';
 import { appliesAt, type Consequence, describeConsequence, formatDuration, scaleConsequence } from './consequences.js';
@@ -1389,6 +1390,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
   for (const x of teaseDueTimes(config, state, now)) push(x);
   for (const x of escalationDueTimes(config, state)) push(x);
   for (const x of keyHuntDueTimes(config, state, now)) push(x);
+  for (const x of missionGoalsDueTimes(config, state, now)) push(x);
   const m = config.rules.mission;
   if (m.enabled) {
     const a = state.mission.active;
@@ -1505,8 +1507,8 @@ export function applyHuntAction(config: LockationConfig, prevState: LockationSta
 
 // ---------- F25 surprise missions ----------
 
-export type MissionActionType = 'send' | 'decline' | 'cancel' | 'newTarget';
-export type MissionAction = { type: 'send'; zoneId: string; minutes?: number } | { type: 'decline' } | { type: 'cancel' } | { type: 'newTarget' };
+export type MissionActionType = 'send' | 'decline' | 'cancel' | 'newTarget' | 'request';
+export type MissionAction = { type: 'send'; zoneId: string; minutes?: number } | { type: 'decline' } | { type: 'cancel' } | { type: 'newTarget' } | { type: 'request' };
 export class MissionActionError extends Error {}
 
 /** Late background locations (taken in time, delivered a bit later) still count: the mission fails after this grace. */
@@ -1631,7 +1633,10 @@ function endMission(config: LockationConfig, state: LockationState, outcome: 'su
   const a = state.mission.active!;
   state.mission.last = { zoneId: a.zoneId, ...(a.point?.placeId ? { placeId: a.point.placeId } : {}), ...(a.point?.name ? { name: a.point.name } : {}), outcome, at: at.toISOString() };
   state.mission.active = undefined;
-  if (outcome === 'success') state.mission.succeeded += 1;
+  if (outcome === 'success') {
+    state.mission.succeeded += 1;
+    countMissionSuccess(config, state, at);
+  }
   if (outcome === 'failed') state.mission.failed += 1;
   if (outcome === 'declined') state.mission.declined += 1;
   scheduleRandomMission(config, state, at, rng);
@@ -1640,6 +1645,7 @@ function endMission(config: LockationConfig, state: LockationState, outcome: 'su
 /** An accepted observation inside the target zone before the deadline completes the mission. */
 function evalMission(config: LockationConfig, state: LockationState, inside: Set<string>, fix: Fix | undefined, ctx: EvalContext, plan: Planner) {
   const m = config.rules.mission;
+  if (m.enabled) rollMissionGoals(config, state, ctx.now, plan);
   const a = state.mission.active;
   if (!m.enabled || !a) return;
   const arrived = a.point ? !!fix && isInside(fix, a.point, matchModeOf(config, {})) : inside.has(a.zoneId);
@@ -1684,6 +1690,7 @@ function tickMission(config: LockationConfig, state: LockationState, ctx: EvalCo
     state.mission.nextRandomAt = undefined;
     return;
   }
+  rollMissionGoals(config, state, now, plan);
   const a = state.mission.active;
   if (a) {
     const z = config.zones.find((x) => x.id === a.zoneId);
@@ -1714,7 +1721,8 @@ function tickMission(config: LockationConfig, state: LockationState, ctx: EvalCo
   }
   if (now.getTime() < Date.parse(state.mission.nextRandomAt)) return;
   const quiet = missionQuiet(config);
-  const target = isInQuietHours(now, quiet, config.timezone) ? undefined : pickMissionTarget(config, state, rng);
+  // a maximum of the mission goals is reached: no random mission in this period
+  const target = isInQuietHours(now, quiet, config.timezone) || missionsCapped(config, state, now) ? undefined : pickMissionTarget(config, state, rng);
   if (!target) {
     scheduleRandomMission(config, state, now, rng);
     return;
@@ -1732,6 +1740,7 @@ export function allowedMissionActions(config: LockationConfig, state: LockationS
   if (actor === 'wearer' && a && missionDeclinesLeft(config, state, now) > 0) out.push('decline');
   if (actor === 'keyholder' && !selfLock && a) out.push('cancel');
   if (actor === 'wearer' && a?.point && !a.point.placeId && state.lastAccepted) out.push('newTarget'); // F32 – can't reach the secret spot
+  if (actor === 'wearer' && !a && canRequestMission(config, state, now)) out.push('request'); // mission goals: a minimum is not reached
   return out;
 }
 
@@ -1745,7 +1754,15 @@ export function applyMissionAction(config: LockationConfig, prevState: Lockation
   const plan = new Planner(ctx);
   const m = config.rules.mission;
   const rng = ctx.rng ?? Math.random;
+  rollMissionGoals(config, state, now, plan);
   switch (action.type) {
+    case 'request': {
+      const target = pickMissionTarget(config, state, rng);
+      if (!target) throw new MissionActionError('No mission target is available right now (too close to all of them?).');
+      startMission(config, state, target, 'random', m.leadMinutes, now, plan);
+      plan.events[plan.events.length - 1] = plan.events[plan.events.length - 1]!.replace('Surprise mission:', 'Surprise mission (asked for by the wearer):');
+      break;
+    }
     case 'send': {
       const place = action.zoneId.startsWith('place:') && m.mapPlaces.enabled ? m.mapPlaces.places.find((p) => `place:${p.id}` === action.zoneId) : undefined;
       const zone = place ? placeTarget(config, place) : missionTargets(config).find((z) => z.id === action.zoneId);
@@ -1806,6 +1823,7 @@ export function startDare(config: LockationConfig, prevState: LockationState, mi
   if (!m.enabled || prevState.mission.active) return undefined;
   const state = cloneState(prevState);
   const rng = ctx.rng ?? Math.random;
+  rollMissionGoals(config, state, ctx.now);
   const places = mapPlaceCandidates(config, state);
   const target = places.length ? placeTarget(config, places[Math.floor(rng() * places.length)]!) : pickMissionTarget(config, state, rng);
   if (!target) return undefined;

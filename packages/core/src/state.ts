@@ -130,6 +130,10 @@ export const LockationStateSchema = z.object({
       failed: z.number().default(0),
       declined: z.number().default(0),
       last: z.object({ zoneId: z.string(), placeId: z.string().optional(), name: z.string().optional(), outcome: z.enum(['success', 'failed', 'declined', 'cancelled']), at: iso }).optional(),
+      /** Mission goals: accomplished missions in the current day / week (lock timezone); `…Full` = not the lock's first. */
+      goals: z
+        .object({ day: z.string().default(''), dayDone: z.number().int().default(0), dayFull: z.boolean().default(false), week: z.string().default(''), weekDone: z.number().int().default(0), weekFull: z.boolean().default(false) })
+        .default({}),
     })
     .default({}),
   /** F27 – connected toys (the Webhook ID is never stored here – only by the adapter). */

@@ -284,6 +284,18 @@ keyholder, holdMinutes, onReleased, onEarlyLeave}`.
   deadline → `onSuccess`. After the deadline + grace (5 min with tracking, else 1 min – late deliveries of fixes taken in
   time) → `onFail` (counts as penalty). Optional reminder `warnBeforeMinutes` before the end.
 - **Decline:** the wearer may decline `declinesPerDay` missions per day (lock timezone) without penalty; the keyholder is told.
+- **Goals** (`goals {perDay, perWeek, perSession: {min?, max?}, onShortfall, wearerCanRequest}`, added 2026-11-30):
+  lower / upper limits of **accomplished** missions per day, per week (Monday–Sunday) and per lock (lock timezone).
+  - A day / week that ends below its minimum → `onShortfall` once per missing mission (wake-up at local midnight /
+    Monday 00:00). The lock's first, partial day and week are not checked.
+  - The minimum per lock **blocks unlocking** (`reasonsPreventingUnlocking`) until it is reached.
+  - A maximum reached → no random missions and no wearer requests for the rest of that day / week / lock; missions the
+    keyholder sends and dares (penalties) still come.
+  - `wearerCanRequest` (default on): while a minimum is open and no maximum is reached, the wearer may ask for a
+    mission now (action `request` – a random target, ignores the active hours).
+  - Validation: min ≤ max; a daily minimum × 7 ≤ the weekly maximum, a daily maximum × 7 ≥ the weekly minimum; a minimum
+    needs random missions, requests or the keyholder. State `mission.goals {day, dayDone, dayFull, week, weekDone,
+    weekFull}`; the lock total is `succeeded`. Implementation: `mission-goals.ts`. The mission card shows the progress.
 - **Notifications:** wearer – mission (high), reminder (high), result; keyholder switch `mission`.
 - **UI:** Missions tab; mission card with countdown, decline / cancel / send, target highlighted on the map; lock-page
   action shows "Mission: be at … by …" with a badge. Demo: *Random mission now*.

@@ -4,6 +4,27 @@ import type { Backend } from '../lib/backend.js';
 import type { MockBackend } from '../lib/mock-backend.js';
 import { clockTime, formatCountdown, useNow } from '../lib/time-ui.js';
 
+type Goals = NonNullable<NonNullable<SessionView['mission']>['goals']>;
+const SCOPE_LABEL = { day: 'today', week: 'this week', session: 'this lock' } as const;
+
+/** Mission goals: "Today 1 / at least 2 · This week 3 (max 10)". */
+function GoalLine({ goals }: { goals: Goals }) {
+  const parts = (['day', 'week', 'session'] as const).flatMap((k) => {
+    const g = goals[k];
+    if (!g) return [];
+    const lim = g.min !== undefined && g.max !== undefined ? `${g.min}–${g.max}` : g.min !== undefined ? `at least ${g.min}` : `at most ${g.max}`;
+    const bad = g.min !== undefined && g.done < g.min;
+    return [<span key={k} class={bad ? 'warn-text' : undefined}>{SCOPE_LABEL[k]}: <strong>{g.done}</strong> ({lim})</span>];
+  });
+  return (
+    <p class="small" style={{ margin: 0 }} data-testid="mission-goals-line">
+      🎯 Accomplished{' '}
+      {parts.flatMap((p, i) => (i ? [' · ', p] : [p]))}
+      {goals.capped ? ` – the maximum ${SCOPE_LABEL[goals.capped]} is reached, no more random missions.` : ''}
+    </p>
+  );
+}
+
 const OUTCOME: Record<string, string> = { success: '✅ accomplished', failed: '❌ failed', declined: '↩ declined', cancelled: '✕ cancelled' };
 
 /** F25 – the running surprise mission (countdown, decline) and, for the keyholder, sending one. */
@@ -101,6 +122,13 @@ This costs: ${a.newTargetCost}.` : ''}`) && act(() => backend.missionAction({ ty
           </button>
         </div>
       )}
+      {m.actions.includes('request') && (
+        <div class="row">
+          <button class="primary" disabled={busy} data-testid="mission-request" onClick={() => act(() => backend.missionAction({ type: 'request' }))}>
+            🎯 Give me a mission
+          </button>
+        </div>
+      )}
       {mock && !a && (
         <div class="row">
           <button disabled={busy} data-testid="mission-demo" onClick={() => act(() => mock.demoMissionNow())}>
@@ -108,6 +136,7 @@ This costs: ${a.newTargetCost}.` : ''}`) && act(() => backend.missionAction({ ty
           </button>
         </div>
       )}
+      {m.goals && <GoalLine goals={m.goals} />}
       <p class="small muted" style={{ margin: 0 }}>
         {m.stats.succeeded} accomplished · {m.stats.failed} failed · {m.stats.declined} declined
       </p>

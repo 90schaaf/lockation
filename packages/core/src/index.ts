@@ -17,3 +17,4 @@ export * from './leash.js';
 export * from './guide.js';
 export * from './escalation.js';
 export * from './keyhunt.js';
+export * from './mission-goals.js';

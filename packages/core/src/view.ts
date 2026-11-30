@@ -3,6 +3,7 @@ import { activeScenario, allowedScenarioActions, type ScenarioAction, unconfirme
 import { leashLines } from './leash.js';
 import { guideStatus, missionTargetPlace } from './guide.js';
 import { allowedKeyHuntActions, keyCircle, keyHuntBlocks, type KeyHuntAction } from './keyhunt.js';
+import { missionGoalsActive, missionGoalsBlock, missionGoalStatus, missionGoalsText, type MissionGoalStatus } from './mission-goals.js';
 import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
@@ -175,6 +176,8 @@ export interface SessionView {
     activeHours: string;
     last?: { zoneName: string; outcome: 'success' | 'failed' | 'declined' | 'cancelled'; at: string };
     stats: { succeeded: number; failed: number; declined: number };
+    /** Mission goals: accomplished today / this week / this lock against the limits (only the limited ones). */
+    goals?: MissionGoalStatus;
   };
   freezeUntil?: string;
   /** F14 – background tracking status. */
@@ -361,6 +364,7 @@ export function summarizeRules(config: LockationConfig): RuleSummary[] {
         ...(mission.keyholderCanSend ? [`The keyholder can send you to one of these zones at any time${mission.random.enabled ? '' : `: ${names}`}.`] : []),
         `You have ${fmtMinutes(mission.leadMinutes)} to get there (by check-in or background location). In time: ${list(mission.onSuccess)}. Too late: ${list(mission.onFail)}.`,
         mission.declinesPerDay ? `You may decline ${mission.declinesPerDay === 1 ? 'one mission' : `${mission.declinesPerDay} missions`} per day without penalty.` : 'Missions cannot be declined.',
+        ...goalLines(config),
       ],
     });
   }
@@ -759,6 +763,7 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
       activeHours: m.random.activeHours.start === m.random.activeHours.end ? 'all day' : `${m.random.activeHours.start}–${m.random.activeHours.end}`,
       last: state.mission.last ? { zoneName: state.mission.last.zoneId ? (lastZone?.name ?? 'a removed zone') : (state.mission.last.name ?? 'a secret spot'), outcome: state.mission.last.outcome, at: state.mission.last.at } : undefined,
       stats: { succeeded: state.mission.succeeded, failed: state.mission.failed, declined: state.mission.declined },
+      ...(missionGoalsActive(config) ? { goals: missionGoalStatus(config, state, now) } : {}),
     };
   }
 
@@ -812,10 +817,25 @@ export interface ChasterMetadata {
   homeActions: { slug: string; title: string; description: string; icon: string; badge?: string }[];
 }
 
+/** Mission goals in the rule summary. */
+function goalLines(config: LockationConfig): string[] {
+  const text = missionGoalsText(config);
+  if (!text) return [];
+  const G = config.rules.mission.goals;
+  return [
+    `Accomplished missions: ${text}.`,
+    ...(G.perDay.min !== undefined || G.perWeek.min !== undefined ? [`A day / week below its minimum (from the first full day / week): ${list(G.onShortfall)} per missing mission.`] : []),
+    ...(G.perSession.min !== undefined ? [`Unlocking is blocked until ${G.perSession.min} mission${G.perSession.min === 1 ? ' is' : 's are'} accomplished.`] : []),
+    ...(G.wearerCanRequest && (G.perDay.min !== undefined || G.perWeek.min !== undefined || G.perSession.min !== undefined) ? ['While a minimum is not reached, you can ask for a mission.'] : []),
+  ];
+}
+
 export function computeMetadata(config: LockationConfig, state: LockationState, now: Date): ChasterMetadata {
   const reasons: string[] = [];
   const kb = keyHuntBlocks(config, state); // F35
   if (kb) reasons.push(kb);
+  const mg = missionGoalsBlock(config, state); // mission goals: minimum per lock
+  if (mg) reasons.push(mg);
   const h = config.rules.hunt;
   if (h.enabled && h.blockUnlockUntilComplete && ['not_started', 'active', 'paused'].includes(state.hunt.status)) {
     reasons.push(`Scavenger hunt not completed (${state.hunt.index}/${huntTotal(config, state)} checkpoints).`);
