@@ -132,6 +132,8 @@ export const LockationStateSchema = z.object({
       kept: z.record(KeptToyEffectSchema).default({}),
       /** Effects running now, per toy channel (renewed before they end by themselves). */
       running: z.record(RunningToyEffectSchema).default({}),
+      /** F31 – the leash: the nearest active leash zone and the level at the last location (no position). */
+      leash: z.object({ zoneId: z.string(), level: z.number().int(), at: iso }).optional(),
       /** F30 – teasing: the next start, today's count, the running session. */
       tease: z
         .object({

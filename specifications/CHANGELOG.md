@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (F31)
+
+- **Invisible leash (F31):** zone `leash {enabled, startM, maxM, intensity, target, shape, windows}` and zone flag `free`;
+  the toy runs outside the nearest leash zone, stronger with the distance; rests in free zones, outside windows and in a
+  vehicle. Editor per zone; rules summary lines. New zones are built from the schema defaults.
+
 ## 2026-11-30 (F30)
 
 - **Random teasing (F30):** `rules.toy.tease`: sessions at random times within active hours (random / build / denial),

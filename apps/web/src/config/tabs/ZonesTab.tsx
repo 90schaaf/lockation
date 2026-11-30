@@ -1,7 +1,8 @@
-import { MAX_RADIUS_M, MIN_RADIUS_M, SMALL_RADIUS_HINT_M, zonesWithRole, type Zone } from '@lockation/core';
-import { ConsequenceEditor, NumberField } from '../editors.js';
+import { MAX_RADIUS_M, MIN_RADIUS_M, SMALL_RADIUS_HINT_M, TOY_SHAPES, zonesWithRole, type Zone } from '@lockation/core';
+import { ConsequenceEditor, NumberField, WindowsEditor } from '../editors.js';
 import { applyRoles, droppedRolesWithSettings, toggleRole, type RoleChoice } from '../helpers.js';
-import { PlacesInfo, ReachNote, setAck, val, zoneColor, type TabProps } from '../shared.js';
+import { checked, PlacesInfo, ReachNote, setAck, val, zoneColor, type Edit, type TabProps } from '../shared.js';
+import { ToyTargetFields } from '../ToyTargetFields.js';
 
 const ROLE_CHIPS: { id: RoleChoice; label: string }[] = [
   { id: 'required', label: '⏱ Required' },
@@ -84,6 +85,7 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
                 </div>
               </div>
             </details>
+            {config.rules.toy.enabled && <LeashEditor zone={z} i={i} edit={edit} />}
           </li>
         ))}
       </ul>
@@ -105,5 +107,52 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
         </label>
       </div>
     </div>
+  );
+}
+
+/** F31 – invisible leash (and "leash rests here") for a zone. */
+function LeashEditor({ zone: z, i, edit }: { zone: Zone; i: number; edit: Edit }) {
+  const L = z.leash;
+  const set = (fn: (l: Zone['leash']) => void) => edit((d) => fn(d.zones[i]!.leash));
+  return (
+    <details class="zone-details full" data-testid="zone-leash" onClick={(e) => e.stopPropagation()} open={L.enabled || z.free}>
+      <summary class="small">🔗 Invisible leash{L.enabled ? ' (on)' : z.free ? ' (rests here)' : ''}</summary>
+      <div class="stack">
+        <label class="check">
+          <input type="checkbox" checked={L.enabled} onChange={(e) => set((l) => { l.enabled = checked(e); })} />
+          <span>Leash to this zone – outside it, the wearer's toy runs, stronger the farther away (never in a vehicle).</span>
+        </label>
+        {L.enabled && (
+          <>
+            <div class="grid2">
+              <NumberField path={`zones.${i}.leash.startM`} label="Starts at" suffix="m from the edge" min={0} value={L.startM} onChange={(v) => set((l) => { l.startM = v ?? 0; })} />
+              <NumberField path={`zones.${i}.leash.maxM`} label="Maximum from" suffix="m" min={10} value={L.maxM} onChange={(v) => set((l) => { l.maxM = v ?? 2000; })} />
+              <NumberField path={`zones.${i}.leash.intensity.min`} label="Intensity from" suffix="%" min={0} max={100} value={L.intensity.min} onChange={(v) => set((l) => { l.intensity.min = v ?? 0; })} />
+              <NumberField path={`zones.${i}.leash.intensity.max`} label="to" suffix="%" min={0} max={100} value={L.intensity.max} onChange={(v) => set((l) => { l.intensity.max = v ?? 0; })} />
+            </div>
+            <div class="row">
+              <ToyTargetFields value={L.target} onChange={(t) => set((l) => { l.target = t; })} />
+              <label class="field">
+                Pattern
+                <select value={L.shape} onChange={(e) => set((l) => { l.shape = (e.target as HTMLSelectElement).value as Zone['leash']['shape']; })}>
+                  {TOY_SHAPES.map((sh) => (
+                    <option key={sh} value={sh}>{sh}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <span class="small muted">Only at certain times (none = always):</span>
+            <WindowsEditor value={L.windows} onChange={(w) => set((l) => { l.windows = w; })} addLabel="Add leash time window" />
+            <p class="small muted" style={{ margin: 0 }}>
+              With several leash zones the nearest counts. Time penalties for being away: use the actions above ("when leaving" – keep running until back).
+            </p>
+          </>
+        )}
+        <label class="check">
+          <input type="checkbox" checked={z.free} onChange={(e) => edit((d) => { d.zones[i]!.free = checked(e); })} />
+          <span>The leash rests while the wearer is in this zone (e.g. work).</span>
+        </label>
+      </div>
+    </details>
   );
 }

@@ -17,6 +17,7 @@ import {
 } from './config.js';
 import { scenarioDueTimes } from './scenarios.js';
 import { evalTease, teaseDueTimes, teaseEffect } from './tease.js';
+import { leashEffect, updateLeash } from './leash.js';
 import { type DesiredToyEffect, type KeptToyEffect, targetsOverlap, type ToyConsequence } from './toys.js';
 import { appliesAt, type Consequence, describeConsequence, formatDuration, scaleConsequence } from './consequences.js';
 import { distanceBand, haversineM, isInside, roundCoord } from './geo.js';
@@ -259,6 +260,7 @@ function storeLastAccepted(config: LockationConfig, state: LockationState, fix: 
   const exact = effectivePrivacy(config, state) === 'exact';
   const p = exact ? { lat: fix.lat, lng: fix.lng } : { lat: roundCoord(fix.lat), lng: roundCoord(fix.lng) };
   state.lastAccepted = { ...p, accuracy: Math.round(fix.accuracy), at: new Date(Math.min(fix.timestamp, now.getTime())).toISOString() };
+  updateLeash(config, state, fix, now); // F31 – from the exact fix; only the level is kept
 }
 
 /** F16 – manual check-ins disabled, location only via background tracking. */
@@ -1814,9 +1816,11 @@ export function desiredToyEffects(config: LockationConfig, state: LockationState
   // F30 – a teasing session takes the toys over; effects that keep running pause meanwhile
   const tease = teaseEffect(config, state, now);
   if (tease || state.toy.tease.session) return tease ? [tease] : [];
-  return Object.entries(state.toy.kept)
+  const kept: DesiredToyEffect[] = Object.entries(state.toy.kept)
     .filter(([, k]) => !keptEnded(config, state, k, now))
     .map(([id, k]) => ({ source: id, label: k.label, effect: { target: k.target, shape: k.shape, intensity: k.level } }));
+  const leash = leashEffect(config, state, now); // F31
+  return leash ? [...kept, leash] : kept;
 }
 
 /** Has the situation of a kept-running toy action ended? */

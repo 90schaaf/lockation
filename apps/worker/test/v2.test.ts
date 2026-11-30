@@ -327,6 +327,39 @@ describe('random teasing (F30)', () => {
   });
 });
 
+describe('invisible leash (F31)', () => {
+  it('walking away from the leash zone makes the toy run stronger; back home it stops; the position is not stored', async () => {
+    const cfgL = {
+      ...config,
+      privacy: { coordinates: 'zone_only' },
+      zones: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100, leash: { enabled: true, startM: 200, maxM: 2000, intensity: { min: 10, max: 70 } } }],
+      rules: { toy: { enabled: true } },
+    };
+    fake.addSession('s1', cfgL as any);
+    const sent: string[] = [];
+    const ov = { ...o(), toyFetch: async (url: string) => (sent.push(url), new Response('OK')) };
+    const postT = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+      handleRequest(new Request(`https://worker.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io', ...headers }, body: JSON.stringify(body) }), env, ov);
+    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKL', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 2 });
+    const p = (await (await postT('/api/tracking/pair', { mainToken: 'wearer-token' })).json()) as any;
+    const away = (m: number) => ({ lat: HOME.lat + m / 111_195, lng: HOME.lng });
+    now = at(0);
+    await postT('/track/owntracks', loc(HOME, now), basic(p.username, p.password));
+    expect(sent).toEqual([]);
+    now = at(20);
+    await postT('/track/owntracks', loc(away(100 + 1100 + 10), now), basic(p.username, p.password));
+    expect(sent.filter((u) => u.includes('cmd=play'))).toEqual([expect.stringContaining('level=40')]);
+    now = at(45);
+    await postT('/track/owntracks', loc(HOME, now), basic(p.username, p.password));
+    expect(sent.at(-1)).toContain('cmd=stop');
+    // the leash keeps only the level (no position); the lock history has no coordinates
+    const leashState = (fake.sessions.get('s1')!.data as any).lockation.toy.leash;
+    expect(Object.keys(leashState).sort()).toEqual(['at', 'level', 'zoneId']);
+    const log = fake.calls.filter((c) => c.path.endsWith('/logs/custom')).map((c) => c.body.description).join(' ');
+    expect(log).not.toContain(String(away(1210).lat).slice(0, 7));
+  });
+});
+
 describe('sealed rules (F29)', () => {
   const sealed = {
     ...config,

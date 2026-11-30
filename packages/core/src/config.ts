@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import { ConsequenceListSchema, type Consequence } from './consequences.js';
-import { ToyTargetSchema } from './toys.js';
+import { TOY_SHAPES, ToyTargetSchema } from './toys.js';
 
 export const CONFIG_VERSION = 2;
 export const MIN_RADIUS_M = 20;
@@ -124,6 +124,22 @@ const ZoneActionsSchema = z
   })
   .default({});
 
+/** F31 – the invisible leash: outside the zone a toy runs, stronger with the distance. */
+const ZoneLeashSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    /** Nothing up to this distance from the zone's edge. */
+    startM: z.number().int().min(0).max(50_000).default(200),
+    /** The maximum intensity from this distance on. */
+    maxM: z.number().int().min(10).max(100_000).default(2000),
+    intensity: z.object({ min: z.number().int().min(0).max(100).default(10), max: z.number().int().min(0).max(100).default(70) }).default({}),
+    target: ToyTargetSchema.default({ bodyPart: 'all' }),
+    shape: z.enum(TOY_SHAPES).default('wave'),
+    /** Only in these time windows (empty = always). */
+    windows: z.array(WindowSchema).max(MAX_WINDOWS).default([]),
+  })
+  .default({});
+
 export const ZoneSchema = z.object({
   id,
   name: z.string().min(1).max(60),
@@ -139,6 +155,10 @@ export const ZoneSchema = z.object({
   reward: ZoneRewardSchema,
   surprise: ZoneSurpriseSchema,
   actions: ZoneActionsSchema,
+  /** F31 – leash zone. */
+  leash: ZoneLeashSchema,
+  /** F31 – the leash rests while the wearer is inside (e.g. work). */
+  free: z.boolean().default(false),
   reachabilityAck: ReachabilityAckSchema.optional(),
 });
 export type Zone = z.infer<typeof ZoneSchema>;
@@ -607,6 +627,10 @@ export const LockationConfigSchema = z
     }
     if (R.toy.enabled) {
       if (R.toy.onEmergencyStop.some((c) => c.type === 'toy')) issue(['rules', 'toy', 'onEmergencyStop'], 'the emergency stop cannot trigger toy actions');
+      cfg.zones.forEach((z, i) => {
+        if (z.leash.enabled && z.leash.maxM <= z.leash.startM) issue(['zones', i, 'leash', 'maxM'], 'the maximum must be farther than the start');
+        if (z.leash.enabled && z.leash.intensity.min > z.leash.intensity.max) issue(['zones', i, 'leash', 'intensity', 'max'], 'the maximum intensity must not be below the minimum');
+      });
       const te = R.toy.tease;
       if (te.enabled && te.minMinutes > te.maxMinutes) issue(['rules', 'toy', 'tease', 'maxMinutes'], 'the longest session must not be shorter than the shortest');
       if (te.enabled && te.intensity.min > te.intensity.max) issue(['rules', 'toy', 'tease', 'intensity', 'max'], 'the maximum intensity must not be below the minimum');

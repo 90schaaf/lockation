@@ -611,7 +611,7 @@ target, intensity {min, max}, style: "random" | "build" | "denial", warnMinutes 
   (what runs now; deterministic per session and minute, levels in steps of 10 %), `teaseDueTimes` (every minute during
   a session). `desiredToyEffects` returns only the session while one runs.
 
-### F31 – Invisible leash (toys)
+### F31 – Invisible leash (toys) (implemented)
 
 Zone setting `leash {enabled, startM, maxM, intensity {min, max}, target, shape, windows?}` and zone flag `free`.
 
@@ -620,6 +620,9 @@ Zone setting `leash {enabled, startM, maxM, intensity {min, max}, target, shape,
 - Paused inside any zone marked `free` (e.g. work), outside the optional windows, and in a vehicle.
 - Optional time penalties: the existing "keep running until back in the zone" / zone actions on leave.
 - Updates with every location (OwnTracks); between locations the last level stays (self-ending patterns as F27).
+- Implementation: `leash.ts` – `updateLeash` on every accepted location (the GPS accuracy counts in the wearer's
+  favour; state `toy.leash {zoneId, level, at}` – no position), `leashEffect` joins the desired toy effects (windows and
+  free zones checked at that moment). Default intensity 10–70 %, pattern wave.
 
 ### F32 – Hot / cold with toys
 
@@ -897,7 +900,7 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F28 | Random scenarios (settings files) | F28 |
 | F29 | Sealed rules | F29 |
 | F30 | Random teasing sessions | F30 |
-| F31 | Invisible leash | F31 (specified) |
+| F31 | Invisible leash | F31 |
 | F32 | Hot / cold with toys | F32 (specified) |
 | F33 | Intensity curve | F33 (specified) |
 | F34 | Geo dares from the map | F34 (specified) |

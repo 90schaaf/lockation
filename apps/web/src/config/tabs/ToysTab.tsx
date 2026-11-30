@@ -1,6 +1,7 @@
-import { BODY_PARTS, TOY_TYPE_IDS, TOY_TYPES, type LockationConfig, type ToyType } from '@lockation/core';
+import type { LockationConfig } from '@lockation/core';
 import { ConsequenceEditor, NumberField } from '../editors.js';
 import { checked, Section, type Edit, type TabProps } from '../shared.js';
+import { ToyTargetFields } from '../ToyTargetFields.js';
 
 /** F27 – toy control via XToys: on / off and the optional emergency-stop punishment. Toy actions are 🎮 consequences everywhere. */
 export function ToysTab({ config, edit, commands }: TabProps) {
@@ -79,24 +80,7 @@ function TeaseSettings({ config, edit }: { config: LockationConfig; edit: Edit }
                 <option value="denial">Denial – rises, then stops abruptly before the end</option>
               </select>
             </label>
-            <label class="field">
-              Body part
-              <select value={T.target.bodyPart} onChange={(e) => set((t) => { t.target = { ...t.target, bodyPart: (e.target as HTMLSelectElement).value }; })}>
-                <option value="all">All toys</option>
-                {BODY_PARTS.map((b) => (
-                  <option key={b} value={b}>{b}</option>
-                ))}
-              </select>
-            </label>
-            <label class="field">
-              Toy type
-              <select value={T.target.toyType ?? ''} onChange={(e) => set((t) => { t.target = { ...t.target, toyType: ((e.target as HTMLSelectElement).value || undefined) as ToyType | undefined }; })}>
-                <option value="">Any</option>
-                {TOY_TYPE_IDS.filter((x) => x !== 'estim').map((x) => (
-                  <option key={x} value={x}>{TOY_TYPES[x].label}</option>
-                ))}
-              </select>
-            </label>
+            <ToyTargetFields value={T.target} onChange={(v) => set((t) => { t.target = v; })} />
           </div>
           <NumberField label="Warn the wearer before" suffix="min, 0 = surprise" min={0} max={60} value={T.warnMinutes} path="rules.toy.tease.warnMinutes" onChange={(v) => set((t) => { t.warnMinutes = v ?? 0; })} />
           {config.zones.length > 0 && (
