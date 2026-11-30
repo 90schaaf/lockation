@@ -15,3 +15,4 @@ export * from './seal.js';
 export * from './tease.js';
 export * from './leash.js';
 export * from './guide.js';
+export * from './escalation.js';

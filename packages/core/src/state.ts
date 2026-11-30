@@ -202,6 +202,10 @@ export const LockationStateSchema = z.object({
   freezeUntil: iso.optional(),
   /** F29 – sealed rules: peeking at the settings. */
   seal: z.object({ peekUntil: iso.optional(), peeks: z.number().int().default(0) }).default({}),
+  /** F33 – the intensity curve: level, the last time step, violations towards the next level. */
+  escalation: z
+    .object({ level: z.number().int().min(1).default(1), stepAt: iso.optional(), violations: z.number().int().default(0), lastPenaltyAt: iso.optional(), changedAt: iso.optional() })
+    .default({}),
   /** F28 – random scenarios: the active one, the next trigger times and the recent draws. */
   scenario: z
     .object({

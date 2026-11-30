@@ -7,6 +7,7 @@ import { type LockationConfig, RulesSchema, type Scenario } from './config.js';
 import { describeConsequence, type Consequence } from './consequences.js';
 import type { EvalContext, EvalResult, PlannedConsequence } from './engine.js';
 import { configPlaces, scenarioConfig } from './scenarios.js';
+import { escalatedConfig } from './escalation.js';
 import type { LockationState } from './state.js';
 import { MINUTE } from './time.js';
 
@@ -18,7 +19,8 @@ export const PEEK_MINUTES = 15;
  * wearer has not confirmed the places yet (self-locks: no confirmation, the wearer made them).
  */
 export function effectiveConfig(global: LockationConfig, scenarios: Scenario[], state: LockationState, selfLock: boolean): LockationConfig {
-  const c = scenarioConfig(global, scenarios, state);
+  // F33 – the escalation settings are the lock's own; the level scales the active rules
+  const c = escalatedConfig({ ...scenarioConfig(global, scenarios, state), escalation: global.escalation }, state.escalation.level);
   if (!global.seal.enabled || selfLock) return c;
   const ok = new Set(state.scenario.confirmedPlaces);
   if (configPlaces(c).every((p) => ok.has(p.key))) return c;

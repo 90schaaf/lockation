@@ -340,6 +340,11 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
 
         {view.surpriseHolds?.map((h) => <SurpriseHoldCard key={h.zoneId} hold={h} view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />)}
 
+        {view.escalation && (
+          <p class="small" data-testid="escalation-level" style={{ margin: 0 }}>
+            📈 <strong>Level {view.escalation.level} of {view.escalation.max}</strong>{view.escalation.percent ? ` – rules +${view.escalation.percent} %` : ''}
+          </p>
+        )}
         {view.seal && <SealCard view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />}
         {view.scenario && <ScenarioCard view={view} backend={backend} onView={setView} onError={(message) => setError({ message })} />}
         {view.mission && <MissionCard view={view} backend={backend} mock={mock} onView={setView} onError={(message) => setError({ message })} />}

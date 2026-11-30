@@ -573,6 +573,29 @@ export const LockationConfigSchema = z
     notifications: z.object({ keyholder: KeyholderNotifySchema }).default({}),
     /** Keyholder accepted the disclaimer (checked on save, not on read – old configs stay readable). */
     disclaimer: z.object({ version: z.number().int().min(1), acceptedAt: z.string().max(40) }).optional(),
+    /** F33 – the intensity curve: the rules get stricter level by level. */
+    escalation: z
+      .object({
+        enabled: z.boolean().default(false),
+        driver: z.enum(['time', 'violations', 'both']).default('both'),
+        everyHours: z.number().int().min(1).max(8760).default(24),
+        everyViolations: z.number().int().min(1).max(100).default(3),
+        /** Per level: +… % (time penalties, toy intensities, frequency, deadlines, distances). */
+        stepPercent: z.number().int().min(5).max(100).default(20),
+        maxLevel: z.number().int().min(2).max(10).default(5),
+        /** One level down after this many hours without a penalty (empty = never). */
+        cleanHoursDown: z.number().int().min(1).max(8760).optional(),
+        applies: z
+          .object({
+            penalties: z.boolean().default(true),
+            toys: z.boolean().default(true),
+            missions: z.boolean().default(true),
+            deadlines: z.boolean().default(true),
+            travel: z.boolean().default(true),
+          })
+          .default({}),
+      })
+      .default({}),
     /** F29 – sealed rules: the wearer sees no rules or causes (only costs, deadlines, targets, warnings). */
     seal: z
       .object({

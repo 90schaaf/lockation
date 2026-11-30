@@ -18,6 +18,7 @@ export const TABS: { id: Tab; label: string }[] = [
   { id: 'mission', label: '🎯 Missions' },
   { id: 'toy', label: '🎮 Toys' },
   { id: 'scenarios', label: '🎲 Scenarios' },
+  { id: 'escalation', label: '📈 Curve' },
   { id: 'tracking', label: '📡 Tracking' },
   { id: 'notify', label: '🔔 Notifications' },
   { id: 'anticheat', label: '🛡️ Anti-cheat' },

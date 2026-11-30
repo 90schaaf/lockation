@@ -19,6 +19,7 @@ import { scenarioDueTimes } from './scenarios.js';
 import { evalTease, teaseDueTimes, teaseEffect } from './tease.js';
 import { leashEffect, updateLeash } from './leash.js';
 import { guideEffect, missionTargetPlace, updateGuide } from './guide.js';
+import { escalationDueTimes } from './escalation.js';
 import { type DesiredToyEffect, type KeptToyEffect, targetsOverlap, type ToyConsequence } from './toys.js';
 import { appliesAt, type Consequence, describeConsequence, formatDuration, scaleConsequence } from './consequences.js';
 import { distanceBand, haversineM, isInside, roundCoord } from './geo.js';
@@ -1381,6 +1382,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
   for (const x of travelDueTimes(config, state)) push(x);
   for (const x of scenarioDueTimes(config, state)) push(x);
   for (const x of teaseDueTimes(config, state, now)) push(x);
+  for (const x of escalationDueTimes(config, state)) push(x);
   const m = config.rules.mission;
   if (m.enabled) {
     const a = state.mission.active;

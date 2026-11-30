@@ -380,7 +380,7 @@ export class MockBackend implements Backend {
   private demoSession(store: DemoStore, config = parseConfigOrDefault(store.config), scenarios = this.scenariosOf(store)): DemoSession {
     const raw = store.state;
     const probe = raw ? loadState(raw, config, this.now(), this.now()) : initialState(config, this.now());
-    if (!config.scenarios.enabled && !config.seal.enabled) return { sessionId: 'demo', config, state: probe, isSelfLock: false, locked: true, store };
+    if (!config.scenarios.enabled && !config.seal.enabled && !config.escalation.enabled) return { sessionId: 'demo', config, state: probe, isSelfLock: false, locked: true, store };
     const effective = effectiveConfig(config, scenarios, probe, false);
     const state = raw ? loadState(raw, effective, this.now(), this.now()) : initialState(effective, this.now());
     return { sessionId: 'demo', config: effective, globalConfig: config, scenarios, state, isSelfLock: false, locked: true, store };
