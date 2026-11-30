@@ -469,6 +469,29 @@ describe('key hunt (F35)', () => {
     expect(reasons()).toEqual([]);
     expect((await post('/api/keyhunt', { mainToken: 'kh-token', action: 'start' })).status).toBe(403);
   });
+
+  it('the wearer gives up: counts as failed, the blocker goes', async () => {
+    const cfgK = {
+      ...config,
+      zones: [{ id: 'home', name: 'Home', ...HOME, radiusM: 100 }],
+      rules: {},
+      keyHunt: { enabled: true, start: { mode: 'keyholder' }, onFail: [{ type: 'add_time', seconds: 3600 }], target: { source: 'random', minKm: 1, maxKm: 2 } },
+    };
+    fake.addSession('s1', cfgK as any);
+    const reasons = () => ((fake.sessions.get('s1') as any).metadata?.reasonsPreventingUnlocking ?? []) as string[];
+    now = at(30);
+    expect((await post('/api/keyhunt', { mainToken: 'wearer-token', action: 'giveUp' })).status).toBe(403); // not started yet
+    expect((await post('/api/keyhunt', { mainToken: 'kh-token', action: 'start' })).status).toBe(200);
+    let wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
+    expect(wv.keyHunt.actions).toContain('giveUp');
+    expect(wv.keyHunt.giveUpCost).toBe('add 1h');
+    const r = await post('/api/keyhunt', { mainToken: 'wearer-token', action: 'giveUp' });
+    expect(r.status).toBe(200);
+    wv = (await r.json()) as any;
+    expect(wv.keyHunt.status).toBe('givenUp');
+    await runCron(env, o(), 40, { full: true });
+    expect(reasons()).toEqual([]);
+  });
 });
 
 describe('sealed rules (F29)', () => {

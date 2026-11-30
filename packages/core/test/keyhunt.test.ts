@@ -70,4 +70,24 @@ describe('F35 key hunt', () => {
     s.checkin(zones.home, minutes(T0, 2));
     expect(s.state.keyHunt.lastHint).toBe('to the north, <5km');
   });
+
+  it('the wearer may give up (default on): counts as failed, unlocking is no longer blocked', () => {
+    const c = kh({ start: { mode: 'keyholder' }, onFail: [{ type: 'add_time', seconds: 3600 }] });
+    expect(c.keyHunt.wearerCanGiveUp).toBe(true);
+    const ctx = (at: Date) => ({ now: at, sessionId: 's1', evalId: `g${at.getTime()}`, rng: () => 0.4 });
+    const s0 = initialState(c, T0);
+    expect(() => keyHuntAction(c, s0, 'giveUp', 'wearer', false, ctx(T0))).toThrow(KeyHuntError); // not before it started
+    const st = keyHuntAction(c, s0, 'start', 'keyholder', false, ctx(T0));
+    expect(() => keyHuntAction(c, st.state, 'giveUp', 'keyholder', false, ctx(T0))).toThrow(KeyHuntError);
+    const g = keyHuntAction(c, st.state, 'giveUp', 'wearer', false, ctx(minutes(T0, 20)));
+    expect(g.state.keyHunt.status).toBe('givenUp');
+    expect(g.state.keyHunt.failures).toBe(1);
+    expect(g.consequences.map((x) => x.consequence)).toEqual([{ type: 'add_time', seconds: 3600 }]);
+    expect(g.events[0]).toContain('gave up the key hunt');
+    expect(computeMetadata(c, g.state, minutes(T0, 20)).reasonsPreventingUnlocking).toEqual([]);
+    // switched off: no give-up
+    const off = kh({ start: { mode: 'keyholder' }, wearerCanGiveUp: false });
+    const st2 = keyHuntAction(off, initialState(off, T0), 'start', 'keyholder', false, ctx(T0));
+    expect(() => keyHuntAction(off, st2.state, 'giveUp', 'wearer', false, ctx(T0))).toThrow(KeyHuntError);
+  });
 });

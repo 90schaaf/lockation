@@ -627,6 +627,8 @@ export const LockationConfigSchema = z
         /** Verification picture on arrival. */
         picture: z.boolean().default(false),
         reroll: z.object({ allowed: z.boolean().default(true), cost: ConsequenceListSchema }).default({}),
+        /** The wearer may give up the running hunt: counts as failed (`onFail`), unlocking is no longer blocked. */
+        wearerCanGiveUp: z.boolean().default(true),
         /** No start inside this window (moves to its end). */
         night: z.object({ start: hhmm, end: hhmm }).default({ start: '22:00', end: '07:00' }),
       })

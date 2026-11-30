@@ -10,6 +10,7 @@ import {
   type CheckinRecord,
   type Fix,
   type HuntAction,
+  type KeyHuntAction,
   type MissionAction,
   type SurpriseAction,
   huntRoute,
@@ -398,7 +399,7 @@ export class MockBackend implements Backend {
     return { config: parseConfigOrDefault(s.config), scenarios: this.scenariosOf(s), role: 'keyholder' as const, sessionId: s.state && !this.builder ? 'demo' : null };
   }
 
-  async keyHuntAction(action: 'start' | 'newTarget') {
+  async keyHuntAction(action: KeyHuntAction) {
     return this.run(async () => {
       const d = await this.session_();
       return this.app.keyHuntAction(d, d.store.role, action);

@@ -1,5 +1,5 @@
 /** Backend abstraction: real Cloudflare Worker or in-browser demo (F13). */
-import type { CheckinPurpose, CheckinRecord, ConfigIssue, Fix, LockationConfig, Scenario, ScenarioAction, SessionView, HuntAction, MissionAction, SurpriseAction } from '@lockation/core';
+import type { CheckinPurpose, CheckinRecord, ConfigIssue, Fix, LockationConfig, Scenario, ScenarioAction, SessionView, HuntAction, KeyHuntAction, MissionAction, SurpriseAction } from '@lockation/core';
 
 export interface CommandInfo {
   id: string;
@@ -50,8 +50,8 @@ export interface Backend {
   scenarioAction(action: ScenarioAction): Promise<SessionView>;
   /** F29 – the wearer confirms the places of a sealed lock, or peeks at the sealed rules. */
   sealAction(action: 'confirmPlaces' | 'peek'): Promise<SessionView>;
-  /** F35 – keyholder: start the key hunt; wearer: new target. */
-  keyHuntAction(action: 'start' | 'newTarget'): Promise<SessionView>;
+  /** F35 – keyholder: start the key hunt; wearer: new target, give up. */
+  keyHuntAction(action: KeyHuntAction): Promise<SessionView>;
   capabilities(): Promise<{ commands: CommandInfo[]; live: boolean }>;
   pairTracking(): Promise<PairingResult>;
   unpairTracking(): Promise<SessionView>;
@@ -140,7 +140,7 @@ export class HttpBackend implements Backend {
   async scenarioAction(action: ScenarioAction) {
     return this.post<SessionView>('/api/scenario', { ...this.main(), action });
   }
-  async keyHuntAction(action: 'start' | 'newTarget') {
+  async keyHuntAction(action: KeyHuntAction) {
     return this.post<SessionView>('/api/keyhunt', { ...this.main(), action });
   }
   async sealAction(action: 'confirmPlaces' | 'peek') {

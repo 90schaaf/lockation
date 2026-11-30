@@ -129,13 +129,22 @@ export function KeyHuntTab({ config, edit, commands }: TabProps) {
       <h3>Time limit and fairness</h3>
       <NumberField path="keyHunt.timeLimitMinutes" label="Time limit" suffix="min, empty = none" optional min={10} max={1440} value={K.timeLimitMinutes} onChange={(v) => set((k) => { k.timeLimitMinutes = v; })} />
       {K.timeLimitMinutes && (
-        <>
-          <ConsequenceEditor label="Not found in time" value={K.onFail} commands={commands} onChange={(v) => set((k) => { k.onFail = v; })} />
-          <label class="check">
-            <input type="checkbox" checked={K.newTargetOnFail} onChange={(e) => set((k) => { k.newTargetOnFail = checked(e); })} />
-            The key then moves to a new place (with a new time limit)
-          </label>
-        </>
+        <label class="check">
+          <input type="checkbox" checked={K.newTargetOnFail} onChange={(e) => set((k) => { k.newTargetOnFail = checked(e); })} />
+          When the time is up, the key moves to a new place (with a new time limit)
+        </label>
+      )}
+      <label class="check">
+        <input type="checkbox" checked={K.wearerCanGiveUp} data-testid="keyhunt-can-give-up" onChange={(e) => set((k) => { k.wearerCanGiveUp = checked(e); })} />
+        The wearer may give up the hunt (counts as failed)
+      </label>
+      {(K.timeLimitMinutes || K.wearerCanGiveUp) && (
+        <ConsequenceEditor
+          label={K.timeLimitMinutes && K.wearerCanGiveUp ? 'Not found in time / given up' : K.timeLimitMinutes ? 'Not found in time' : 'Given up'}
+          value={K.onFail}
+          commands={commands}
+          onChange={(v) => set((k) => { k.onFail = v; })}
+        />
       )}
       <label class="check">
         <input type="checkbox" checked={K.reroll.allowed} onChange={(e) => set((k) => { k.reroll.allowed = checked(e); })} />
@@ -143,7 +152,7 @@ export function KeyHuntTab({ config, edit, commands }: TabProps) {
       </label>
       {K.reroll.allowed && <ConsequenceEditor label="Cost of moving the key" value={K.reroll.cost} commands={commands} onChange={(v) => set((k) => { k.reroll.cost = v; })} />}
       <p class="small muted" style={{ margin: 0 }}>
-        Unlocking stays blocked from the lock start until the key is found (also when Chaster's timer has run out). Keep the maximum distance and the night window
+        Unlocking stays blocked from the lock start until the key is found (also when Chaster's timer has run out) – or until the wearer gives up. Keep the maximum distance and the night window
         realistic – the wearer has to get there safely.
       </p>
     </Section>
