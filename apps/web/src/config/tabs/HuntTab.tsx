@@ -1,6 +1,7 @@
 import { isValidTimezone, MIN_RADIUS_M, utcToZonedWallTime, zonedWallTimeToUtc } from '@lockation/core';
 import { ConsequenceEditor, NumberField } from '../editors.js';
 import { useState } from 'preact/hooks';
+import { ToyGuideEditor } from '../ToyTargetFields.js';
 import { checked, PlacesInfo, ReachNote, Section, setAck, val, type TabProps } from '../shared.js';
 
 /** datetime-local value (wall time in the lock timezone) for a stored UTC instant. */
@@ -80,6 +81,7 @@ export function HuntTab({ config, edit, commands, reach, selected, setSelected, 
             <option value="map">Hint + pin current on the map</option>
             <option value="distance">Hint + hot/cold distance</option>
             <option value="hint">Hint only</option>
+            <option value="toy" disabled={!R.toy.enabled}>Hint + 🎮 toy guide (hot / cold){R.toy.enabled ? '' : ' – turn on toy control'}</option>
           </select>
         </label>
         <label class="field">
@@ -143,8 +145,11 @@ export function HuntTab({ config, edit, commands, reach, selected, setSelected, 
           ? 'The wearer sees all checkpoints with hints on the map (they are also synced to OwnTracks). Wrong guesses are disabled.'
           : R.hunt.reveal === 'map'
             ? 'Only the current checkpoint is shown on the map. A "hunt guess" at the wrong place counts as a wrong turn.'
-            : 'Checkpoints stay secret. A "hunt guess" at the wrong place counts as a wrong turn.'}
+            : R.hunt.reveal === 'toy'
+              ? "Checkpoints stay secret – the wearer's toy guides them to the next one. A 'hunt guess' at the wrong place counts as a wrong turn."
+              : 'Checkpoints stay secret. A "hunt guess" at the wrong place counts as a wrong turn.'}
       </p>
+      {R.hunt.reveal === 'toy' && <ToyGuideEditor path="rules.hunt.toyGuide" value={R.hunt.toyGuide} onChange={(g) => edit((d) => { d.rules.hunt.toyGuide = g; })} />}
       <ConsequenceEditor label="Each checkpoint found" value={R.hunt.onCheckpoint} commands={commands} onChange={(v) => edit((d) => { d.rules.hunt.onCheckpoint = v; })} />
       {R.hunt.reveal !== 'all' && (
         <ConsequenceEditor label="Wrong turn (hunt guess at the wrong place)" value={R.hunt.onWrong} commands={commands} onChange={(v) => edit((d) => { d.rules.hunt.onWrong = v; })} />

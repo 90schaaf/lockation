@@ -108,7 +108,16 @@ export const LockationStateSchema = z.object({
   mission: z
     .object({
       active: z
-        .object({ id: z.string(), zoneId: z.string(), issuedAt: iso, dueAt: iso, by: z.enum(['random', 'keyholder']), warned: z.boolean().default(false) })
+        .object({
+          id: z.string(),
+          /** '' for a secret spot (F32 – `point`). */
+          zoneId: z.string(),
+          point: z.object({ lat: z.number(), lng: z.number(), radiusM: z.number() }).optional(),
+          issuedAt: iso,
+          dueAt: iso,
+          by: z.enum(['random', 'keyholder']),
+          warned: z.boolean().default(false),
+        })
         .optional(),
       /** When the next random mission comes (within the active hours). */
       nextRandomAt: iso.optional(),
@@ -132,6 +141,8 @@ export const LockationStateSchema = z.object({
       kept: z.record(KeptToyEffectSchema).default({}),
       /** Effects running now, per toy channel (renewed before they end by themselves). */
       running: z.record(RunningToyEffectSchema).default({}),
+      /** F32 – the toy guide: the target key, the level and (if shown) the distance at the last location. */
+      guide: z.object({ key: z.string(), level: z.number().int(), at: iso, distance: z.string().optional() }).optional(),
       /** F31 – the leash: the nearest active leash zone and the level at the last location (no position). */
       leash: z.object({ zoneId: z.string(), level: z.number().int(), at: iso }).optional(),
       /** F30 – teasing: the next start, today's count, the running session. */

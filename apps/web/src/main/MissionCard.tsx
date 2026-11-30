@@ -34,11 +34,30 @@ export function MissionCard({ view, backend, mock, onView, onError }: { view: Se
             Be at <strong>{a.zoneName}</strong> by <strong>{clockTime(a.dueAt, view.timezone, now)}</strong>
             {a.by === 'keyholder' ? ' – sent by the keyholder.' : '.'}
           </p>
-          <p class="small muted" style={{ margin: 0 }}>Arrival counts by check-in{view.tracking ? ' or background location' : ''}. The zone is highlighted on the map.</p>
+          {a.toyGuide && (
+            <p style={{ margin: 0 }} data-testid="mission-toy-guide">
+              {a.toyGuide.text}
+              {a.toyGuide.distance && <> Distance: <strong>{a.toyGuide.distance}</strong>.</>}
+            </p>
+          )}
+          <p class="small muted" style={{ margin: 0 }}>
+            Arrival counts by check-in{view.tracking ? ' or background location' : ''}.{a.target ? (a.secretSpot ? ' The spot is marked on the map.' : ' The zone is highlighted on the map.') : ''}
+          </p>
           <div class="row">
             {m.actions.includes('decline') && (
               <button disabled={busy} data-testid="mission-decline" onClick={() => confirm("Decline this mission? (Can't right now – no penalty, the keyholder is told.)") && act(() => backend.missionAction({ type: 'decline' }))}>
                 ↩ Can't right now ({m.declinesLeft} left today)
+              </button>
+            )}
+            {m.actions.includes('newTarget') && (
+              <button
+                disabled={busy}
+                data-testid="mission-new-target"
+                onClick={() => confirm(`Can't reach this spot (private ground, water, …)? A new one is drawn.${a.newTargetCost && a.newTargetCost !== 'nothing' ? `
+
+This costs: ${a.newTargetCost}.` : ''}`) && act(() => backend.missionAction({ type: 'newTarget' }))}
+              >
+                🔄 Can't reach it – new spot{a.newTargetCost && a.newTargetCost !== 'nothing' ? ` (${a.newTargetCost})` : ''}
               </button>
             )}
             {m.actions.includes('cancel') && (

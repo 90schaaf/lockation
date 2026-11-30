@@ -291,12 +291,31 @@ const TravelRuleSchema = z
   })
   .default({});
 
+/** F32 – a toy guides the wearer to a target (hot / cold). */
+export const ToyGuideSchema = z
+  .object({
+    target: ToyTargetSchema.default({ bodyPart: 'all' }),
+    shape: z.enum(TOY_SHAPES).default('wave'),
+    /** Nothing beyond this distance from the target's edge … */
+    startM: z.number().int().min(20).max(50_000).default(2000),
+    /** … the maximum within this distance. */
+    maxM: z.number().int().min(0).max(10_000).default(50),
+    intensity: z.object({ min: z.number().int().min(0).max(100).default(10), max: z.number().int().min(0).max(100).default(80) }).default({}),
+    /** closer: stronger the closer; farther: the opposite – the target is the calm spot. */
+    direction: z.enum(['closer', 'farther']).default('closer'),
+    showDistance: z.enum(['none', 'band', 'metres']).default('none'),
+  })
+  .default({});
+export type ToyGuide = z.infer<typeof ToyGuideSchema>;
+
 const HuntRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
     checkpoints: z.array(CheckpointSchema).max(MAX_PLACES).default([]),
     /** `all` = hint + all checkpoints pinned on the map (wrong guesses are disabled). */
-    reveal: z.enum(['all', 'hint', 'distance', 'map']).default('all'),
+    /** `toy` (F32) = hints plus a toy guide to the next checkpoint. */
+    reveal: z.enum(['all', 'hint', 'distance', 'map', 'toy']).default('all'),
+    toyGuide: ToyGuideSchema,
     order: z.enum(['sequence', 'any']).default('sequence'),
     /**
      * Random route: when the hunt starts, between `min` and `max` of the checkpoints (the pool) are drawn in random order.
@@ -375,6 +394,21 @@ export const MissionRuleSchema = z
     warnBeforeMinutes: z.number().int().min(0).max(120).default(10),
     onSuccess: ConsequenceListSchema,
     onFail: ConsequenceListSchema,
+    /** F32 – the toy guides the wearer to the mission target. */
+    guideByToy: z.boolean().default(false),
+    toyGuide: ToyGuideSchema,
+    /** F32 – "secret spot" missions: a random point within N km of the wearer (seek – with the toy guide hidden). */
+    randomPoint: z
+      .object({
+        enabled: z.boolean().default(false),
+        withinKm: z.number().min(0.2).max(50).default(2),
+        radiusM: z.number().int().min(20).max(500).default(50),
+        /** Share of random missions that go to a random point (the rest to zones; always one when there are no zones). */
+        chancePercent: z.number().int().min(0).max(100).default(50),
+        /** The wearer can't reach the point: a new one – at this cost. */
+        onNewTarget: ConsequenceListSchema,
+      })
+      .default({}),
   })
   .default({});
 
@@ -631,6 +665,8 @@ export const LockationConfigSchema = z
         if (z.leash.enabled && z.leash.maxM <= z.leash.startM) issue(['zones', i, 'leash', 'maxM'], 'the maximum must be farther than the start');
         if (z.leash.enabled && z.leash.intensity.min > z.leash.intensity.max) issue(['zones', i, 'leash', 'intensity', 'max'], 'the maximum intensity must not be below the minimum');
       });
+      if (R.mission.enabled && R.mission.guideByToy && R.mission.toyGuide.startM <= R.mission.toyGuide.maxM) issue(['rules', 'mission', 'toyGuide', 'startM'], 'the start must be farther than the maximum');
+      if (R.hunt.enabled && R.hunt.reveal === 'toy' && R.hunt.toyGuide.startM <= R.hunt.toyGuide.maxM) issue(['rules', 'hunt', 'toyGuide', 'startM'], 'the start must be farther than the maximum');
       const te = R.toy.tease;
       if (te.enabled && te.minMinutes > te.maxMinutes) issue(['rules', 'toy', 'tease', 'maxMinutes'], 'the longest session must not be shorter than the shortest');
       if (te.enabled && te.intensity.min > te.intensity.max) issue(['rules', 'toy', 'tease', 'intensity', 'max'], 'the maximum intensity must not be below the minimum');
@@ -648,7 +684,7 @@ export const LockationConfigSchema = z
         if (!z) issue(['rules', 'mission', 'zoneIds', i], `unknown zone "${id}"`);
         else if (z.roles.includes('forbidden')) issue(['rules', 'mission', 'zoneIds', i], `"${z.name}" is forbidden and cannot be a mission target`);
       });
-      if (!missionTargets(cfg).length) issue(['rules', 'mission', 'enabled'], 'add at least one zone that is not forbidden as a mission target');
+      if (!missionTargets(cfg).length && !R.mission.randomPoint.enabled) issue(['rules', 'mission', 'enabled'], 'add at least one zone that is not forbidden as a mission target (or allow secret spots)');
       if (!M.random.enabled && !M.keyholderCanSend) issue(['rules', 'mission', 'random', 'enabled'], 'enable random missions or let the keyholder send missions');
       if (M.warnBeforeMinutes >= M.leadMinutes) issue(['rules', 'mission', 'warnBeforeMinutes'], 'the reminder must come before the mission ends');
     }

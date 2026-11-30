@@ -1,6 +1,7 @@
 import { fmtMinutes, missionTargets } from '@lockation/core';
 import { ConsequenceEditor, NumberField } from '../editors.js';
 import { checked, Section, type TabProps } from '../shared.js';
+import { ToyGuideEditor } from '../ToyTargetFields.js';
 
 /** F25 – surprise missions: "be at zone X within N minutes" (never a forbidden zone). */
 export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
@@ -77,6 +78,31 @@ export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
       <p class="small muted" style={{ margin: 0 }}>
         Arrival counts by check-in or background location. With background tracking a location taken in time counts even if it arrives up to 5 minutes late.
       </p>
+      <label class="check">
+        <input type="checkbox" checked={M.randomPoint.enabled} onChange={(e) => edit((d) => { d.rules.mission.randomPoint.enabled = checked(e); })} />
+        <span>
+          <strong>🎯 Secret spots</strong> – random missions may also go to a random point near the wearer (no zone needed). Shown on the map – or hidden when the toy
+          guides the wearer (seek).
+        </span>
+      </label>
+      {M.randomPoint.enabled && (
+        <>
+          <div class="grid2">
+            <NumberField path="rules.mission.randomPoint.withinKm" label="Within" suffix="km of the wearer" min={0.2} max={50} step={0.1} value={M.randomPoint.withinKm} onChange={(v) => edit((d) => { d.rules.mission.randomPoint.withinKm = v ?? 2; })} />
+            <NumberField path="rules.mission.randomPoint.radiusM" label="Spot radius" suffix="m" min={20} max={500} value={M.randomPoint.radiusM} onChange={(v) => edit((d) => { d.rules.mission.randomPoint.radiusM = v ?? 50; })} />
+            <NumberField path="rules.mission.randomPoint.chancePercent" label="Share of random missions" suffix="%" min={0} max={100} value={M.randomPoint.chancePercent} hint="Without mission zones: always a secret spot." onChange={(v) => edit((d) => { d.rules.mission.randomPoint.chancePercent = v ?? 50; })} />
+          </div>
+          <ConsequenceEditor label="Can't reach the spot – a new one (cost)" value={M.randomPoint.onNewTarget} commands={commands} onChange={(v) => edit((d) => { d.rules.mission.randomPoint.onNewTarget = v; })} />
+          <p class="small muted" style={{ margin: 0 }}>A random point can be on private ground or water – the wearer can then ask for a new one.</p>
+        </>
+      )}
+      <label class="check">
+        <input type="checkbox" checked={M.guideByToy} disabled={!config.rules.toy.enabled} onChange={(e) => edit((d) => { d.rules.mission.guideByToy = checked(e); })} />
+        <span>
+          <strong>🎮 Guide by toy</strong> – the wearer's toy guides them to the mission target (hot / cold){config.rules.toy.enabled ? '' : ' – turn on toy control first'}.
+        </span>
+      </label>
+      {M.guideByToy && <ToyGuideEditor path="rules.mission.toyGuide" value={M.toyGuide} onChange={(g) => edit((d) => { d.rules.mission.toyGuide = g; })} />}
     </Section>
   );
 }

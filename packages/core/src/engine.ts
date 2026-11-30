@@ -18,6 +18,7 @@ import {
 import { scenarioDueTimes } from './scenarios.js';
 import { evalTease, teaseDueTimes, teaseEffect } from './tease.js';
 import { leashEffect, updateLeash } from './leash.js';
+import { guideEffect, missionTargetPlace, updateGuide } from './guide.js';
 import { type DesiredToyEffect, type KeptToyEffect, targetsOverlap, type ToyConsequence } from './toys.js';
 import { appliesAt, type Consequence, describeConsequence, formatDuration, scaleConsequence } from './consequences.js';
 import { distanceBand, haversineM, isInside, roundCoord } from './geo.js';
@@ -261,6 +262,7 @@ function storeLastAccepted(config: LockationConfig, state: LockationState, fix: 
   const p = exact ? { lat: fix.lat, lng: fix.lng } : { lat: roundCoord(fix.lat), lng: roundCoord(fix.lng) };
   state.lastAccepted = { ...p, accuracy: Math.round(fix.accuracy), at: new Date(Math.min(fix.timestamp, now.getTime())).toISOString() };
   updateLeash(config, state, fix, now); // F31 – from the exact fix; only the level is kept
+  updateGuide(config, state, fix, now); // F32
 }
 
 /** F16 – manual check-ins disabled, location only via background tracking. */
@@ -451,7 +453,7 @@ function runRules(config: LockationConfig, state: LockationState, fix: Fix | und
   if (fix || o.forced) evalStayWindows(config, state, inside, rctx, plan);
   evalForbidden(config, state, inside, left, zones, rctx, plan, o.source, ctx.now);
   evalReward(config, state, inside, left, zones, rctx, plan, o.source);
-  evalMission(config, state, inside, rctx, plan);
+  evalMission(config, state, inside, fix, rctx, plan);
   if (fix && o.countDistance && o.source === 'tracked') o.travelSwitched = evalTravelMotion(config, state, fix, at, plan);
 }
 
@@ -621,9 +623,9 @@ function evalHunt(config: LockationConfig, state: LockationState, fix: Fix | und
   if (!coolingDown) {
     state.hunt.lastWrongAt = ctx.now.toISOString();
     plan.add('hunt.onWrong', hunt.onWrong);
-    plan.event(hunt.reveal === 'hint' ? 'Wrong place for the next checkpoint.' : `Wrong place – the checkpoint is ${band} away.`);
+    plan.event(hunt.reveal === 'hint' || hunt.reveal === 'toy' ? 'Wrong place for the next checkpoint.' : `Wrong place – the checkpoint is ${band} away.`);
   } else {
-    plan.event(hunt.reveal === 'hint' ? 'Still not the right place.' : `Still not there – ${band} away.`);
+    plan.event(hunt.reveal === 'hint' || hunt.reveal === 'toy' ? 'Still not the right place.' : `Still not there – ${band} away.`);
   }
 }
 
@@ -1495,8 +1497,8 @@ export function applyHuntAction(config: LockationConfig, prevState: LockationSta
 
 // ---------- F25 surprise missions ----------
 
-export type MissionActionType = 'send' | 'decline' | 'cancel';
-export type MissionAction = { type: 'send'; zoneId: string; minutes?: number } | { type: 'decline' } | { type: 'cancel' };
+export type MissionActionType = 'send' | 'decline' | 'cancel' | 'newTarget';
+export type MissionAction = { type: 'send'; zoneId: string; minutes?: number } | { type: 'decline' } | { type: 'cancel' } | { type: 'newTarget' };
 export class MissionActionError extends Error {}
 
 /** Late background locations (taken in time, delivered a bit later) still count: the mission fails after this grace. */
@@ -1537,25 +1539,55 @@ export function missionCandidates(config: LockationConfig, state: LockationState
   return fresh.length ? fresh : far;
 }
 
-function startMission(config: LockationConfig, state: LockationState, zone: Zone, by: 'random' | 'keyholder', minutes: number, now: Date, plan: Planner) {
+/** F32 – a random point within `withinKm` of the last position (at least the mission's minimum distance away). */
+export function randomMissionPoint(config: LockationConfig, state: LockationState, rng: () => number): { lat: number; lng: number; radiusM: number } | undefined {
+  const m = config.rules.mission;
+  const here = state.lastAccepted;
+  if (!m.randomPoint.enabled || !here) return undefined;
+  const maxM = m.randomPoint.withinKm * 1000;
+  const minM = Math.min(m.minDistanceM, maxM * 0.8);
+  const d = Math.sqrt(minM * minM + rng() * (maxM * maxM - minM * minM)); // uniform over the ring
+  const a = rng() * 2 * Math.PI;
+  const lat = here.lat + (d * Math.cos(a)) / 111_195;
+  const lng = here.lng + (d * Math.sin(a)) / (111_195 * Math.cos((here.lat * Math.PI) / 180));
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, radiusM: m.randomPoint.radiusM };
+}
+
+/** The target's name for messages (a zone, or "a secret spot"). */
+const missionName = (config: LockationConfig, state: LockationState) => missionTargetPlace(config, state)?.name ?? 'the target';
+
+function startMission(config: LockationConfig, state: LockationState, target: Zone | { lat: number; lng: number; radiusM: number }, by: 'random' | 'keyholder', minutes: number, now: Date, plan: Planner) {
   const m = config.rules.mission;
   const id = now.toISOString();
   const due = new Date(now.getTime() + minutes * MINUTE);
   const at = formatLocalTime(due, config.timezone);
-  state.mission.active = { id, zoneId: zone.id, issuedAt: now.toISOString(), dueAt: due.toISOString(), by, warned: false };
+  const zone = 'id' in target ? target : undefined;
+  state.mission.active = { id, zoneId: zone?.id ?? '', ...(zone ? {} : { point: { lat: target.lat, lng: target.lng, radiusM: target.radiusM } }), issuedAt: now.toISOString(), dueAt: due.toISOString(), by, warned: false };
   state.mission.nextRandomAt = undefined;
-  plan.event(`Surprise mission${by === 'keyholder' ? ' from the keyholder' : ''}: be at "${zone.name}" by ${at}.`);
+  const where = zone ? `"${zone.name}"` : m.guideByToy ? 'a secret spot (follow your toy)' : 'a secret spot (see the map)';
+  plan.event(`Surprise mission${by === 'keyholder' ? ' from the keyholder' : ''}: be at ${where} by ${at}.`);
   const decline = missionDeclinesLeft(config, state, now) ? " Can't right now? You can decline it in Lockation." : '';
   plan.notify({
     audience: 'wearer',
     title: '🎯 Surprise mission',
-    message: `Be at "${zone.name}" by ${at} (${minutes} min). In time: ${list(m.onSuccess)}. Too late: ${list(m.onFail)}.${decline}`,
+    message: `Be at ${where} by ${at} (${minutes} min). In time: ${list(m.onSuccess)}. Too late: ${list(m.onFail)}.${decline}`,
     priority: 'high',
     key: `mission:${id}:start`,
   });
   if (by === 'random') {
-    plan.notify({ audience: 'keyholder', kind: 'mission', title: 'Lockation: surprise mission', message: `The wearer was sent to "${zone.name}" (by ${at}).`, key: `mission:${id}:start` });
+    plan.notify({ audience: 'keyholder', kind: 'mission', title: 'Lockation: surprise mission', message: `The wearer was sent to ${zone ? `"${zone.name}"` : 'a secret spot'} (by ${at}).`, key: `mission:${id}:start` });
   }
+}
+
+/** Random missions: a zone or (F32) a secret spot. */
+function pickMissionTarget(config: LockationConfig, state: LockationState, rng: () => number): Zone | { lat: number; lng: number; radiusM: number } | undefined {
+  const candidates = missionCandidates(config, state);
+  const rp = config.rules.mission.randomPoint;
+  if (rp.enabled && (!candidates.length || rng() * 100 < rp.chancePercent)) {
+    const p = randomMissionPoint(config, state, rng);
+    if (p) return p;
+  }
+  return candidates.length ? candidates[Math.floor(rng() * candidates.length)]! : undefined;
 }
 
 function endMission(config: LockationConfig, state: LockationState, outcome: 'success' | 'failed' | 'declined' | 'cancelled', at: Date, rng: () => number) {
@@ -1569,13 +1601,15 @@ function endMission(config: LockationConfig, state: LockationState, outcome: 'su
 }
 
 /** An accepted observation inside the target zone before the deadline completes the mission. */
-function evalMission(config: LockationConfig, state: LockationState, inside: Set<string>, ctx: EvalContext, plan: Planner) {
+function evalMission(config: LockationConfig, state: LockationState, inside: Set<string>, fix: Fix | undefined, ctx: EvalContext, plan: Planner) {
   const m = config.rules.mission;
   const a = state.mission.active;
-  if (!m.enabled || !a || !inside.has(a.zoneId)) return;
+  if (!m.enabled || !a) return;
+  const arrived = a.point ? !!fix && isInside(fix, a.point, matchModeOf(config, {})) : inside.has(a.zoneId);
+  if (!arrived) return;
   const t = ctx.now.getTime();
   if (t < Date.parse(a.issuedAt) || t > Date.parse(a.dueAt)) return;
-  const name = config.zones.find((z) => z.id === a.zoneId)?.name ?? 'the target';
+  const name = missionName(config, state);
   plan.addStable('mission.onSuccess', m.onSuccess, `mission:${a.id}:success`);
   plan.event(`Surprise mission accomplished – arrived at "${name}" in time${m.onSuccess.length ? `: ${list(m.onSuccess)}` : ''}.`);
   plan.notify({ audience: 'wearer', title: '🎯 Mission accomplished', message: `You made it to "${name}" in time${m.onSuccess.length ? `: ${list(m.onSuccess)}` : ''}.`, key: `mission:${a.id}:success` });
@@ -1594,9 +1628,10 @@ function tickMission(config: LockationConfig, state: LockationState, ctx: EvalCo
   }
   const a = state.mission.active;
   if (a) {
-    const zone = config.zones.find((z) => z.id === a.zoneId);
+    const z = config.zones.find((x) => x.id === a.zoneId);
+    const zone = a.point ? { name: 'the secret spot' } : z;
     const due = Date.parse(a.dueAt);
-    if (!zone || zone.roles.includes('forbidden')) {
+    if (!zone || (z && z.roles.includes('forbidden'))) {
       plan.event('Surprise mission cancelled – its zone was changed.');
       endMission(config, state, 'cancelled', now, rng);
     } else if (now.getTime() >= due + missionGraceMs(config)) {
@@ -1618,12 +1653,12 @@ function tickMission(config: LockationConfig, state: LockationState, ctx: EvalCo
   }
   if (now.getTime() < Date.parse(state.mission.nextRandomAt)) return;
   const quiet = missionQuiet(config);
-  const candidates = missionCandidates(config, state);
-  if (isInQuietHours(now, quiet, config.timezone) || !candidates.length) {
+  const target = isInQuietHours(now, quiet, config.timezone) ? undefined : pickMissionTarget(config, state, rng);
+  if (!target) {
     scheduleRandomMission(config, state, now, rng);
     return;
   }
-  startMission(config, state, candidates[Math.floor(rng() * candidates.length)]!, 'random', m.leadMinutes, now, plan);
+  startMission(config, state, target, 'random', m.leadMinutes, now, plan);
 }
 
 /** Which mission actions an actor may perform right now. */
@@ -1635,6 +1670,7 @@ export function allowedMissionActions(config: LockationConfig, state: LockationS
   if (actor === 'keyholder' && !selfLock && !a && m.keyholderCanSend) out.push('send');
   if (actor === 'wearer' && a && missionDeclinesLeft(config, state, now) > 0) out.push('decline');
   if (actor === 'keyholder' && !selfLock && a) out.push('cancel');
+  if (actor === 'wearer' && a?.point && state.lastAccepted) out.push('newTarget'); // F32 – can't reach the secret spot
   return out;
 }
 
@@ -1657,9 +1693,20 @@ export function applyMissionAction(config: LockationConfig, prevState: Lockation
       startMission(config, state, zone, 'keyholder', minutes, now, plan);
       break;
     }
+    case 'newTarget': {
+      const a = state.mission.active!;
+      const p = randomMissionPoint(config, state, rng);
+      if (!p) throw new MissionActionError('No new spot can be drawn right now.');
+      a.point = p;
+      state.toy.guide = undefined;
+      plan.add('mission.onNewTarget', m.randomPoint.onNewTarget, 1, `:new:${now.toISOString()}`);
+      plan.event(`The wearer couldn't reach the secret spot – a new one was drawn${m.randomPoint.onNewTarget.length ? `: ${list(m.randomPoint.onNewTarget)}` : ''}.`);
+      plan.notify({ audience: 'keyholder', kind: 'mission', title: 'Lockation: new secret spot', message: `The wearer couldn't reach the secret spot – a new one was drawn${m.randomPoint.onNewTarget.length ? ` (${list(m.randomPoint.onNewTarget)})` : ''}.`, key: `mission:${a.id}:new:${now.toISOString()}` });
+      break;
+    }
     case 'decline': {
       const a = state.mission.active!;
-      const name = config.zones.find((z) => z.id === a.zoneId)?.name ?? 'the target';
+      const name = missionName(config, state);
       const day = dayKey(now, config.timezone);
       if (state.mission.declineDay !== day) {
         state.mission.declineDay = day;
@@ -1689,10 +1736,10 @@ export function startRandomMissionNow(config: LockationConfig, prevState: Lockat
   if (!m.enabled) throw new MissionActionError('Surprise missions are not enabled.');
   if (prevState.mission.active) throw new MissionActionError('A surprise mission is already running.');
   const state = cloneState(prevState);
-  const candidates = missionCandidates(config, state);
-  if (!candidates.length) throw new MissionActionError('No mission zone is far enough away right now.');
+  const target = pickMissionTarget(config, state, ctx.rng ?? Math.random);
+  if (!target) throw new MissionActionError('No mission zone is far enough away right now.');
   const plan = new Planner(ctx);
-  startMission(config, state, candidates[Math.floor((ctx.rng ?? Math.random)() * candidates.length)]!, 'random', m.leadMinutes, ctx.now, plan);
+  startMission(config, state, target, 'random', m.leadMinutes, ctx.now, plan);
   return { state, consequences: plan.list, events: plan.events, notices: plan.finish() };
 }
 
@@ -1819,8 +1866,8 @@ export function desiredToyEffects(config: LockationConfig, state: LockationState
   const kept: DesiredToyEffect[] = Object.entries(state.toy.kept)
     .filter(([, k]) => !keptEnded(config, state, k, now))
     .map(([id, k]) => ({ source: id, label: k.label, effect: { target: k.target, shape: k.shape, intensity: k.level } }));
-  const leash = leashEffect(config, state, now); // F31
-  return leash ? [...kept, leash] : kept;
+  const extra = [leashEffect(config, state, now), guideEffect(config, state)].filter((x): x is DesiredToyEffect => !!x); // F31, F32
+  return [...kept, ...extra];
 }
 
 /** Has the situation of a kept-running toy action ended? */

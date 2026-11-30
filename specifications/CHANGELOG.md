@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-30 (F32)
+
+- **Hot / cold with toys (F32):** hunt reveal `toy` with `hunt.toyGuide`; missions `guideByToy` / `toyGuide`; secret-spot
+  missions (`mission.randomPoint`, wearer action "new spot" with an optional cost). Closer / farther, distance none /
+  band / metres; paused in a vehicle.
+
 ## 2026-11-30 (F31)
 
 - **Invisible leash (F31):** zone `leash {enabled, startM, maxM, intensity, target, shape, windows}` and zone flag `free`;
