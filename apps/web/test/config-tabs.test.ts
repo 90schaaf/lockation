@@ -446,3 +446,20 @@ describe('required zones tab (2026-12-01)', () => {
     unmount();
   });
 });
+
+describe('the last zone of a type (settings UX)', () => {
+  it('deleting the last forbidden zone switches the forbidden rule off, with a note', async () => {
+    const { el, b, tick, openTab, unmount } = await mount();
+    await openTab('Zones');
+    const forbidden = () => [...el.querySelectorAll('[data-testid="zone-item"]')].filter((li) => li.querySelector('.chip.active')?.textContent?.includes('Forbidden'));
+    expect(forbidden().length).toBeGreaterThan(0);
+    while (forbidden().length) {
+      (forbidden()[0]!.querySelector('button[aria-label="delete zone"]') as HTMLButtonElement).click();
+      await tick();
+    }
+    expect(el.querySelector('[data-testid="rule-switched-off"]')?.textContent).toContain('⛔ Forbidden zones switched off');
+    expect(el.querySelector('.tabs')?.textContent).not.toMatch(/Forbidden ●/);
+    expect(b).toBeDefined();
+    unmount();
+  });
+});

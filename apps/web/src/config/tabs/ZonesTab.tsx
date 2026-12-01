@@ -1,6 +1,6 @@
 import { DISTANCE_UNITS, SplitInput } from '../inputs.js';
 import { useState } from 'preact/hooks';
-import { MAX_RADIUS_M, MIN_RADIUS_M, SMALL_RADIUS_HINT_M, TOY_SHAPES, zonesWithRole, type Zone } from '@lockation/core';
+import { type LockationConfig, MAX_RADIUS_M, MIN_RADIUS_M, SMALL_RADIUS_HINT_M, TOY_SHAPES, zonesWithRole, type Zone, type ZoneRole } from '@lockation/core';
 import { ConsequenceEditor, NumberField, WindowsEditor } from '../editors.js';
 import { applyRoles, droppedRolesWithSettings, toggleRole, type RoleChoice } from '../helpers.js';
 import { checked, PlacesInfo, ReachNote, setAck, val, zoneColor, type Edit, type TabProps } from '../shared.js';
@@ -14,30 +14,63 @@ const ROLE_CHIPS: { id: RoleChoice; label: string }[] = [
   { id: 'neutral', label: 'Neutral' },
 ];
 
+const RULE_NAMES: Record<ZoneRole, string> = { required: '⏱ Required zones', reward: '🏆 Reward zones', forbidden: '⛔ Forbidden zones', surprise: '🎁 Surprise zones' };
+
+/** The last zone of a role is gone: its rule switches off (required: ✋ and 📡 too). Returns the rules switched off. */
+export function switchOffEmptyRules(d: LockationConfig): string[] {
+  const off: string[] = [];
+  for (const r of Object.keys(RULE_NAMES) as ZoneRole[]) {
+    if (zonesWithRole(d, r).length || !d.rules[r].enabled) continue;
+    d.rules[r].enabled = false;
+    if (r === 'required') {
+      d.rules.required.manual = false;
+      d.rules.required.stay = false;
+    }
+    off.push(RULE_NAMES[r]);
+  }
+  return off;
+}
+
 export function ZonesTab({ config, edit, commands, reach, selected, setSelected }: TabProps) {
   const [trackingNote, setTrackingNote] = useState(false);
+  const [offNote, setOffNote] = useState<string[]>([]);
+  /** Apply a change (and switch off rules left without zones); the note is computed on a copy first. */
+  const change = (fn: (d: LockationConfig) => void) => {
+    const preview = JSON.parse(JSON.stringify(config)) as LockationConfig;
+    fn(preview);
+    setOffNote(switchOffEmptyRules(preview));
+    edit((d) => {
+      fn(d);
+      switchOffEmptyRules(d);
+    });
+  };
+  const removeZone = (i: number) => change((d) => { d.zones.splice(i, 1); });
   function changeRole(z: Zone, choice: RoleChoice) {
     const next = toggleRole(z.roles, choice);
     const lost = droppedRolesWithSettings(z, next);
     if (lost.length && !confirm(`Remove the ${lost.join(' and ')} settings of "${z.name}"? Its per-zone ${lost.join('/')} settings will be lost.`)) return;
-    edit((d) => {
+    const turnOnTracking = next.includes('forbidden') && !config.tracking.enabled;
+    change((d) => {
       const i = d.zones.findIndex((x) => x.id === z.id);
       if (i < 0) return;
       d.zones[i] = applyRoles(d.zones[i]!, next);
       // Marking the first zone with a role switches the matching rule on.
       for (const r of next) if (r !== 'required' && !z.roles.includes(r) && !d.rules[r].enabled && zonesWithRole(d, r).length === 1) d.rules[r].enabled = true;
       // Forbidden zones only work with background tracking (only it notices entering a zone).
-      if (next.includes('forbidden') && !d.tracking.enabled) {
-        d.tracking.enabled = true;
-        setTrackingNote(true);
-      }
+      if (next.includes('forbidden')) d.tracking.enabled = true;
     });
+    if (turnOnTracking) setTrackingNote(true);
   }
 
   return (
     <div class="card">
       <h2>Zones</h2>
       <PlacesInfo config={config} />
+      {offNote.length > 0 && (
+        <div class="notice small" data-testid="rule-switched-off">
+          {offNote.join(', ')} switched off – no zone of {offNote.length === 1 ? 'this type' : 'these types'} left.
+        </div>
+      )}
       {trackingNote && (
         <div class="notice small" data-testid="tracking-turned-on">
           📡 Background tracking was turned on – forbidden zones need it (only it notices entering a zone). The wearer has to set up OwnTracks.
@@ -49,7 +82,7 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
             <span class="dot" style={{ background: zoneColor(z) }} />
             <input value={z.name} maxLength={60} aria-label="zone name" onInput={(e) => edit((d) => { d.zones[i]!.name = val(e); })} />
             <SplitInput label="radius" units={DISTANCE_UNITS.m} min={MIN_RADIUS_M} max={MAX_RADIUS_M} value={z.radiusM} onChange={(v) => v !== undefined && edit((d) => { d.zones[i]!.radiusM = v; })} />
-            <button class="link danger" aria-label="delete zone" onClick={(e) => { e.stopPropagation(); edit((d) => { d.zones.splice(i, 1); }); }}>✕</button>
+            <button class="link danger" aria-label="delete zone" onClick={(e) => { e.stopPropagation(); removeZone(i); }}>✕</button>
             <div class="chips full" role="group" aria-label="zone role">
               {ROLE_CHIPS.map((c) => {
                 const on = c.id === 'neutral' ? z.roles.length === 0 : z.roles.includes(c.id);
