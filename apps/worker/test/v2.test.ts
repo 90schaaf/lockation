@@ -281,7 +281,7 @@ describe('toys never run in a vehicle (F27)', () => {
     };
     const postT = (path: string, body: unknown, headers: Record<string, string> = {}) =>
       handleRequest(new Request(`https://worker.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io', ...headers }, body: JSON.stringify(body) }), env, { ...o(), toyFetch });
-    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKV', toys: [{ id: 'vibe', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 2 });
+    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKV', toys: [{ id: 'vibe', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 3 });
     const p = (await (await postT('/api/tracking/pair', { mainToken: 'wearer-token' })).json()) as any;
     const south = (m: number) => ({ lat: BAR.lat - m / 111_195, lng: BAR.lng });
     // driving north into the bar at ~36 km/h
@@ -304,16 +304,16 @@ describe('toys never run in a vehicle (F27)', () => {
 
 describe('random teasing (F30)', () => {
   it('the cron starts a session on the connected toys, changes it and stops it at the end', async () => {
-    const cfgT = { ...config, rules: { toy: { enabled: true, tease: { enabled: true, everyMinutes: 15, minMinutes: 2, maxMinutes: 2, style: 'build' } } } };
+    const cfgT = { ...config, rules: { toy: { enabled: true, wearerNeverDrives: true, tease: { enabled: true, atLeast: { count: 1, per: 'hour' }, atMost: { count: 1, per: 'hour' }, activeHours: { start: '00:00', end: '00:00' }, minMinutes: 2, maxMinutes: 2, style: 'build' } } } };
     fake.addSession('s1', cfgT as any);
     const sent: string[] = [];
     const ov = { ...o(), toyFetch: async (url: string) => (sent.push(url), new Response('OK')) };
     await handleRequest(
-      new Request('https://worker.test/api/toy/connect', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io' }, body: JSON.stringify({ mainToken: 'wearer-token', webhookId: 'HOOKT', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 2 }) }),
+      new Request('https://worker.test/api/toy/connect', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io' }, body: JSON.stringify({ mainToken: 'wearer-token', webhookId: 'HOOKT', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 3 }) }),
       env,
       ov,
     );
-    for (let m = 1; m <= 30; m++) {
+    for (let m = 1; m <= 130; m++) {
       now = at(m);
       await runCron(env, ov, 40, { full: true });
     }
@@ -340,7 +340,7 @@ describe('invisible leash (F31)', () => {
     const ov = { ...o(), toyFetch: async (url: string) => (sent.push(url), new Response('OK')) };
     const postT = (path: string, body: unknown, headers: Record<string, string> = {}) =>
       handleRequest(new Request(`https://worker.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io', ...headers }, body: JSON.stringify(body) }), env, ov);
-    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKL', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 2 });
+    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKL', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 3 });
     const p = (await (await postT('/api/tracking/pair', { mainToken: 'wearer-token' })).json()) as any;
     const away = (m: number) => ({ lat: HOME.lat + m / 111_195, lng: HOME.lng });
     now = at(0);
@@ -377,7 +377,7 @@ describe('hot / cold with toys (F32)', () => {
     const ov = { ...o(), toyFetch: async (url: string) => (sent.push(url), new Response('OK')) };
     const postT = (path: string, body: unknown, headers: Record<string, string> = {}) =>
       handleRequest(new Request(`https://worker.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io', ...headers }, body: JSON.stringify(body) }), env, ov);
-    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKG', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 2 });
+    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOKG', toys: [{ id: 'v', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }], disclaimerVersion: 3 });
     const p = (await (await postT('/api/tracking/pair', { mainToken: 'wearer-token' })).json()) as any;
     now = at(0);
     await postT('/track/owntracks', loc(HOME, now), basic(p.username, p.password));
@@ -619,20 +619,20 @@ describe('surprise mission endpoint', () => {
   });
   it('mission goals: the wearer asks for a mission; the minimum per lock blocks unlocking until reached', async () => {
     const target = config.zones.find((z: any) => !z.roles.includes('forbidden'))!;
-    fake.addSession('s1', { ...config, rules: { ...config.rules, mission: { enabled: true, zoneIds: [target.id], random: { enabled: false }, goals: { perSession: { min: 1 } } } } } as any);
+    fake.addSession('s1', { ...config, rules: { ...config.rules, mission: { enabled: true, zoneIds: [target.id], random: { enabled: false }, goals: { atLeast: { count: 1, per: 'lock' } } } } } as any);
     const reasons = () => ((fake.sessions.get('s1') as any).metadata?.reasonsPreventingUnlocking ?? []) as string[];
     await runCron(env, o(), 40, { full: true });
     expect(reasons()).toContain('1 more surprise mission must be accomplished (at least 1 per lock).');
     let wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
     expect(wv.mission.actions).toContain('request');
-    expect(wv.mission.goals.session).toEqual({ done: 0, min: 1 });
+    expect(wv.mission.goals.atLeast).toEqual({ count: 1, per: 'lock', done: 0 });
     expect((await post('/api/mission', { mainToken: 'kh-token', action: { type: 'request' } })).status).toBe(403);
     const r = await post('/api/mission', { mainToken: 'wearer-token', action: { type: 'request' } });
     expect(r.status).toBe(200);
     expect(((await r.json()) as any).mission.active.zoneName).toBe(target.name);
     await post('/api/checkin', { mainToken: 'wearer-token', fix: { lat: target.lat, lng: target.lng, accuracy: 10, timestamp: now.getTime() }, purpose: 'general' });
     wv = (await (await post('/api/session', { mainToken: 'wearer-token' })).json()) as any;
-    expect(wv.mission.goals.session).toEqual({ done: 1, min: 1 });
+    expect(wv.mission.goals.atLeast).toEqual({ count: 1, per: 'lock', done: 1 });
     expect(reasons()).not.toContain('1 more surprise mission must be accomplished (at least 1 per lock).');
   });
 });
@@ -657,7 +657,7 @@ describe('toys (F27)', () => {
   };
   const postT = (path: string, body: unknown) =>
     handleRequest(new Request(`https://worker.test${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://user.github.io' }, body: JSON.stringify(body) }), env, { ...o(), toyFetch });
-  const connect = () => postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'SECRETHOOK1', toys, disclaimerVersion: 2 });
+  const connect = () => postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'SECRETHOOK1', toys, disclaimerVersion: 3 });
 
   beforeEach(() => {
     sent = [];
@@ -665,7 +665,7 @@ describe('toys (F27)', () => {
   });
 
   it('connect: only the wearer, with the disclaimer; the Webhook ID stays in D1 and never shows up in a view', async () => {
-    expect((await postT('/api/toy/connect', { mainToken: 'kh-token', webhookId: 'SECRETHOOK1', toys, disclaimerVersion: 2 })).status).toBe(403);
+    expect((await postT('/api/toy/connect', { mainToken: 'kh-token', webhookId: 'SECRETHOOK1', toys, disclaimerVersion: 3 })).status).toBe(403);
     expect((await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'SECRETHOOK1', toys, disclaimerVersion: 1 })).status).toBe(400);
     const r = await connect();
     expect(r.status).toBe(200);
@@ -787,7 +787,7 @@ describe('toys: actions that keep running (F27 step 3)', () => {
   });
 
   it('keeps running until leaving, not stacked, 10 % stronger at every penalty, renewed by the cron, stopped on leaving', async () => {
-    expect((await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOK2', toys, disclaimerVersion: 2 })).status).toBe(200);
+    expect((await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOK2', toys, disclaimerVersion: 3 })).status).toBe(200);
     const p = (await (await postT('/api/tracking/pair', { mainToken: 'wearer-token' })).json()) as any;
     await postT('/track/owntracks', loc(BAR, now), basic(p.username, p.password));
     // penalty 1: the wave starts on the Plug (anal) only, already +10 %
@@ -833,7 +833,7 @@ describe('toys: actions that keep running (F27 step 3)', () => {
     expect(sent).toEqual([]);
     const log = fake.calls.filter((c) => c.path.endsWith('/logs/custom')).map((c) => c.body.description).join('\n');
     expect(log).toContain('🎮 Waiting for toys (none connected)');
-    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOK2', toys, disclaimerVersion: 2 });
+    await postT('/api/toy/connect', { mainToken: 'wearer-token', webhookId: 'HOOK2', toys, disclaimerVersion: 3 });
     expect(plays()).toHaveLength(1);
     expect(plays()[0]).toContain('slot=part-vibrator-b');
   });

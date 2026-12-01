@@ -1,7 +1,8 @@
-import { BODY_PARTS, ConsequenceSchema, MAX_WINDOWS, PLANNED_EXTENSIONS, TOY_SHAPES, TOY_TYPE_IDS, TOY_TYPES, WEEKDAYS, type Consequence, type TimeWindow, type ToyConsequence, type ToyKeepUntil, type ToyType, type Weekday, type When } from '@lockation/core';
+import { BODY_PARTS, ConsequenceSchema, MAX_WINDOWS, PLANNED_EXTENSIONS, TOY_SHAPES, TOY_TYPE_IDS, TOY_TYPES, WEEKDAYS, type Consequence, type TimeWindow, type ToyConsequence, type ToyKeepUntil, type LimitPeriod, type ToyType, type Weekday, type When } from '@lockation/core';
 import { useState } from 'preact/hooks';
 import type { CommandInfo } from '../lib/backend.js';
 import { useFieldIssues } from './issues.js';
+import { DISTANCE_UNITS, DURATION_UNITS, NumInput, SplitInput } from './inputs.js';
 
 /** Inline validation messages of one field. */
 export function FieldErrors({ messages }: { messages: string[] }) {
@@ -27,27 +28,24 @@ export function NumberField(props: {
   disabled?: boolean;
   /** Config path (e.g. "tracking.warnBeforeMinutes") – shows validation errors of this field inline. */
   path?: string;
+  /** A duration stored in minutes / hours: shown as split boxes d · h · min. */
+  duration?: 'min' | 'h';
+  /** A distance stored in metres / kilometres: shown as split boxes km · m. */
+  distance?: 'm' | 'km';
 }) {
   const errors = useFieldIssues(props.path);
+  const units = props.duration ? DURATION_UNITS[props.duration] : props.distance ? DISTANCE_UNITS[props.distance] : undefined;
   return (
-    <label class={errors.length ? "field invalid" : "field"}>
+    <label class={errors.length ? 'field invalid' : 'field'}>
       {props.label}
       {props.suffix ? ` (${props.suffix})` : ''}
-      <input
-        type="number"
-        inputMode="decimal"
-        value={props.value ?? ''}
-        min={props.min}
-        max={props.max}
-        step={props.step ?? 1}
-        disabled={props.disabled}
-        placeholder={props.placeholder ?? (props.optional ? 'off' : undefined)}
-        onInput={(e) => {
-          const raw = (e.target as HTMLInputElement).value;
-          props.onChange(raw === '' ? (props.optional ? undefined : 0) : Number(raw));
-        }}
-      />
+      {units ? (
+        <SplitInput label={props.label} units={units} value={props.value} min={props.min} max={props.max} optional={props.optional} disabled={props.disabled} onChange={props.onChange} />
+      ) : (
+        <NumInput class="" value={props.value} min={props.min} max={props.max} step={props.step} optional={props.optional} disabled={props.disabled} placeholder={props.placeholder} aria-label={props.label} onChange={props.onChange} />
+      )}
       {props.hint && <span class="small muted">{props.hint}</span>}
+      {units && props.placeholder && props.value === undefined && <span class="small muted">{props.placeholder}</span>}
       <FieldErrors messages={errors} />
     </label>
   );
@@ -64,6 +62,8 @@ export function OverrideField(props: {
   suffix?: string;
   format?: (n: number) => string;
   path?: string;
+  duration?: 'min' | 'h';
+  distance?: 'm' | 'km';
 }) {
   return (
     <NumberField
@@ -74,6 +74,8 @@ export function OverrideField(props: {
       min={props.min}
       max={props.max}
       value={props.value}
+      duration={props.duration}
+      distance={props.distance}
       placeholder={`default: ${props.format ? props.format(props.inherited) : props.inherited}`}
       onChange={props.onChange}
     />
@@ -110,22 +112,10 @@ export function NullableMinutesField(props: {
         >
           {props.inherited && <option value="inherit">Default ({props.inherited.format(props.inherited.value)})</option>}
           <option value="off">Off</option>
-          <option value="value">After … minutes</option>
+          <option value="value">After …</option>
         </select>
         {mode === 'value' && (
-          <input
-            type="number"
-            class="num"
-            inputMode="decimal"
-            aria-label={`${props.label} (minutes)`}
-            min={props.min}
-            max={props.max}
-            value={props.value ?? props.fallback}
-            onInput={(e) => {
-              const raw = (e.target as HTMLInputElement).value;
-              props.onChange(raw === '' ? props.fallback : Number(raw));
-            }}
-          />
+          <SplitInput label={props.label} units={DURATION_UNITS.min} min={props.min} max={props.max} value={props.value ?? props.fallback} onChange={(v) => props.onChange(v ?? props.fallback)} />
         )}
       </span>
       <FieldErrors messages={errors} />
@@ -320,16 +310,15 @@ export function WhenSelect({ value, onChange, noun }: { value: When | undefined;
         <option value="nth">only at the n-th {noun}</option>
       </select>
       {mode !== 'every' && (
-        <input
-          type="number"
-          class="num"
+        <NumInput
           aria-label="n"
           min={mode === 'everyNth' ? 2 : 1}
           max={1000}
           value={n}
-          onInput={(e) => {
-            const v = Math.round(Number((e.target as HTMLInputElement).value) || 0);
-            onChange(mode === 'everyNth' ? { everyNth: Math.min(1000, Math.max(2, v)) } : { nth: Math.min(1000, Math.max(1, v)) });
+          onChange={(v) => {
+            if (v === undefined) return;
+            const k = Math.round(v);
+            onChange(mode === 'everyNth' ? { everyNth: k } : { nth: k });
           }}
         />
       )}
@@ -384,7 +373,7 @@ function ConsequenceFields({ c, onChange, commands, toyKeep }: { c: Consequence;
       {c.type === 'command' && <CommandFields c={c} onChange={onChange} commands={commands} />}
       {c.type === 'dare' && (
         <div class="stack">
-          <NumberField label="Time to get there" suffix="min, empty = mission default" optional min={5} max={720} value={c.minutes} onChange={(v) => onChange({ ...c, minutes: v })} />
+          <NumberField label="Time to get there" suffix="empty = mission default" duration="min" optional min={5} max={720} value={c.minutes} onChange={(v) => onChange({ ...c, minutes: v })} />
           <span class="small muted">Sends the wearer to a random map place (or mission zone) – needs surprise missions; skipped while a mission is running.</span>
         </div>
       )}
@@ -597,3 +586,72 @@ function ToyFields({ c, onChange, keepOptions }: { c: ToyConsequence; onChange: 
   );
 }
 
+
+const PERIOD_OPTIONS: { value: LimitPeriod; label: string }[] = [
+  { value: 'hour', label: 'per hour' },
+  { value: 'day', label: 'per day' },
+  { value: 'week', label: 'per week' },
+  { value: 'lock', label: 'per lock' },
+];
+
+/**
+ * "[N] per [hour · day · week · lock]" – a count limit (`{count, per}`) or a distance (`{km, per}`, km / m boxes). Empty
+ * = no limit when `optional`.
+ */
+export function LimitField<K extends 'count' | 'km'>(props: {
+  label: string;
+  kind: K;
+  value: ({ per: LimitPeriod } & Record<K, number>) | undefined;
+  onChange: (v: ({ per: LimitPeriod } & Record<K, number>) | undefined) => void;
+  optional?: boolean;
+  min?: number;
+  max?: number;
+  defaultPer?: LimitPeriod;
+  /** Units offered (default all). */
+  periods?: LimitPeriod[];
+  path?: string;
+  hint?: string;
+}) {
+  const errors = useFieldIssues(props.path);
+  // the unit picked while the number is still empty is kept until a number comes
+  const [pendingPer, setPendingPer] = useState<LimitPeriod>();
+  const per = props.value?.per ?? pendingPer ?? props.defaultPer ?? 'day';
+  const n = props.value?.[props.kind] as number | undefined;
+  const set = (v: number | undefined, p: LimitPeriod) => {
+    if (v === undefined) {
+      if (props.optional) props.onChange(undefined);
+      return;
+    }
+    props.onChange({ per: p, [props.kind]: v } as { per: LimitPeriod } & Record<K, number>);
+  };
+  const options = PERIOD_OPTIONS.filter((o) => !props.periods || props.periods.includes(o.value));
+  return (
+    <label class={errors.length ? 'field invalid' : 'field'}>
+      {props.label}
+      <span class="row nowrap" data-testid="limit-field">
+        {props.kind === 'km' ? (
+          <SplitInput label={props.label} units={DISTANCE_UNITS.km} value={n} min={props.min} max={props.max} optional={props.optional} onChange={(v) => set(v, per)} />
+        ) : (
+          <NumInput value={n} min={props.min} max={props.max} optional={props.optional} aria-label={props.label} onChange={(v) => set(v === undefined ? undefined : Math.round(v), per)} />
+        )}
+        <select
+          aria-label={`${props.label} – unit`}
+          value={per}
+          onChange={(e) => {
+            const p = (e.target as HTMLSelectElement).value as LimitPeriod;
+            setPendingPer(p);
+            if (n !== undefined || !props.optional) set(n ?? props.min ?? 1, p);
+          }}
+        >
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </span>
+      {props.hint && <span class="small muted">{props.hint}</span>}
+      <FieldErrors messages={errors} />
+    </label>
+  );
+}

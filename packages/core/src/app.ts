@@ -16,7 +16,7 @@ import {
   applyHuntAction,
   applyMissionAction,
   desiredToyEffects,
-  inVehicle,
+  toysPausedInVehicle,
   keyHuntAction,
   startDare,
   keepToyConsequences,
@@ -175,8 +175,8 @@ export class LockationApp<S extends LockSession = LockSession> {
         skip('no toys connected');
         continue;
       }
-      // F27 – toys never run in a vehicle (stopping is always fine)
-      if (inVehicle(state) && c.action !== 'stop') {
+      // F27 – toys pause in a vehicle unless the keyholder confirmed that the wearer never drives (stopping is always fine)
+      if (toysPausedInVehicle(s.config, state) && c.action !== 'stop') {
         skip('in a vehicle');
         continue;
       }
@@ -344,8 +344,8 @@ export class LockationApp<S extends LockSession = LockSession> {
     if (!connected && !Object.keys(T.running).length) return state;
     const webhookId = connected ? await ports!.getWebhookId(s) : undefined;
     if (!webhookId) return Object.keys(T.running).length ? { ...state, toy: { ...T, running: {} } } : state;
-    // F27 – toys never run in a vehicle: effects pause and continue on foot
-    const desired = inVehicle(state) ? [] : desiredToyEffects(s.config, state, now);
+    // F27 – without the "never drives" confirmation toys pause in a vehicle: effects continue on foot
+    const desired = toysPausedInVehicle(s.config, state) ? [] : desiredToyEffects(s.config, state, now);
     const r = reconcileToyEffects(T.toys, desired, T.running, now);
     if (!r.commands.length && JSON.stringify(r.running) === JSON.stringify(T.running)) return state;
     const lines: string[] = [];
@@ -634,6 +634,9 @@ export class LockationApp<S extends LockSession = LockSession> {
   /** Validation shared by worker and demo before a configuration is stored. */
   static checkSave(before: LockationConfig | undefined, after: LockationConfig, running: boolean) {
     if (!disclaimerAccepted(after)) throw new AppError(400, 'disclaimer_required', 'Please accept the Lockation disclaimer before saving.');
+    if (after.rules.toy.enabled && !after.rules.toy.wearerNeverDrives) {
+      throw new AppError(400, 'toy_never_drives', 'Please confirm on the Toys tab that the wearer never drives or cycles while toys are connected.');
+    }
     if (running && before && before.privacy.coordinates === 'zone_only' && after.privacy.coordinates === 'exact') {
       throw new AppError(403, 'privacy_upgrade', 'Coordinate sharing cannot be enabled while the lock is running.');
     }

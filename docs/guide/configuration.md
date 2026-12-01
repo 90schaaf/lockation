@@ -42,7 +42,7 @@ Each tab has an **enabled** switch and lists its zones; open a zone to override 
 - ⛔ **Forbidden** – the timeline (first warning, first penalty, repeat every, repeat warning) and the penalty. Per zone: time
   windows ("only during"), own timings and an **extra punishment**; each consequence can be scheduled *every time / every n-th /
   only the n-th*. The tab shows what a 1-hour stay would cost.
-- 🏆 **Reward** – cooldown, overall maximum per day, minimum stay, reward. Per zone: own cooldown, maximum per day, minimum stay and an extra reward.
+- 🏆 **Reward** – cooldown, *at most … per hour / day / week / lock* for all zones, minimum stay, reward. Per zone: own cooldown, own *at most*, minimum stay and an extra reward.
 - 🚶 **Travel** – per mode (🚶 on foot, 🚗 vehicle): *goals* (every X km), a *required distance* per period and – for vehicles – *forbidden* with warning, repeats, allowed times and a daily allowance. Uses background tracking. Details in [Rules explained](./rules#travel).
 - 🧭 **Hunt** – tap the map to place checkpoints **in order** and give each a hint. Choose *in order* or *any order* and the
   reveal mode (default *hint + pin all on the map*, which has no wrong guesses). With **Random route** the checkpoints become
@@ -50,8 +50,9 @@ Each tab has an **enabled** switch and lists its zones; open a zone to override 
 - 🎁 **Surprise** – the possible outcomes of each surprise zone (text, weight, consequences, optional hold: stay for a while or
   until the keyholder releases), once or every visit, and whether the wearer may see the possible outcomes.
 - 🎯 **Missions** – surprise missions: target zones (never forbidden ones), time to get there, random missions (how often,
-  from / until), whether the keyholder may send missions, declines per day, the consequences *arrived in time* / *too late*, and
-  *how many missions* (at least / at most per day, week and lock).
+  from / until), whether the keyholder may send missions, declines without penalty (per hour / day / week / lock), the
+  consequences *arrived in time* / *too late*, and *how many missions* (at least / at most, each per hour / day / week /
+  lock).
 - 🎮 **Toys** – toy control via XToys: on / off and an optional emergency-stop punishment. Toy actions are 🎮
   consequences in every rule; a *play* action can keep running until the situation ends (e.g. until the wearer leaves
   the zone). See [Toys](./toys).
@@ -106,7 +107,7 @@ The wearer sees this before accepting the lock and can always switch to *zones o
 
 ## Settings file 💾
 
-In the tab **💾 Import / Export**: **Export** downloads all settings as `lockation-config.json` – e.g. to reuse a setup for another lock or as a backup.
+At the bottom of the settings page (**💾 Settings file**): **⬇ Export settings** downloads all settings as `lockation-config.json` – e.g. to reuse a setup for another lock or as a backup.
 **Import** loads such a file into the page (it is validated; older files are converted). Nothing is saved until you save; the
 disclaimer acceptance of the current lock is kept.
 
@@ -120,13 +121,26 @@ The **Zones** tab first shows the disclaimer: tick **"I have read the disclaimer
 Until then no zones or checkpoints can be added and saving fails; after accepting, the notice disappears. The confirmation is stored with the lock's configuration; if the [disclaimer](./disclaimer) changes
 materially, you are asked again.
 
+## Handy details
+
+- **Numbers** can be cleared and retyped freely; the allowed range is checked when you leave the field.
+- **Durations and distances** are entered in boxes per unit – `[1] d [2] h [30] min`, `[2] km [300] m`. Empty boxes count
+  as 0.
+- **How many / how far per time** always reads the same: *at least / at most [N] per [hour · day · week · lock]* – by
+  the calendar in the lock's time zone.
+- **A zone can have several types:** required, reward and surprise combine freely; forbidden only with required – and
+  only at set times that never overlap the zone's stay-inside times (e.g. *Home* forbidden on Tuesdays during school,
+  required at night). Removing the last zone of a type switches that rule off.
+- **⚠ on a tab** also marks things you still have to confirm: the disclaimer, the toys' "never drives" confirmation and
+  places flagged as hard to reach. Saving is possible once they are done.
+
 ## Example setups
 
 **"Stay home tonight"** – Zone *Home* (150 m, required). With background tracking: *must stay inside* 22:00–06:00, outside
 during the window: add 2 h (cooldown 1 h), reminder 15 min before. Without tracking: the global check-in rule every 2 h,
 active hours 07:00–24:00, grace 10 min; missed: add 2 h + freeze, success: unfreeze.
 
-**"Gym motivation"** – Zone *Gym*. Reward zone, max 1 per day: remove 3 h.
+**"Gym motivation"** – Zone *Gym*. Reward zone, at most 1 per day: remove 3 h.
 
 **"Stay away from the bar"** – Background tracking + forbidden zone *Bar* (strict) only 20:00–02:00: warning after 2 min,
 add 1 h after 10 min and every 5 min, extra punishment pillory 30 min *every 3rd time*.

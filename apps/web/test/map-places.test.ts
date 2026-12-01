@@ -7,7 +7,8 @@ describe('F34 map places', () => {
     const q = buildPlacesQuery(area, ['park', 'cafe']);
     expect(q).toContain('nwr["leisure"="park"]["name"]');
     expect(q).toContain('(around:3000,47.370000,8.540000)');
-    expect(q).toContain('["amenity"!~"school|kindergarten|childcare"]');
+    expect(q).not.toContain('!~'); // exclusions happen when parsing (lighter query)
+    expect(q).toContain('[maxsize:33554432]');
   });
   it('parsing drops unnamed, excluded and duplicate places; nearest first', () => {
     const json = {

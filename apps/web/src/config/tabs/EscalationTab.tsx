@@ -22,11 +22,11 @@ export function EscalationTab({ config, edit }: TabProps) {
             <option value="violations">with penalties</option>
           </select>
         </label>
-        {E.driver !== 'violations' && <NumberField path="escalation.everyHours" label="One level up every" suffix="hours of lock time" min={1} value={E.everyHours} onChange={(v) => set((x) => { x.everyHours = v ?? 24; })} />}
+        {E.driver !== 'violations' && <NumberField path="escalation.everyHours" label="One level up every" suffix="of lock time" duration="h" min={1} value={E.everyHours} onChange={(v) => set((x) => { x.everyHours = v ?? 24; })} />}
         {E.driver !== 'time' && <NumberField path="escalation.everyViolations" label="One level up every" suffix="penalties" min={1} value={E.everyViolations} onChange={(v) => set((x) => { x.everyViolations = v ?? 3; })} />}
         <NumberField path="escalation.stepPercent" label="Per level" suffix="% stricter" min={5} max={100} value={E.stepPercent} onChange={(v) => set((x) => { x.stepPercent = v ?? 20; })} />
         <NumberField path="escalation.maxLevel" label="Highest level" min={2} max={10} value={E.maxLevel} hint={`Level ${E.maxLevel} = +${pct(E.maxLevel)} %`} onChange={(v) => set((x) => { x.maxLevel = v ?? 5; })} />
-        <NumberField path="escalation.cleanHoursDown" label="One level down after" suffix="hours without a penalty" optional min={1} value={E.cleanHoursDown} onChange={(v) => set((x) => { x.cleanHoursDown = v; })} />
+        <NumberField path="escalation.cleanHoursDown" label="One level down after" suffix="without a penalty" duration="h" optional min={1} value={E.cleanHoursDown} onChange={(v) => set((x) => { x.cleanHoursDown = v; })} />
       </div>
       <span class="small">What gets stricter:</span>
       <div class="stack">

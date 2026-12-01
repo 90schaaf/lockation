@@ -4,8 +4,8 @@ import { downloadSettingsFile, SETTINGS_FILE_NAME } from '../../lib/settings-fil
 import { issueLabel } from '../issues.js';
 import type { TabProps } from '../shared.js';
 
-/** Import / Export tab: the settings file; an import keeps the disclaimer acceptance. */
-export function FileTab({ config, edit }: TabProps) {
+/** The settings file at the bottom of the settings page (no tab of its own); an import keeps the disclaimer acceptance. */
+export function SettingsFileBar({ config, edit }: Pick<TabProps, 'config' | 'edit'>) {
   return (
     <SettingsFile
       config={config}
@@ -35,13 +35,14 @@ export function SettingsFile({ config, onImport }: { config: LockationConfig; on
     } else setMsg({ ok: false, text: res.error });
   };
   return (
-    <div class="card stack" data-testid="settings-file">
-      <h2>💾 Settings file</h2>
-      <p class="small muted" style={{ margin: 0 }}>Export all settings as a file to reuse them for another lock, or import a file exported before. Importing replaces the current settings (not saved until you save).</p>
+    <div class="settings-file-bar" data-testid="settings-file">
       <div class="row">
-        <button onClick={download} data-testid="export-config">⬇ Export</button>
-        <label class="btn">
-          ⬆ Import…
+        <strong class="small">💾 Settings file</strong>
+        <button class="small" onClick={download} data-testid="export-config" title="All settings as a file – to reuse them for another lock">
+          ⬇ Export settings
+        </button>
+        <label class="btn small" title="Replaces the current settings (not saved until you save)">
+          📂 Import settings…
           <input type="file" accept="application/json,.json" style={{ display: 'none' }} data-testid="import-config" onChange={(e) => void upload((e.target as HTMLInputElement).files?.[0])} />
         </label>
       </div>

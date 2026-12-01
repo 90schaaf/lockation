@@ -283,12 +283,12 @@ export function buildXToysScript(setup: ToySetup) {
 // ---------- toy disclaimer (F27) ----------
 
 /** Bump to ask every wearer again. */
-export const TOY_DISCLAIMER_VERSION = 2;
+export const TOY_DISCLAIMER_VERSION = 3;
 
 /** Shown before connecting toys (toy test page and, later, in a lock). */
 export const TOY_DISCLAIMER: readonly string[] = [
   'Lockation can start your toys at any time while they are connected – also in public, at work, on a train or in a car. Where you are is your responsibility.',
-  'Never use connected toys while driving, cycling or operating machinery. With background tracking, toys pause automatically in a vehicle (detected above 15 km/h) – but not in the first moments of a drive.',
+  'Never drive, cycle or operate machinery while toys are connected. Toys may also run while you travel as a passenger (bus, train, car) – the keyholder confirms that you never drive; otherwise they pause in a vehicle (detected above 15 km/h, not in the first moments).',
   'E-stim: never place electrodes across the chest or heart, or above the neck; follow the instructions of your device. Do not use it with a pacemaker or heart condition.',
   'Set your limits (maximum intensity) for each toy in XToys – Lockation sends up to 100 % and as long as the rules say. Choose them carefully before you connect.',
   'Lockation cannot confirm that a toy reacted. XToys must be running with your toys connected. XToys is a third-party service.',

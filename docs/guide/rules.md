@@ -1,6 +1,6 @@
 # Rules explained
 
-Every zone has a **role**: *required* and/or *reward*, **or** *forbidden*, **or** *neutral* (no role). The role decides which
+Every zone has one or more **roles**: *required*, *reward* and *surprise* combine freely; *forbidden* only with *required* (at set times that never overlap its stay-inside times); or *neutral* (no role). The role decides which
 rule a zone belongs to; each rule has its own tab with settings for the whole rule and, per zone, settings that override them.
 
 All rules are evaluated at every **accepted** check-in or background update, in this order: scavenger hunt → required →
@@ -77,9 +77,9 @@ With background tracking, a stay in a forbidden zone follows a **timeline** (def
 
 ## Reward zones
 
-Being in a reward zone runs the reward (rule list + the zone's extra reward). Per zone you can set the **cooldown**, a **maximum
-per day** and a **minimum stay** (with background tracking, e.g. 45 min at the gym). The rule's *maximum per day* is an overall
-cap across all reward zones (lock timezone).
+Being in a reward zone runs the reward (rule list + the zone's extra reward). Per zone you can set the **cooldown**, an own
+**"at most N per hour / day / week / lock"** and a **minimum stay** (with background tracking, e.g. 45 min at the gym). The
+rule's *at most* is an overall cap across all reward zones (default 1 per day; lock timezone).
 
 ## Travel
 
@@ -103,9 +103,9 @@ check-ins do not count.
 
 | Rule | Meaning |
 |---|---|
-| **Goals** | Every *X* km in this mode the consequences run once (time consequences multiplied by the goals reached at once); leftover distance carries over. Optional daily cap. |
-| **Required distance** | At least *X* km in this mode per period of *N* days (24 h each, from the lock start) – or only once, within the first period. Missed → the consequences, optionally per missing km (1.3 km missing → 2×). |
-| **Forbidden** (vehicle) | Travelling by vehicle is punished: optionally a warning first (the wearer can get off), then the penalty and repeats every *N* minutes while it lasts. Optional allowed times (e.g. the commute) and an allowance of *X* km per day. The keyholder is notified. |
+| **Goals** | Every *X* km in this mode the consequences run once (time consequences multiplied by the goals reached at once); leftover distance carries over. Optional cap: at most *X* km per hour / day / week / lock count. |
+| **Required distance** | At least *X* km in this mode **per hour / day / week** (by the calendar – the first, partial one is not checked) or **per lock** (then unlocking is blocked until it is done). Missed → the consequences, optionally per missing km (1.3 km missing → 2×). |
+| **Forbidden** (vehicle) | Travelling by vehicle is punished: optionally a warning first (the wearer can get off), then the penalty and repeats every *N* minutes while it lasts. Optional allowed times (e.g. the commute) and an allowance of *X* km per hour / day / week / lock. The keyholder is notified. |
 
 The lock page shows the current mode, the kilometres per mode, the progress of the required distance and an active
 vehicle warning. The history notes "🚗 Vehicle detected" and "🚶 On foot again".
@@ -149,16 +149,17 @@ vehicle warning. The history notes "🚗 Vehicle detected" and "🚶 On foot aga
 - **Sent by the keyholder:** pick a zone and the minutes on the main page; the keyholder can also cancel a running mission.
 - **Arrival** counts by check-in or background location inside the zone before the deadline → *arrived in time*.
   Otherwise *too late* applies (with background tracking, a location taken in time still counts if it arrives up to 5 minutes later).
-- **Safety:** the wearer can decline a mission ("can't right now") without penalty – by default once per day. The keyholder is told.
-- **How many missions** (optional): *at least* and / or *at most* this many **accomplished** missions per day, per week
-  (Monday–Sunday) and per lock.
-  - A day or week that ends below its minimum costs the penalty you set **per missing mission** (the lock's first,
-    partial day and week don't count).
-  - A minimum per lock **blocks unlocking** until it is reached.
-  - Once a maximum is reached, no more random missions come in that day / week / lock (the keyholder can still send
-    one, dares still happen).
-  - While a minimum is not reached, the wearer can tap **🎯 Give me a mission** (can be switched off).
-  - The mission card shows the progress, e.g. "today: 1 (at least 2) · this lock: 4 (at least 10)".
+- **Safety:** the wearer can decline a mission ("can't right now") without penalty – by default once per day (any
+  number per hour / day / week / lock, 0 = never). The keyholder is told.
+- **How many missions** (optional): two rows – **at least [N] per [unit]** and **at most [N] per [unit]** accomplished
+  missions, each with its own unit (hour, day, week – Monday–Sunday –, lock; by the calendar in the lock timezone).
+  - A period that ends below the minimum costs the penalty you set **per missing mission** (the lock's first, partial
+    period doesn't count).
+  - "At least … per lock" **blocks unlocking** until it is reached.
+  - Once the maximum is reached, no more random missions come in that period (the keyholder can still send one, dares
+    still happen).
+  - While the minimum is not reached, the wearer can tap **🎯 Give me a mission** (can be switched off).
+  - The mission card shows the progress, e.g. "today: 1 (at least 2) · this week: 3 (at most 10)".
 - The wearer gets a push notification for each mission and a reminder shortly before the end.
 
 ## Surprise zones

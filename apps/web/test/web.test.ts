@@ -218,7 +218,7 @@ describe('travel in the demo (F5)', () => {
     expect(v.travel?.modes[1]).toMatchObject({ forbidden: { active: false, graceMinutes: 5 } });
     const rules = v.rules.find((r) => r.rule === 'travel')!.lines.join(' ');
     expect(rules).toMatch(/Travelling by vehicle is not allowed/);
-    expect(rules).toMatch(/At least 2 km on foot every day/);
+    expect(rules).toMatch(/At least 2 km on foot per day/);
   });
 });
 
@@ -247,18 +247,18 @@ const memStore = () => {
 const DISCLAIMER = { version: 1, acceptedAt: '2026-06-01T00:00:00.000Z' };
 
 describe('zone roles (config page helpers)', () => {
-  it('allows required and/or reward, or forbidden, or neutral', async () => {
+  it('required / reward / surprise combine; forbidden only with required; neutral clears', async () => {
     const { toggleRole, isValidRoleSet } = await import('../src/config/helpers.js');
     expect(toggleRole([], 'required')).toEqual(['required']);
     expect(toggleRole(['required'], 'reward')).toEqual(['required', 'reward']);
     expect(toggleRole(['reward'], 'required')).toEqual(['required', 'reward']);
     expect(toggleRole(['required', 'reward'], 'required')).toEqual(['reward']);
-    expect(toggleRole(['required', 'reward'], 'forbidden')).toEqual(['forbidden']);
+    expect(toggleRole(['required', 'reward'], 'forbidden')).toEqual(['required', 'forbidden']); // reward drops, required stays
     expect(toggleRole(['forbidden'], 'reward')).toEqual(['reward']);
     expect(toggleRole(['forbidden'], 'forbidden')).toEqual([]);
     expect(toggleRole(['required', 'reward'], 'neutral')).toEqual([]);
-    for (const start of [[], ['required'], ['reward'], ['required', 'reward'], ['forbidden']] as const) {
-      for (const c of ['required', 'reward', 'forbidden', 'neutral'] as const) expect(isValidRoleSet(toggleRole(start, c))).toBe(true);
+    for (const start of [[], ['required'], ['reward'], ['required', 'reward'], ['forbidden'], ['required', 'forbidden'], ['reward', 'surprise']] as const) {
+      for (const c of ['required', 'reward', 'forbidden', 'surprise', 'neutral'] as const) expect(isValidRoleSet(toggleRole(start, c))).toBe(true);
     }
     expect(isValidRoleSet(['forbidden', 'reward'])).toBe(false);
   });
@@ -539,7 +539,7 @@ describe('UI smoke tests (jsdom)', () => {
     name.dispatchEvent(new Event('input', { bubbles: true }));
     (([...el.querySelectorAll('.tabs button')].find((x) => x.textContent?.includes('Forbidden'))) as HTMLButtonElement).click();
     await vi.advanceTimersByTimeAsync(100);
-    const warn = el.querySelector('input[aria-label="First warning (minutes)"]') as HTMLInputElement;
+    const warn = el.querySelector('input[aria-label="First warning (min)"]') as HTMLInputElement;
     warn.value = '30';
     warn.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.advanceTimersByTimeAsync(100);

@@ -1,4 +1,5 @@
-import { isValidTimezone, MIN_RADIUS_M, utcToZonedWallTime, zonedWallTimeToUtc } from '@lockation/core';
+import { DISTANCE_UNITS, SplitInput } from '../inputs.js';
+import { isValidTimezone, MAX_RADIUS_M, MIN_RADIUS_M, utcToZonedWallTime, zonedWallTimeToUtc } from '@lockation/core';
 import { ConsequenceEditor, NumberField } from '../editors.js';
 import { useState } from 'preact/hooks';
 import { ToyGuideEditor } from '../ToyTargetFields.js';
@@ -25,7 +26,7 @@ export function HuntTab({ config, edit, commands, reach, selected, setSelected, 
           <li key={c.id} onClick={() => setSelected(c.id)} style={{ outline: c.id === selected ? '2px solid var(--accent)' : undefined, borderRadius: '8px', padding: '4px' }} data-testid="checkpoint-item">
             <div class="row">
               <input class="grow" value={c.name} maxLength={60} aria-label="checkpoint name" onInput={(e) => edit((d) => { d.rules.hunt.checkpoints[i]!.name = val(e); })} />
-              <input type="number" style={{ width: '80px' }} value={c.radiusM} min={MIN_RADIUS_M} aria-label="radius" onInput={(e) => edit((d) => { d.rules.hunt.checkpoints[i]!.radiusM = Number(val(e)); })} />
+              <SplitInput label="radius" units={DISTANCE_UNITS.m} value={c.radiusM} min={MIN_RADIUS_M} max={MAX_RADIUS_M} onChange={(v) => v !== undefined && edit((d) => { d.rules.hunt.checkpoints[i]!.radiusM = v; })} />
               <button class="link" disabled={i === 0} aria-label="move up" onClick={() => edit((d) => { const a = d.rules.hunt.checkpoints; [a[i - 1], a[i]] = [a[i]!, a[i - 1]!]; })}>↑</button>
               <button class="link" disabled={i === R.hunt.checkpoints.length - 1} aria-label="move down" onClick={() => edit((d) => { const a = d.rules.hunt.checkpoints; [a[i + 1], a[i]] = [a[i]!, a[i + 1]!]; })}>↓</button>
               <button class="link danger" aria-label="delete" onClick={() => edit((d) => { d.rules.hunt.checkpoints.splice(i, 1); })}>✕</button>
@@ -116,7 +117,7 @@ export function HuntTab({ config, edit, commands, reach, selected, setSelected, 
                 }}
               />
             </label>
-            <NumberField label="… or after the lock start" suffix="minutes" optional min={0} value={R.hunt.startAfterMinutes} onChange={(v) => edit((d) => { d.rules.hunt.startAfterMinutes = v; if (v !== undefined) d.rules.hunt.startAt = undefined; })} />
+            <NumberField label="… or after the lock start" duration="min" optional min={0} value={R.hunt.startAfterMinutes} onChange={(v) => edit((d) => { d.rules.hunt.startAfterMinutes = v; if (v !== undefined) d.rules.hunt.startAt = undefined; })} />
           </>
         )}
         <label class="field">
@@ -132,9 +133,9 @@ export function HuntTab({ config, edit, commands, reach, selected, setSelected, 
           The wearer may give up the hunt (counts as failed)
         </label>
         {R.hunt.reveal !== 'all' && (
-          <NumberField label="Wrong-guess cooldown" suffix="minutes" min={0} value={R.hunt.wrongCooldownMinutes} onChange={(v) => edit((d) => { d.rules.hunt.wrongCooldownMinutes = v ?? 0; })} />
+          <NumberField label="Wrong-guess cooldown" duration="min" min={0} value={R.hunt.wrongCooldownMinutes} onChange={(v) => edit((d) => { d.rules.hunt.wrongCooldownMinutes = v ?? 0; })} />
         )}
-        <NumberField label="Time limit" suffix="minutes" optional min={10} value={R.hunt.timeLimitMinutes} onChange={(v) => edit((d) => { d.rules.hunt.timeLimitMinutes = v; })} />
+        <NumberField label="Time limit" duration="min" optional min={10} value={R.hunt.timeLimitMinutes} onChange={(v) => edit((d) => { d.rules.hunt.timeLimitMinutes = v; })} />
         <label class="check">
           <input type="checkbox" checked={R.hunt.blockUnlockUntilComplete} onChange={(e) => edit((d) => { d.rules.hunt.blockUnlockUntilComplete = checked(e); })} />
           Block unlocking until completed

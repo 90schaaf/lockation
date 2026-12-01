@@ -69,7 +69,6 @@ describe('config page tabs', () => {
       ['Notifications', /Keyholder – notify me about/],
       ['Anti-cheat', /Browser GPS can be faked/],
       ['Privacy', /Zones only – store which zones/],
-      ['Import / Export', /Settings file/],
     ];
     for (const [label, text] of expected) {
       await openTab(label);
@@ -183,12 +182,14 @@ describe('surprise missions in the demo', () => {
 });
 
 describe('surprise zones', () => {
-  it('role chips: surprise excludes the other roles', async () => {
+  it('role chips: surprise combines with required / reward, not with forbidden', async () => {
     const { toggleRole, isValidRoleSet } = await import('../src/config/helpers.js');
-    expect(toggleRole(['required', 'reward'], 'surprise')).toEqual(['surprise']);
-    expect(toggleRole(['surprise'], 'reward')).toEqual(['reward']);
+    expect(toggleRole(['required', 'reward'], 'surprise')).toEqual(['required', 'reward', 'surprise']);
+    expect(toggleRole(['surprise'], 'reward')).toEqual(['reward', 'surprise']);
     expect(toggleRole(['surprise'], 'surprise')).toEqual([]);
-    expect(isValidRoleSet(['surprise', 'reward'])).toBe(false);
+    expect(toggleRole(['forbidden'], 'surprise')).toEqual(['surprise']);
+    expect(isValidRoleSet(['reward', 'surprise'])).toBe(true);
+    expect(isValidRoleSet(['forbidden', 'surprise'])).toBe(false);
   });
 
   it('map marks new, visited, used and holding surprise zones differently', async () => {
@@ -241,7 +242,7 @@ describe('toys in the demo (F27)', () => {
     expect(v0.rules.find((r) => r.rule === 'toy')).toBeDefined();
     const toys = [{ id: 'vibe', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }];
     await expect(b.toyConnect({ webhookId: 'DEMOHOOK', toys, disclaimerVersion: 1 })).rejects.toThrow(/safety notes/);
-    const v1 = await b.toyConnect({ webhookId: 'DEMOHOOK', toys, disclaimerVersion: 2 });
+    const v1 = await b.toyConnect({ webhookId: 'DEMOHOOK', toys, disclaimerVersion: 3 });
     expect(v1.toys).toMatchObject({ connected: true, verified: false });
     expect(JSON.stringify(v1)).not.toContain('DEMOHOOK');
     const fetchSpy: string[] = [];
@@ -444,6 +445,39 @@ describe('required zones tab (2026-12-01)', () => {
     add.click();
     await tick();
     expect(el.querySelector('[data-testid="tracking-turned-on"]')).not.toBeNull();
+    unmount();
+  });
+});
+
+describe('the last zone of a type (settings UX)', () => {
+  it('deleting the last forbidden zone switches the forbidden rule off, with a note', async () => {
+    const { el, b, tick, openTab, unmount } = await mount();
+    await openTab('Zones');
+    const forbidden = () => [...el.querySelectorAll('[data-testid="zone-item"]')].filter((li) => li.querySelector('.chip.active')?.textContent?.includes('Forbidden'));
+    expect(forbidden().length).toBeGreaterThan(0);
+    while (forbidden().length) {
+      (forbidden()[0]!.querySelector('button[aria-label="delete zone"]') as HTMLButtonElement).click();
+      await tick();
+    }
+    expect(el.querySelector('[data-testid="rule-switched-off"]')?.textContent).toContain('⛔ Forbidden zones switched off');
+    expect(el.querySelector('.tabs')?.textContent).not.toMatch(/Forbidden ●/);
+    expect(b).toBeDefined();
+    unmount();
+  });
+});
+
+describe('problems outside the settings show on their tab (settings UX)', () => {
+  it('a missing toy confirmation: ⚠ on the Toys tab, Save disabled; confirming clears it', async () => {
+    const { el, tick, openTab, unmount } = await mount((c) => ({ ...c, rules: { ...c.rules, toy: { ...c.rules.toy, wearerNeverDrives: true } } }));
+    await openTab('Toys');
+    (el.querySelector('[data-testid="toy-never-drives-check"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="tab-issues-toy"]')?.textContent).toMatch(/1/);
+    const save = [...el.querySelectorAll('button')].find((x) => x.textContent?.includes('Save configuration')) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    (el.querySelector('[data-testid="toy-never-drives-check"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="tab-issues-toy"]')).toBeNull();
     unmount();
   });
 });

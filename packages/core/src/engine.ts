@@ -21,6 +21,7 @@ import { evalTease, teaseDueTimes, teaseEffect } from './tease.js';
 import { leashEffect, updateLeash } from './leash.js';
 import { guideEffect, missionTargetPlace, updateGuide } from './guide.js';
 import { escalationDueTimes } from './escalation.js';
+import { countInPeriod, type LimitPeriod, nextBoundary, PERIOD_TEXT, periodKey, pushCapped } from './periods.js';
 import { canRequestMission, countMissionSuccess, missionGoalsDueTimes, missionsCapped, rollMissionGoals } from './mission-goals.js';
 import { applyKeyHuntAction, evalKeyHuntFix, evalKeyHuntTick, type KeyHuntAction, keyHuntDueTimes } from './keyhunt.js';
 import { type DesiredToyEffect, type KeptToyEffect, targetsOverlap, type ToyConsequence } from './toys.js';
@@ -810,18 +811,13 @@ function tickForbidden(config: LockationConfig, state: LockationState, now: Date
 function evalReward(config: LockationConfig, state: LockationState, inside: Set<string>, left: LeftZone[], zones: Map<string, Zone>, ctx: EvalContext, plan: Planner, source: ObservationSource) {
   const r = config.rules.reward;
   if (!r.enabled) return;
-  const today = dayKey(ctx.now, config.timezone);
-  if (state.reward.day !== today) {
-    state.reward.day = today;
-    state.reward.countToday = 0;
-    state.reward.countByZone = {};
-  }
+  const tz = config.timezone;
+  const lockStart = new Date(state.startedAt);
   for (const z of zonesWithRole(config, 'reward')) {
     const id = z.id;
     const name = z.name;
     const dwell = (z.reward.dwellMinutes ?? r.dwellMinutes) * MINUTE;
     const cooldown = (z.reward.cooldownMinutes ?? r.cooldownMinutes) * MINUTE;
-    const zoneCap = z.reward.maxPerDay ?? r.maxPerDay;
     const p = state.presence[id];
     const l = left.find((x) => x.id === id);
     const isIn = inside.has(id) && !!p;
@@ -835,8 +831,12 @@ function evalReward(config: LockationConfig, state: LockationState, inside: Set<
         continue;
       }
     }
-    if (state.reward.countToday >= r.maxPerDay || (state.reward.countByZone[id] ?? 0) >= zoneCap) {
-      if (source === 'manual') plan.event(`Reward zone "${name}": daily limit reached.`);
+    const overall = countInPeriod(state.reward.times, r.atMost.per, ctx.now, tz, lockStart) >= r.atMost.count;
+    const zoneCap = z.reward.atMost;
+    const zoneFull = !!zoneCap && countInPeriod(state.reward.timesByZone[id] ?? [], zoneCap.per, ctx.now, tz, lockStart) >= zoneCap.count;
+    if (overall || zoneFull) {
+      const l = overall ? r.atMost : zoneCap!;
+      if (source === 'manual') plan.event(`Reward zone "${name}": limit of ${l.count} ${PERIOD_TEXT[l.per].per} reached.`);
       continue;
     }
     if (msSince(state.reward.lastTriggered[id], ctx.now) < cooldown) {
@@ -844,8 +844,8 @@ function evalReward(config: LockationConfig, state: LockationState, inside: Set<
       continue;
     }
     state.reward.lastTriggered[id] = ctx.now.toISOString();
-    state.reward.countToday += 1;
-    state.reward.countByZone[id] = (state.reward.countByZone[id] ?? 0) + 1;
+    pushCapped(state.reward.times, ctx.now.toISOString());
+    pushCapped((state.reward.timesByZone[id] ??= []), ctx.now.toISOString(), 200);
     const consequences = [...r.onEnter, ...z.reward.onEnter];
     plan.add('reward.onEnter', consequences, 1, `:r:${id}`, { kind: 'enter', zoneIds: [id] });
     plan.event(`Reward zone "${name}" reached!`);
@@ -878,39 +878,74 @@ export const FOOT_MIN_KMH = 1;
 
 const MODE_TEXT: Record<TravelMode, { icon: string; on: string }> = { foot: { icon: '🚶', on: 'on foot' }, vehicle: { icon: '🚗', on: 'by vehicle' } };
 
-function rollTravelDay(config: LockationConfig, state: LockationState, at: Date) {
-  const today = dayKey(at, config.timezone);
-  if (state.travel.day === today) return;
-  state.travel.day = today;
-  for (const m of TRAVEL_MODES) state.travel[m].kmToday = 0;
+const KM_PERIODS = ['hour', 'day', 'week'] as const;
+
+/** Kilometres of a mode in the current period (lock = total). */
+function kmIn(state: LockationState, mode: TravelMode, per: LimitPeriod): number {
+  const ms = state.travel[mode];
+  return per === 'lock' ? ms.totalKm : ms[per].km;
+}
+
+/**
+ * New hour / day / week: the finished full period of the required distance is checked (missed → consequences, scaled
+ * per missing km); then the counters start again.
+ */
+function rollTravelPeriods(config: LockationConfig, state: LockationState, at: Date, plan?: Planner) {
+  const tz = config.timezone;
+  for (const m of TRAVEL_MODES) {
+    const ms = state.travel[m];
+    const r = config.rules.travel[m].required;
+    for (const per of KM_PERIODS) {
+      const key = periodKey(per, at, tz);
+      const p = ms[per];
+      if (p.key === key) continue;
+      if (plan && p.key && p.full && config.rules.travel.enabled && r.enabled && r.per === per) {
+        const missing = r.km - p.km;
+        const what = `${r.km} km ${MODE_TEXT[m].on}`;
+        if (missing > 1e-9) {
+          const factor = r.perMissingKm ? Math.ceil(missing - 1e-9) : 1;
+          const cons = r.onMissed.map((c) => scaleConsequence(c, factor));
+          plan.addStable('travel.required.onMissed', cons, `travel-req:${m}:${p.key}`);
+          plan.event(`${MODE_TEXT[m].icon} Required ${what} ${PERIOD_TEXT[per].per} missed (${p.km.toFixed(2)} km)${cons.length ? `: ${list(cons)}` : ''}.`);
+          plan.notify({ audience: 'keyholder', kind: 'requiredMissed', title: 'Lockation: required distance missed', message: `The wearer did ${p.km.toFixed(2)} of ${what} (${PERIOD_TEXT[per].noun} ${p.key.replace(/^w/, 'from ')}).`, key: `travel-req:${m}:${p.key}` });
+        }
+      }
+      ms[per] = { key, km: 0, full: !!p.key };
+    }
+  }
 }
 
 /** Count `km` for a mode: totals, today, the required period and the goals (steps). */
-/** Mode detection runs for the travel rules and for toy control (toys never run in a vehicle). */
+/** Mode detection runs for the travel rules and for toy control (toys may pause in a vehicle). */
 export function motionNeeded(config: LockationConfig): boolean {
   return config.rules.travel.enabled || (config.rules.toy.enabled && config.tracking.enabled);
 }
 
-/** F27 – the wearer is in a vehicle right now (toys pause, one-off toy actions are skipped). */
+/** F27 – the wearer is in a vehicle right now. */
 export function inVehicle(state: LockationState): boolean {
   return state.travel.motion.mode === 'vehicle';
+}
+
+/** Toys pause in a vehicle – unless the keyholder confirmed that the wearer never drives or cycles. */
+export function toysPausedInVehicle(config: LockationConfig, state: LockationState): boolean {
+  return inVehicle(state) && !config.rules.toy.wearerNeverDrives;
 }
 
 function addTravelKm(config: LockationConfig, state: LockationState, mode: TravelMode, km: number, at: Date, plan: Planner) {
   if (!config.rules.travel.enabled) return; // only the mode is needed (toys)
   const rule = config.rules.travel[mode];
   const ms = state.travel[mode];
-  rollRequired(config, state, mode, at, plan);
-  const before = ms.period.km;
-  ms.totalKm += km;
-  ms.kmToday += km;
-  ms.period.km += km;
-  plan.event(`${MODE_TEXT[mode].icon} ${km.toFixed(2)} km ${MODE_TEXT[mode].on} (total ${ms.totalKm.toFixed(2)} km).`);
+  rollTravelPeriods(config, state, at, plan);
   const r = rule.required;
-  if (r.enabled && !ms.period.done && before < r.km && ms.period.km >= r.km) plan.event(`${MODE_TEXT[mode].icon} Required ${r.km} km ${MODE_TEXT[mode].on} reached for this period.`);
+  const before = kmIn(state, mode, r.per);
+  const capBefore = rule.goals.cap ? kmIn(state, mode, rule.goals.cap.per) : 0;
+  ms.totalKm += km;
+  for (const per of KM_PERIODS) ms[per].km += km;
+  plan.event(`${MODE_TEXT[mode].icon} ${km.toFixed(2)} km ${MODE_TEXT[mode].on} (total ${ms.totalKm.toFixed(2)} km).`);
+  if (r.enabled && before < r.km && before + km >= r.km) plan.event(`${MODE_TEXT[mode].icon} Required ${r.km} km ${MODE_TEXT[mode].on} reached ${PERIOD_TEXT[r.per].this}.`);
   const g = rule.goals;
   if (!g.enabled) return;
-  const forGoal = g.dailyCapKm !== undefined ? Math.min(km, Math.max(0, g.dailyCapKm - (ms.kmToday - km))) : km;
+  const forGoal = g.cap ? Math.min(km, Math.max(0, g.cap.km - capBefore)) : km;
   if (forGoal <= 0) return;
   ms.pendingKm += forGoal;
   const steps = Math.floor(ms.pendingKm / g.stepKm + 1e-9);
@@ -927,9 +962,9 @@ function addTravelKm(config: LockationConfig, state: LockationState, mode: Trave
  */
 function evalTravelMotion(config: LockationConfig, state: LockationState, fix: Fix, at: Date, plan: Planner): boolean {
   const t = config.rules.travel;
-  // The mode is also needed when only toy control is on (F27: toys never run in a vehicle).
+  // The mode is also needed when only toy control is on (F27: toys pause in a vehicle without the confirmation).
   if (!motionNeeded(config)) return false;
-  rollTravelDay(config, state, at);
+  rollTravelPeriods(config, state, at, plan);
   const mo = state.travel.motion;
   const before = mo.mode;
   if (fix.accuracy > TRAVEL_MAX_ACCURACY_M) return false;
@@ -1015,38 +1050,6 @@ function evalTravelMotion(config: LockationConfig, state: LockationState, fix: F
   return switched();
 }
 
-/** Required distance: close every ended period (missed → consequences, scaled per missing km), max 10 at once. */
-function rollRequired(config: LockationConfig, state: LockationState, mode: TravelMode, now: Date, plan: Planner) {
-  const r = config.rules.travel[mode].required;
-  const p = state.travel[mode].period;
-  if (!config.rules.travel.enabled || !r.enabled || p.done) return;
-  const len = r.everyDays * 24 * 60 * MINUTE;
-  const start = rulesStart(state);
-  for (let guard = 0; guard < 10 && now.getTime() >= start + (p.index + 1) * len; guard++) {
-    const missing = r.km - p.km;
-    const what = `${r.km} km ${MODE_TEXT[mode].on}`;
-    if (missing > 1e-9) {
-      const factor = r.perMissingKm ? Math.ceil(missing - 1e-9) : 1;
-      const cons = r.onMissed.map((c) => scaleConsequence(c, factor));
-      plan.addStable('travel.required.onMissed', cons, `travel-req:${mode}:${p.index}`);
-      plan.event(`${MODE_TEXT[mode].icon} Required ${what} missed (${p.km.toFixed(2)} km)${cons.length ? `: ${list(cons)}` : ''}.`);
-      plan.notify({ audience: 'keyholder', kind: 'requiredMissed', title: 'Lockation: required distance missed', message: `The wearer did ${p.km.toFixed(2)} of ${what} in this period.`, key: `travel-req:${mode}:${p.index}` });
-    }
-    if (!r.repeat) {
-      p.done = true;
-      return;
-    }
-    p.index += 1;
-    p.km = 0;
-  }
-  // more than 10 periods behind: jump to the current one
-  const current = Math.floor((now.getTime() - start) / len);
-  if (current > p.index) {
-    p.index = current;
-    p.km = 0;
-  }
-}
-
 /** Forbidden mode (e.g. vehicle): warn (grace), then penalise and repeat while it lasts; allowed windows / allowance. */
 function evalForbiddenMode(config: LockationConfig, state: LockationState, mode: TravelMode, now: Date, plan: Planner) {
   const f = config.rules.travel[mode].forbidden;
@@ -1057,7 +1060,7 @@ function evalForbiddenMode(config: LockationConfig, state: LockationState, mode:
     return;
   }
   const inWindow = f.allowedWindows.length > 0 && !!activeWindowStart(f.allowedWindows, now, config.timezone);
-  const overAllowance = f.allowanceKmPerDay === undefined || ms.kmToday > f.allowanceKmPerDay;
+  const overAllowance = !f.allowance || kmIn(state, mode, f.allowance.per) > f.allowance.km;
   const active = state.travel.motion.mode === mode && !inWindow && overAllowance;
   if (!active) {
     if (ms.violation) plan.event(`${text.icon} No longer ${text.on}.`);
@@ -1104,15 +1107,12 @@ function evalTravelRules(config: LockationConfig, state: LockationState, now: Da
     mo.slowSince = undefined;
   }
   if (!config.rules.travel.enabled) return;
-  rollTravelDay(config, state, now);
-  for (const m of TRAVEL_MODES) {
-    rollRequired(config, state, m, now, plan);
-    evalForbiddenMode(config, state, m, now, plan);
-  }
+  rollTravelPeriods(config, state, now, plan);
+  for (const m of TRAVEL_MODES) evalForbiddenMode(config, state, m, now, plan);
 }
 
 /** Next times the travel rules need an evaluation without a new location. */
-function travelDueTimes(config: LockationConfig, state: LockationState): number[] {
+function travelDueTimes(config: LockationConfig, state: LockationState, now: Date): number[] {
   const t = config.rules.travel;
   if (!motionNeeded(config)) return [];
   const out: number[] = [];
@@ -1121,8 +1121,7 @@ function travelDueTimes(config: LockationConfig, state: LockationState): number[
   if (!t.enabled) return out;
   for (const m of TRAVEL_MODES) {
     const r = t[m].required;
-    const p = state.travel[m].period;
-    if (r.enabled && !p.done) out.push(rulesStart(state) + (p.index + 1) * r.everyDays * 24 * 60 * MINUTE);
+    if (r.enabled && r.per !== 'lock') out.push(nextBoundary(r.per, now, config.timezone)!.getTime());
     const f = t[m].forbidden;
     const v = state.travel[m].violation;
     if (f.enabled && v) out.push(Date.parse(v.since) + f.graceMinutes * MINUTE + v.penalties * f.repeatEveryMinutes * MINUTE);
@@ -1130,12 +1129,29 @@ function travelDueTimes(config: LockationConfig, state: LockationState): number[
   return out;
 }
 
-/** End of the current required period of a mode (for the view). */
-export function travelPeriodEnd(config: LockationConfig, state: LockationState, mode: TravelMode): Date | undefined {
+/** End of the current required period of a mode (for the view; none for "per lock"). */
+export function travelPeriodEnd(config: LockationConfig, _state: LockationState, mode: TravelMode, now: Date): Date | undefined {
   const r = config.rules.travel[mode].required;
-  const p = state.travel[mode].period;
-  if (!r.enabled || p.done) return undefined;
-  return new Date(rulesStart(state) + (p.index + 1) * r.everyDays * 24 * 60 * MINUTE);
+  if (!r.enabled || r.per === 'lock') return undefined;
+  return nextBoundary(r.per, now, config.timezone);
+}
+
+/** Kilometres done in the current required period (for the view). */
+export function travelRequiredDone(config: LockationConfig, state: LockationState, mode: TravelMode, now: Date): number {
+  const r = config.rules.travel[mode].required;
+  if (r.per === 'lock') return state.travel[mode].totalKm;
+  const p = state.travel[mode][r.per];
+  return p.key === periodKey(r.per, now, config.timezone) ? p.km : 0;
+}
+
+/** "At least … km per lock" blocks unlocking until reached. */
+export function travelBlocks(config: LockationConfig, state: LockationState): string[] {
+  if (!config.rules.travel.enabled) return [];
+  return TRAVEL_MODES.flatMap((m) => {
+    const r = config.rules.travel[m].required;
+    if (!r.enabled || r.per !== 'lock' || state.travel[m].totalKm >= r.km) return [];
+    return [`${(r.km - state.travel[m].totalKm).toFixed(1)} more km ${MODE_TEXT[m].on} required (at least ${r.km} km per lock).`];
+  });
 }
 
 /** Track timed freezes so the tick can unfreeze them. */
@@ -1309,7 +1325,11 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
 
   evalTravelRules(config, state, now, plan);
   // F30 – teasing sessions
-  const te = evalTease(config, state, now, ctx.rng ?? Math.random);
+  const te = evalTease(config, state, now, ctx.rng ?? Math.random, {
+    punished: toyPunishments(config, state, now).length > 0,
+    vehicle: toysPausedInVehicle(config, state),
+    ...(ctx.lock?.endsAt ? { lockEndsAt: ctx.lock.endsAt } : {}),
+  });
   for (const e of te.events) plan.event(e);
   for (const n of te.notices) plan.notify(n);
   trackFreeze(state, plan.list.filter((p) => p.source !== 'freeze.expired'), now);
@@ -1377,7 +1397,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
   if (config.rules.surprise.enabled) for (const st of Object.values(state.surprise.zones)) if (st.active) push(Date.parse(st.active.until));
   for (const r of Object.values(state.toy.running)) push(Date.parse(r.resumeAt ?? r.refreshAt));
   for (const k of Object.values(state.toy.kept)) if (k.endsAt) push(Date.parse(k.endsAt));
-  for (const x of travelDueTimes(config, state)) push(x);
+  for (const x of travelDueTimes(config, state, now)) push(x);
   for (const x of scenarioDueTimes(config, state)) push(x);
   for (const x of teaseDueTimes(config, state, now)) push(x);
   for (const x of escalationDueTimes(config, state)) push(x);
@@ -1525,8 +1545,9 @@ function scheduleRandomMission(config: LockationConfig, state: LockationState, f
 
 /** Penalty-free declines left today (lock timezone). */
 export function missionDeclinesLeft(config: LockationConfig, state: LockationState, now: Date): number {
-  const used = state.mission.declineDay === dayKey(now, config.timezone) ? state.mission.declinesToday : 0;
-  return Math.max(0, config.rules.mission.declinesPerDay - used);
+  const d = config.rules.mission.declines;
+  const used = countInPeriod(state.mission.declineTimes, d.per, now, config.timezone, new Date(state.startedAt));
+  return Math.max(0, d.count - used);
 }
 
 /**
@@ -1778,12 +1799,7 @@ export function applyMissionAction(config: LockationConfig, prevState: Lockation
     case 'decline': {
       const a = state.mission.active!;
       const name = missionName(config, state);
-      const day = dayKey(now, config.timezone);
-      if (state.mission.declineDay !== day) {
-        state.mission.declineDay = day;
-        state.mission.declinesToday = 0;
-      }
-      state.mission.declinesToday += 1;
+      pushCapped(state.mission.declineTimes, now.toISOString(), 200);
       plan.event(`The wearer declined the surprise mission to "${name}" (no penalty).`);
       plan.notify({ audience: 'keyholder', kind: 'mission', title: 'Lockation: mission declined', message: `The wearer can't go to "${name}" right now and declined the mission.`, key: `mission:${a.id}:declined` });
       endMission(config, state, 'declined', now, rng);
@@ -1952,16 +1968,28 @@ export function applySurpriseAction(config: LockationConfig, prevState: Lockatio
 // ---------- F27 toy effects that run while a condition holds ----------
 
 /** The "while inside" / "while outside the required zones" effects that should run now. */
-export function desiredToyEffects(config: LockationConfig, state: LockationState, now: Date): DesiredToyEffect[] {
+/** Toy punishments that run right now: kept-running toy consequences and the leash (F31). */
+export function toyPunishments(config: LockationConfig, state: LockationState, now: Date): DesiredToyEffect[] {
   if (!config.rules.toy.enabled) return [];
-  // F30 – a teasing session takes the toys over; effects that keep running pause meanwhile
-  const tease = teaseEffect(config, state, now);
-  if (tease || state.toy.tease.session) return tease ? [tease] : [];
   const kept: DesiredToyEffect[] = Object.entries(state.toy.kept)
     .filter(([, k]) => !keptEnded(config, state, k, now))
     .map(([id, k]) => ({ source: id, label: k.label, effect: { target: k.target, shape: k.shape, intensity: k.level } }));
-  const extra = [leashEffect(config, state, now), guideEffect(config, state)].filter((x): x is DesiredToyEffect => !!x); // F31, F32
-  return [...kept, ...extra];
+  const leash = leashEffect(config, state, now);
+  return leash ? [...kept, leash] : kept;
+}
+
+/**
+ * What should run on the toys: punishments (kept-running consequences, leash) come first; a teasing session (F30) only
+ * while no punishment runs (its time keeps running meanwhile); hot / cold (F32) with punishments or alone.
+ */
+export function desiredToyEffects(config: LockationConfig, state: LockationState, now: Date): DesiredToyEffect[] {
+  if (!config.rules.toy.enabled) return [];
+  const punish = toyPunishments(config, state, now);
+  const guide = guideEffect(config, state);
+  if (punish.length) return guide ? [...punish, guide] : punish;
+  const tease = teaseEffect(config, state, now);
+  if (tease || state.toy.tease.session) return tease ? [tease] : [];
+  return guide ? [guide] : [];
 }
 
 /** Has the situation of a kept-running toy action ended? */

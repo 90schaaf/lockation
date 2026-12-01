@@ -61,7 +61,10 @@ export function escalatedConfig(config: LockationConfig, level: number): Lockati
   }
   if (A.missions) {
     R.mission.random.everyMinutes = down(R.mission.random.everyMinutes, f, 5);
-    R.toy.tease.everyMinutes = down(R.toy.tease.everyMinutes, f, 15);
+    // more teasing: the counts per period rise
+    const t = R.toy.tease;
+    if (t.atLeast) t.atLeast = { ...t.atLeast, count: Math.min(500, Math.round(t.atLeast.count * f)) };
+    if (t.atMost) t.atMost = { ...t.atMost, count: Math.min(500, Math.round(t.atMost.count * f)) };
   }
   if (A.deadlines) {
     R.required.intervalMinutes = down(R.required.intervalMinutes, f, 1);

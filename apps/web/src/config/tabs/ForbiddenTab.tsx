@@ -19,8 +19,8 @@ export function ForbiddenTab({ config, edit, editZone, commands, selected, setTa
       {!T.enabled && <p class="small notice" style={{ margin: 0 }}>Without background tracking only manual check-ins inside are penalised (at most once per repeat interval).</p>}
       <div class="grid2">
         <NullableMinutesField path="rules.forbidden.firstWarningAfterMinutes" label="First warning" value={R.forbidden.firstWarningAfterMinutes} fallback={2} min={0} onChange={(v) => edit((d) => { d.rules.forbidden.firstWarningAfterMinutes = v ?? null; })} />
-        <NumberField label="First penalty after" suffix="minutes inside" min={0} value={R.forbidden.firstPenaltyAfterMinutes} onChange={(v) => edit((d) => { d.rules.forbidden.firstPenaltyAfterMinutes = v ?? 0; })} />
-        <NumberField label="Then a penalty every" suffix="minutes, min. 5" min={5} value={R.forbidden.repeatEveryMinutes} onChange={(v) => edit((d) => { d.rules.forbidden.repeatEveryMinutes = v ?? 5; })} />
+        <NumberField label="First penalty after" suffix="inside" duration="min" min={0} value={R.forbidden.firstPenaltyAfterMinutes} onChange={(v) => edit((d) => { d.rules.forbidden.firstPenaltyAfterMinutes = v ?? 0; })} />
+        <NumberField label="Then a penalty every" suffix="at least 5 min" duration="min" min={5} value={R.forbidden.repeatEveryMinutes} onChange={(v) => edit((d) => { d.rules.forbidden.repeatEveryMinutes = v ?? 5; })} />
         <NullableMinutesField path="rules.forbidden.repeatWarningAfterMinutes" label="Warning after each penalty" value={R.forbidden.repeatWarningAfterMinutes} fallback={1} min={0} onChange={(v) => edit((d) => { d.rules.forbidden.repeatWarningAfterMinutes = v ?? null; })} />
       </div>
       <p class="small muted" data-testid="forbidden-timeline" style={{ margin: 0 }}>Default timeline: {forbiddenTimeline(ruleTimings)}</p>
@@ -57,8 +57,8 @@ export function ForbiddenTab({ config, edit, editZone, commands, selected, setTa
               {!always && <WindowsEditor value={z.forbidden.windows} onChange={(v) => editZone(z.id, (x) => { x.forbidden.windows = v; })} />}
               <div class="grid2">
                 <NullableMinutesField path={`zones.${config.zones.indexOf(z)}.forbidden.firstWarningAfterMinutes`} label="First warning" value={z.forbidden.firstWarningAfterMinutes} fallback={2} min={0} inherited={{ value: R.forbidden.firstWarningAfterMinutes, format: offOr }} onChange={(v) => editZone(z.id, (x) => { x.forbidden.firstWarningAfterMinutes = v; })} />
-                <OverrideField label="First penalty after" suffix="minutes" min={0} value={z.forbidden.firstPenaltyAfterMinutes} inherited={R.forbidden.firstPenaltyAfterMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.forbidden.firstPenaltyAfterMinutes = v; })} />
-                <OverrideField label="Then every" suffix="minutes, min. 5" min={5} value={z.forbidden.repeatEveryMinutes} inherited={R.forbidden.repeatEveryMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.forbidden.repeatEveryMinutes = v; })} />
+                <OverrideField label="First penalty after" duration="min" min={0} value={z.forbidden.firstPenaltyAfterMinutes} inherited={R.forbidden.firstPenaltyAfterMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.forbidden.firstPenaltyAfterMinutes = v; })} />
+                <OverrideField label="Then every" suffix="at least 5 min" duration="min" min={5} value={z.forbidden.repeatEveryMinutes} inherited={R.forbidden.repeatEveryMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.forbidden.repeatEveryMinutes = v; })} />
                 <NullableMinutesField path={`zones.${config.zones.indexOf(z)}.forbidden.repeatWarningAfterMinutes`} label="Warning after each penalty" value={z.forbidden.repeatWarningAfterMinutes} fallback={1} min={0} inherited={{ value: R.forbidden.repeatWarningAfterMinutes, format: offOr }} onChange={(v) => editZone(z.id, (x) => { x.forbidden.repeatWarningAfterMinutes = v; })} />
               </div>
               <p class="small muted" style={{ margin: 0 }}>{z.name}: {forbiddenTimeline(t)}</p>

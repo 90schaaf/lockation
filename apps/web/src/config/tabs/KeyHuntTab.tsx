@@ -27,7 +27,7 @@ export function KeyHuntTab({ config, edit, commands }: TabProps) {
             <option value="keyholder">When the keyholder starts it (self-lock: at the timer end)</option>
           </select>
         </label>
-        {K.start.mode === 'after' && <NumberField path="keyHunt.start.afterHours" label="After" suffix="hours of lock time" min={0} value={K.start.afterHours ?? 24} onChange={(v) => set((k) => { k.start.afterHours = v; })} />}
+        {K.start.mode === 'after' && <NumberField path="keyHunt.start.afterHours" label="After" suffix="of lock time" duration="h" min={0} value={K.start.afterHours ?? 24} onChange={(v) => set((k) => { k.start.afterHours = v; })} />}
         {K.start.mode === 'at' && (
           <label class="field">
             At
@@ -36,8 +36,8 @@ export function KeyHuntTab({ config, edit, commands }: TabProps) {
         )}
         {K.start.mode === 'random' && (
           <>
-            <NumberField path="keyHunt.start.randomFromHours" label="Between" suffix="hours after the start" min={0} value={K.start.randomFromHours ?? 12} onChange={(v) => set((k) => { k.start.randomFromHours = v; })} />
-            <NumberField path="keyHunt.start.randomToHours" label="and" suffix="hours" min={0} value={K.start.randomToHours ?? 48} onChange={(v) => set((k) => { k.start.randomToHours = v; })} />
+            <NumberField path="keyHunt.start.randomFromHours" label="Between" suffix="after the start" duration="h" min={0} value={K.start.randomFromHours ?? 12} onChange={(v) => set((k) => { k.start.randomFromHours = v; })} />
+            <NumberField path="keyHunt.start.randomToHours" label="and" duration="h" min={0} value={K.start.randomToHours ?? 48} onChange={(v) => set((k) => { k.start.randomToHours = v; })} />
           </>
         )}
       </div>
@@ -59,8 +59,8 @@ export function KeyHuntTab({ config, edit, commands }: TabProps) {
         </label>
         {K.target.source !== 'zones' && (
           <>
-            <NumberField path="keyHunt.target.minKm" label="At least" suffix="km away" min={0} max={50} step={0.1} value={K.target.minKm} onChange={(v) => set((k) => { k.target.minKm = v ?? 0; })} />
-            <NumberField path="keyHunt.target.maxKm" label="At most" suffix="km away" min={0.2} max={50} step={0.1} value={K.target.maxKm} onChange={(v) => set((k) => { k.target.maxKm = v ?? 3; })} />
+            <NumberField path="keyHunt.target.minKm" label="At least" suffix="away" distance="km" min={0} max={50} value={K.target.minKm} onChange={(v) => set((k) => { k.target.minKm = v ?? 0; })} />
+            <NumberField path="keyHunt.target.maxKm" label="At most" suffix="away" distance="km" min={0.2} max={50} value={K.target.maxKm} onChange={(v) => set((k) => { k.target.maxKm = v ?? 3; })} />
             <label class="field">
               From
               <select value={K.target.from} onChange={(e) => set((k) => { k.target.from = sel(e) as typeof K.target.from; })}>
@@ -115,19 +115,19 @@ export function KeyHuntTab({ config, edit, commands }: TabProps) {
       </label>
       {K.reveal === 'circle' && (
         <div class="grid2">
-          <NumberField path="keyHunt.circle.startM" label="Circle at the start" suffix="m radius" min={100} value={K.circle.startM} onChange={(v) => set((k) => { k.circle.startM = v ?? 2000; })} />
-          <NumberField path="keyHunt.circle.endM" label="Smallest circle" suffix="m radius" min={20} value={K.circle.endM} onChange={(v) => set((k) => { k.circle.endM = v ?? 150; })} />
-          <NumberField path="keyHunt.circle.shrinkMinutes" label="Shrinks within" suffix="min" min={5} value={K.circle.shrinkMinutes} onChange={(v) => set((k) => { k.circle.shrinkMinutes = v ?? 60; })} />
+          <NumberField path="keyHunt.circle.startM" label="Circle at the start" suffix="radius" distance="m" min={100} value={K.circle.startM} onChange={(v) => set((k) => { k.circle.startM = v ?? 2000; })} />
+          <NumberField path="keyHunt.circle.endM" label="Smallest circle" suffix="radius" distance="m" min={20} value={K.circle.endM} onChange={(v) => set((k) => { k.circle.endM = v ?? 150; })} />
+          <NumberField path="keyHunt.circle.shrinkMinutes" label="Shrinks within" duration="min" min={5} value={K.circle.shrinkMinutes} onChange={(v) => set((k) => { k.circle.shrinkMinutes = v ?? 60; })} />
         </div>
       )}
       {K.reveal === 'toy' && <ToyGuideEditor path="keyHunt.toyGuide" value={K.toyGuide} onChange={(g) => set((k) => { k.toyGuide = g; })} />}
-      <NumberField path="keyHunt.radiusM" label="Found within" suffix="m of the key" min={20} max={300} value={K.radiusM} onChange={(v) => set((k) => { k.radiusM = v ?? 50; })} />
+      <NumberField path="keyHunt.radiusM" label="Found within" suffix="of the key" distance="m" min={20} max={300} value={K.radiusM} onChange={(v) => set((k) => { k.radiusM = v ?? 50; })} />
       <label class="check">
         <input type="checkbox" checked={K.picture} onChange={(e) => set((k) => { k.picture = checked(e); })} />
         Ask for a verification picture when the key is found
       </label>
       <h3>Time limit and fairness</h3>
-      <NumberField path="keyHunt.timeLimitMinutes" label="Time limit" suffix="min, empty = none" optional min={10} max={1440} value={K.timeLimitMinutes} onChange={(v) => set((k) => { k.timeLimitMinutes = v; })} />
+      <NumberField path="keyHunt.timeLimitMinutes" label="Time limit" suffix="empty = none" duration="min" optional min={10} max={1440} value={K.timeLimitMinutes} onChange={(v) => set((k) => { k.timeLimitMinutes = v; })} />
       {K.timeLimitMinutes && (
         <label class="check">
           <input type="checkbox" checked={K.newTargetOnFail} onChange={(e) => set((k) => { k.newTargetOnFail = checked(e); })} />

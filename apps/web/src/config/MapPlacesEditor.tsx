@@ -19,7 +19,9 @@ export function MapPlacesEditor({ config, edit }: { config: LockationConfig; edi
     setMsg('');
     try {
       const area = { lat: centre.lat, lng: centre.lng, radiusKm };
-      const places = await loadMapPlaces(area, P.categories);
+      const places = await loadMapPlaces(area, P.categories, {
+        onRetry: (i) => setMsg(`OpenStreetMap is busy – trying again in ${Math.round(i.waitMs / 1000)} s${i.servers > 1 ? ` (server ${i.server} of ${i.servers})` : ''}…`),
+      });
       set((p) => {
         p.area = area;
         p.places = places;
@@ -62,7 +64,7 @@ export function MapPlacesEditor({ config, edit }: { config: LockationConfig; edi
                   ))}
                 </select>
               </label>
-              <NumberField label="Radius" suffix="km" min={0.5} max={20} step={0.5} value={radiusKm} onChange={(v) => setRadiusKm(v ?? 3)} />
+              <NumberField label="Radius" distance="km" min={0.5} max={20} step={0.5} value={radiusKm} onChange={(v) => setRadiusKm(v ?? 3)} />
               <button disabled={busy || !P.categories.length} data-testid="map-places-load" onClick={load}>
                 {busy ? 'Loading …' : P.places.length ? '↻ Load again' : '⬇ Load places'}
               </button>
@@ -89,8 +91,8 @@ export function MapPlacesEditor({ config, edit }: { config: LockationConfig; edi
           )}
           <div class="grid2">
             <NumberField path="rules.mission.mapPlaces.chancePercent" label="Share of random missions" suffix="%" min={0} max={100} value={P.chancePercent} onChange={(v) => set((p) => { p.chancePercent = v ?? 50; })} />
-            <NumberField path="rules.mission.mapPlaces.radiusM" label="Arrival radius" suffix="m" min={20} max={300} value={P.radiusM} onChange={(v) => set((p) => { p.radiusM = v ?? 60; })} />
-            <NumberField path="rules.mission.mapPlaces.stayMinutes" label="Stay there" suffix="min, 0 = arriving is enough" min={0} max={120} value={P.stayMinutes} onChange={(v) => set((p) => { p.stayMinutes = v ?? 0; })} />
+            <NumberField path="rules.mission.mapPlaces.radiusM" label="Arrival radius" distance="m" min={20} max={300} value={P.radiusM} onChange={(v) => set((p) => { p.radiusM = v ?? 60; })} />
+            <NumberField path="rules.mission.mapPlaces.stayMinutes" label="Stay there" suffix="0 = arriving is enough" duration="min" min={0} max={120} value={P.stayMinutes} onChange={(v) => set((p) => { p.stayMinutes = v ?? 0; })} />
           </div>
           <label class="check">
             <input type="checkbox" checked={P.verificationPicture} onChange={(e) => set((p) => { p.verificationPicture = checked(e); })} />

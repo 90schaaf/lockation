@@ -7,13 +7,19 @@ import { addActiveMinutes, adjustForQuietHours, isInQuietHours, MINUTE, type Win
 
 const iso = z.string();
 
+const KmPeriodSchema = z.object({ key: z.string().default(''), km: z.number().default(0), full: z.boolean().default(false) }).default({});
+
 const TravelModeStateSchema = z
   .object({
     totalKm: z.number().default(0),
-    kmToday: z.number().default(0),
     pendingKm: z.number().default(0),
-    /** Required distance: current period (index from the lock start) and its kilometres; `done` = no further period. */
-    period: z.object({ index: z.number().int().default(0), km: z.number().default(0), done: z.boolean().default(false) }).default({}),
+    /**
+     * Kilometres in the current hour / day / week (calendar, lock timezone); `full` = not the period the lock (or the
+     * counting) started in – only full periods are checked against "at least … km".
+     */
+    hour: KmPeriodSchema,
+    day: KmPeriodSchema,
+    week: KmPeriodSchema,
     /** Forbidden mode detected since; penalties applied so far. */
     violation: z.object({ since: iso, penalties: z.number().int().default(0) }).optional(),
   })
@@ -64,15 +70,14 @@ export const LockationStateSchema = z.object({
   reward: z
     .object({
       lastTriggered: z.record(iso).default({}),
-      day: z.string().default(''),
-      countToday: z.number().default(0),
-      countByZone: z.record(z.number()).default({}),
+      /** When rewards were given (all zones / per zone) – counted against "at most … per …". */
+      times: z.array(iso).default([]),
+      timesByZone: z.record(z.array(iso)).default({}),
     })
     .default({}),
   /** F5 – travel: mode detection (anchor = last counted point) and the counters per mode. */
   travel: z
     .object({
-      day: z.string().default(''),
       motion: z
         .object({
           mode: z.enum(['still', 'foot', 'vehicle']).default('still'),
@@ -127,15 +132,15 @@ export const LockationStateSchema = z.object({
         .optional(),
       /** When the next random mission comes (within the active hours). */
       nextRandomAt: iso.optional(),
-      declineDay: z.string().default(''),
-      declinesToday: z.number().default(0),
+      /** When the wearer declined a mission – counted against "may decline … per …". */
+      declineTimes: z.array(iso).default([]),
       succeeded: z.number().default(0),
       failed: z.number().default(0),
       declined: z.number().default(0),
       last: z.object({ zoneId: z.string(), placeId: z.string().optional(), name: z.string().optional(), outcome: z.enum(['success', 'failed', 'declined', 'cancelled']), at: iso }).optional(),
       /** Mission goals: accomplished missions in the current day / week (lock timezone); `…Full` = not the lock's first. */
       goals: z
-        .object({ day: z.string().default(''), dayDone: z.number().int().default(0), dayFull: z.boolean().default(false), week: z.string().default(''), weekDone: z.number().int().default(0), weekFull: z.boolean().default(false) })
+        .object({ done: z.array(iso).default([]), key: z.string().default(''), full: z.boolean().default(false) })
         .default({}),
     })
     .default({}),
@@ -158,10 +163,13 @@ export const LockationStateSchema = z.object({
       /** F30 – teasing: the next start, today's count, the running session. */
       tease: z
         .object({
-          nextAt: iso.optional(),
+          /** The planned start times of the current plan period (random times within the active hours). */
+          plan: z.array(iso).default([]),
+          /** Period key the plan is for. */
+          planKey: z.string().default(''),
           warnedFor: iso.optional(),
-          day: z.string().default(''),
-          count: z.number().int().default(0),
+          /** Session starts – counted against "at most … per …". */
+          starts: z.array(iso).default([]),
           session: z.object({ id: z.string(), startedAt: iso, endsAt: iso, style: z.enum(['random', 'build', 'denial']) }).optional(),
         })
         .default({}),

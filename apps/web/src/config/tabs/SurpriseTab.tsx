@@ -51,7 +51,7 @@ export function SurpriseTab({ config, edit, editZone, commands, selected, setTab
                   </select>
                 </label>
                 {S.visits === 'repeat' && (
-                  <NumberField label="At most every" suffix="minutes" min={0} value={S.cooldownMinutes} onChange={(v) => editZone(z.id, (x) => { x.surprise.cooldownMinutes = v ?? 0; })} />
+                  <NumberField label="At most every" duration="min" min={0} value={S.cooldownMinutes} onChange={(v) => editZone(z.id, (x) => { x.surprise.cooldownMinutes = v ?? 0; })} />
                 )}
               </div>
               {S.outcomes.map((o, j) => (

@@ -9,7 +9,7 @@ export function AntiCheatTab({ config, edit, commands }: TabProps) {
       <h2>Anti-cheat</h2>
       <p class="small muted">Browser GPS can be faked. These checks make cheating harder but Lockation remains a trust-assisted game.</p>
       <div class="grid2">
-        <NumberField label="Required accuracy" suffix="m" min={10} max={500} value={config.antiCheat.maxAccuracyM} onChange={(v) => edit((d) => { d.antiCheat.maxAccuracyM = v ?? 100; })} />
+        <NumberField label="Required accuracy" distance="m" min={10} max={500} value={config.antiCheat.maxAccuracyM} onChange={(v) => edit((d) => { d.antiCheat.maxAccuracyM = v ?? 100; })} />
         <NumberField label="Max position age" suffix="seconds" min={10} value={config.antiCheat.maxFixAgeSeconds} onChange={(v) => edit((d) => { d.antiCheat.maxFixAgeSeconds = v ?? 120; })} />
         <NumberField label="Max plausible speed" suffix="km/h" min={5} value={config.antiCheat.maxSpeedKmh} onChange={(v) => edit((d) => { d.antiCheat.maxSpeedKmh = v ?? 200; })} />
         <NumberField label="Min time between check-ins" suffix="seconds" min={0} value={config.antiCheat.minIntervalSeconds} onChange={(v) => edit((d) => { d.antiCheat.minIntervalSeconds = v ?? 60; })} />

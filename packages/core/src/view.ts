@@ -5,9 +5,10 @@ import { guideStatus, missionTargetPlace } from './guide.js';
 import { allowedKeyHuntActions, keyCircle, keyHuntBlocks, type KeyHuntAction } from './keyhunt.js';
 import { missionGoalsActive, missionGoalsBlock, missionGoalStatus, missionGoalsText, type MissionGoalStatus } from './mission-goals.js';
 import { requiredRuleLines } from './required-text.js';
+import { limitText, type LimitPeriod, PERIOD_TEXT, periodKey } from './periods.js';
 import { activeRoles, forbiddenTimings, stayWindowsOf, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
-import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
+import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelBlocks, travelPeriodEnd, travelRequiredDone, visibleCheckpoints } from './engine.js';
 import { earliestDeadline, effectivePrivacy, type LockationState, nextHeartbeatFrom, requiredSlots } from './state.js';
 import { activeWindowStart, formatLocalTime, formatWindow, MINUTE } from './time.js';
 
@@ -259,9 +260,9 @@ export function summarizeRules(config: LockationConfig): RuleSummary[] {
   if (reward.enabled) {
     const lines = zonesWithRole(config, 'reward').map((z) => {
       const dwell = z.reward.dwellMinutes ?? reward.dwellMinutes;
-      return `${z.name}: ${list([...reward.onEnter, ...z.reward.onEnter])} – at most ${z.reward.maxPerDay ?? reward.maxPerDay}× per day, cooldown ${fmtMinutes(z.reward.cooldownMinutes ?? reward.cooldownMinutes)}${dwell ? `, stay at least ${fmtMinutes(dwell)}` : ''}.`;
+      return `${z.name}: ${list([...reward.onEnter, ...z.reward.onEnter])}${z.reward.atMost ? ` – at most ${limitText(z.reward.atMost)} here` : ''}, cooldown ${fmtMinutes(z.reward.cooldownMinutes ?? reward.cooldownMinutes)}${dwell ? `, stay at least ${fmtMinutes(dwell)}` : ''}.`;
     });
-    lines.push(`At most ${reward.maxPerDay} reward${reward.maxPerDay === 1 ? '' : 's'} per day in total.`);
+    lines.push(`At most ${limitText(reward.atMost)} in total.`);
     out.push({ rule: 'reward', title: 'Reward zones', lines });
   }
   if (travel.enabled) {
@@ -270,17 +271,20 @@ export function summarizeRules(config: LockationConfig): RuleSummary[] {
       const r = travel[m];
       const icon = m === 'foot' ? '🚶' : '🚗';
       const on = m === 'foot' ? 'on foot' : 'by vehicle';
-      if (r.goals.enabled) lines.push(`${icon} Every ${r.goals.stepKm} km ${on}: ${list(r.goals.onStep)}${r.goals.dailyCapKm ? ` (at most ${r.goals.dailyCapKm} km per day count)` : ''}.`);
+      if (r.goals.enabled) lines.push(`${icon} Every ${r.goals.stepKm} km ${on}: ${list(r.goals.onStep)}${r.goals.cap ? ` (at most ${r.goals.cap.km} km ${PERIOD_TEXT[r.goals.cap.per].per} count)` : ''}.`);
       if (r.required.enabled) {
         const q = r.required;
-        const when = q.repeat ? (q.everyDays === 1 ? 'every day (24 h from the lock start)' : `every ${q.everyDays} days`) : `within the first ${q.everyDays === 1 ? 'day' : `${q.everyDays} days`}`;
-        lines.push(`${icon} At least ${q.km} km ${on} ${when} – otherwise: ${list(q.onMissed)}${q.perMissingKm ? ' per missing km' : ''}.`);
+        lines.push(
+          q.per === 'lock'
+            ? `${icon} At least ${q.km} km ${on} during the lock – unlocking is blocked until then.`
+            : `${icon} At least ${q.km} km ${on} ${PERIOD_TEXT[q.per].per} (from the first full ${PERIOD_TEXT[q.per].noun}) – otherwise: ${list(q.onMissed)}${q.perMissingKm ? ' per missing km' : ''}.`,
+        );
       }
       if (r.forbidden.enabled) {
         const f = r.forbidden;
         const allowed = [
           ...(f.allowedWindows.length ? [`allowed ${f.allowedWindows.map((w) => `${w.start}–${w.end}`).join(', ')}`] : []),
-          ...(f.allowanceKmPerDay ? [`${f.allowanceKmPerDay} km per day allowed`] : []),
+          ...(f.allowance ? [`${f.allowance.km} km ${PERIOD_TEXT[f.allowance.per].per} allowed`] : []),
         ];
         lines.push(`${icon} ${m === 'foot' ? 'Moving on foot' : 'Travelling by vehicle'} is not allowed${allowed.length ? ` (${allowed.join('; ')})` : ''}: ${f.graceMinutes ? `after ${f.graceMinutes} min warning ` : ''}${list(f.onDetected)}, again every ${fmtMinutes(f.repeatEveryMinutes)} while it lasts.`);
       }
@@ -340,7 +344,7 @@ export function summarizeRules(config: LockationConfig): RuleSummary[] {
           : []),
         ...(mission.keyholderCanSend ? [`The keyholder can send you to one of these zones at any time${mission.random.enabled ? '' : `: ${names}`}.`] : []),
         `You have ${fmtMinutes(mission.leadMinutes)} to get there (by check-in or background location). In time: ${list(mission.onSuccess)}. Too late: ${list(mission.onFail)}.`,
-        mission.declinesPerDay ? `You may decline ${mission.declinesPerDay === 1 ? 'one mission' : `${mission.declinesPerDay} missions`} per day without penalty.` : 'Missions cannot be declined.',
+        mission.declines.count ? `You may decline ${mission.declines.count === 1 ? 'one mission' : `${mission.declines.count} missions`} ${PERIOD_TEXT[mission.declines.per].per} without penalty.` : 'Missions cannot be declined.',
         ...goalLines(config),
       ],
     });
@@ -420,8 +424,8 @@ export interface TravelModeView {
   mode: 'foot' | 'vehicle';
   totalKm: number;
   kmToday: number;
-  goal?: { stepKm: number; pendingKm: number; dailyCapKm?: number };
-  required?: { km: number; doneKm: number; everyDays: number; repeat: boolean; periodEnd?: string; done: boolean };
+  goal?: { stepKm: number; pendingKm: number; cap?: { km: number; per: LimitPeriod } };
+  required?: { km: number; per: LimitPeriod; doneKm: number; periodEnd?: string; done: boolean };
   forbidden?: { active: boolean; since?: string; penalties: number; nextPenaltyAt?: string; graceMinutes: number };
 }
 
@@ -430,7 +434,10 @@ function teaseLine(config: LockationConfig): string {
   const T = config.rules.toy.tease;
   const style = T.style === 'build' ? 'rising to the maximum' : T.style === 'denial' ? 'rising – and stopping before the end' : 'changing patterns';
   const zones = T.excludeZoneIds.map((id) => config.zones.find((z) => z.id === id)?.name).filter(Boolean);
-  return `😈 Random teasing: about every ${fmtMinutes(T.everyMinutes)} (at most ${T.maxPerDay}× a day, ${T.activeHours.start}–${T.activeHours.end}) a ${T.minMinutes === T.maxMinutes ? T.minMinutes : `${T.minMinutes}–${T.maxMinutes}`} min session, ${style}${T.warnMinutes ? `, announced ${T.warnMinutes} min before` : ', unannounced'}. Never in a vehicle${zones.length ? ` or in ${zones.join(', ')}` : ''}.`;
+  const how = [...(T.atLeast ? [`at least ${limitText(T.atLeast)}`] : []), ...(T.atMost ? [`at most ${limitText(T.atMost)}`] : [])].join(', ');
+  const hours = T.activeHours.start === T.activeHours.end ? 'at any time of day' : `${T.activeHours.start}–${T.activeHours.end}`;
+  const vehicle = config.rules.toy.wearerNeverDrives ? '' : ' Not in a vehicle.';
+  return `😈 Random teasing: ${how} (${hours}, at random times), a ${T.minMinutes === T.maxMinutes ? T.minMinutes : `${T.minMinutes}–${T.maxMinutes}`} min session, ${style}${T.warnMinutes ? `, announced ${T.warnMinutes} min before` : ', unannounced'}. Never while a toy punishment runs${zones.length ? ` or in ${zones.join(', ')}` : ''}.${vehicle}`;
 }
 
 export function buildSessionView({ role, isSelfLock, config, state, history, now, global, scenarios }: BuildViewInput): SessionView {
@@ -751,13 +758,14 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
       const s = state.travel[m];
       if (!r.goals.enabled && !r.required.enabled && !r.forbidden.enabled) continue;
       const v = s.violation;
-      const end = travelPeriodEnd(config, state, m);
+      const end = travelPeriodEnd(config, state, m, now);
+      const doneKm = travelRequiredDone(config, state, m, now);
       modes.push({
         mode: m,
         totalKm: round2(s.totalKm),
-        kmToday: round2(s.kmToday),
-        ...(r.goals.enabled ? { goal: { stepKm: r.goals.stepKm, pendingKm: round2(s.pendingKm), dailyCapKm: r.goals.dailyCapKm } } : {}),
-        ...(r.required.enabled ? { required: { km: r.required.km, doneKm: round2(s.period.km), everyDays: r.required.everyDays, repeat: r.required.repeat, periodEnd: end?.toISOString(), done: s.period.done } } : {}),
+        kmToday: round2(s.day.key === periodKey('day', now, config.timezone) ? s.day.km : 0),
+        ...(r.goals.enabled ? { goal: { stepKm: r.goals.stepKm, pendingKm: round2(s.pendingKm), ...(r.goals.cap ? { cap: r.goals.cap } : {}) } } : {}),
+        ...(r.required.enabled ? { required: { km: r.required.km, per: r.required.per, doneKm: round2(doneKm), periodEnd: end?.toISOString(), done: doneKm >= r.required.km } } : {}),
         ...(r.forbidden.enabled
           ? {
               forbidden: {
@@ -800,9 +808,9 @@ function goalLines(config: LockationConfig): string[] {
   const G = config.rules.mission.goals;
   return [
     `Accomplished missions: ${text}.`,
-    ...(G.perDay.min !== undefined || G.perWeek.min !== undefined ? [`A day / week below its minimum (from the first full day / week): ${list(G.onShortfall)} per missing mission.`] : []),
-    ...(G.perSession.min !== undefined ? [`Unlocking is blocked until ${G.perSession.min} mission${G.perSession.min === 1 ? ' is' : 's are'} accomplished.`] : []),
-    ...(G.wearerCanRequest && (G.perDay.min !== undefined || G.perWeek.min !== undefined || G.perSession.min !== undefined) ? ['While a minimum is not reached, you can ask for a mission.'] : []),
+    ...(G.atLeast && G.atLeast.per !== 'lock' ? [`A ${PERIOD_TEXT[G.atLeast.per].noun} below the minimum (from the first full ${PERIOD_TEXT[G.atLeast.per].noun}): ${list(G.onShortfall)} per missing mission.`] : []),
+    ...(G.atLeast?.per === 'lock' ? [`Unlocking is blocked until ${G.atLeast.count} mission${G.atLeast.count === 1 ? ' is' : 's are'} accomplished.`] : []),
+    ...(G.wearerCanRequest && G.atLeast ? ['While the minimum is not reached, you can ask for a mission.'] : []),
   ];
 }
 
@@ -812,6 +820,7 @@ export function computeMetadata(config: LockationConfig, state: LockationState, 
   if (kb) reasons.push(kb);
   const mg = missionGoalsBlock(config, state); // mission goals: minimum per lock
   if (mg) reasons.push(mg);
+  reasons.push(...travelBlocks(config, state)); // travel: at least … km per lock
   const h = config.rules.hunt;
   if (h.enabled && h.blockUnlockUntilComplete && ['not_started', 'active', 'paused'].includes(state.hunt.status)) {
     reasons.push(`Scavenger hunt not completed (${state.hunt.index}/${huntTotal(config, state)} checkpoints).`);
