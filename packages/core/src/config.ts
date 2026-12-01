@@ -77,6 +77,10 @@ const ZoneRequiredSchema = z
     /** Push N minutes before a window starts (0 = none; unset = the global value). */
     remindBeforeMinutes: z.number().int().min(0).max(240).optional(),
     onOutsideDuringWindow: ConsequenceListSchema,
+    /** Inside N minutes in a row during a window → `onInsideDuringWindow` (0 = on arrival; unset = the global value). */
+    insideMinutes: z.number().int().min(0).max(1440).optional(),
+    /** Added to the global "inside during a window" consequences (e.g. unfreeze). */
+    onInsideDuringWindow: ConsequenceListSchema,
   })
   .default({});
 
@@ -225,6 +229,10 @@ const RequiredRuleSchema = z
     remindBeforeMinutes: z.number().int().min(1).max(240).optional(),
     onOutsideDuringWindow: ConsequenceListSchema,
     windowCooldownMinutes: minutes(10_080).default(10),
+    /** Inside N minutes in a row during a window → `onInsideDuringWindow`, once per window (0 = on arrival). */
+    insideMinutes: minutes(1440).default(30),
+    /** E.g. unfreeze or remove time – the reward for staying inside. */
+    onInsideDuringWindow: ConsequenceListSchema,
   })
   .default({});
 

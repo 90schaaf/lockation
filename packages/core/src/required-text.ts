@@ -34,6 +34,10 @@ export function requiredZoneSummary(config: LockationConfig, z: Zone): string[] 
   if (windows.length) {
     const arrive = q.arriveWithinMinutes ?? r.arriveWithinMinutes ?? 0;
     out.push(`📡 Stay inside ${windows.map(formatWindow).join(', ')}${arrive ? ` (arrive within ${fmtMinutes(arrive)})` : ''} – checked automatically, no tapping.`);
+    if (r.onInsideDuringWindow.length || q.onInsideDuringWindow.length) {
+      const n = q.insideMinutes ?? r.insideMinutes;
+      out.push(`🏁 ${n ? `${fmtMinutes(n)} inside in a row` : 'Arriving'} during a window: ${[...r.onInsideDuringWindow, ...q.onInsideDuringWindow].map(describeConsequence).join(', ')} (once per window).`);
+    }
   }
   if (!out.length) out.push('Nothing is required here yet.');
   return out;

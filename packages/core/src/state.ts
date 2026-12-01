@@ -64,6 +64,8 @@ export const LockationStateSchema = z.object({
       windowLastTriggered: iso.optional(),
       /** Stay windows: the window start the wearer was last reminded of, per zone. */
       windowReminders: z.record(iso).default({}),
+      /** Stay windows: the window start whose "inside for N minutes" consequence was given, per zone. */
+      windowInside: z.record(iso).default({}),
     })
     .default({}),
   forbidden: z.object({ visits: z.record(VisitSchema).default({}) }).default({}),

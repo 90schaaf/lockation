@@ -112,3 +112,39 @@ describe('several roles per zone (2026-12-01)', () => {
     expect(types(r.at(BAR, new Date('2026-06-01T21:00:00Z')))).toEqual(['add_time']);
   });
 });
+
+describe('📡 stay-inside windows: inside long enough → a consequence (e.g. unfreeze)', () => {
+  const reward = (req: Record<string, unknown> = {}, rule: Record<string, unknown> = {}) =>
+    stay(req, { insideMinutes: 60, onInsideDuringWindow: [{ type: 'unfreeze' }], ...rule });
+
+  it('after N minutes in a row inside during the window, once per window – also on a tick without a new location', () => {
+    const c = reward();
+    const r = new Run(c);
+    r.at(HOME, minutes(night, -30)); // already inside before the window: counted from the window start
+    expect(nextDueAt(c, r.state, minutes(night, 1))!.toISOString()).toBe(minutes(night, 60).toISOString());
+    expect(types(r.tick(minutes(night, 59)))).toEqual([]);
+    const done = r.tick(minutes(night, 60));
+    expect(types(done)).toEqual(['unfreeze']);
+    expect(done.events.join(' ')).toContain('60 min inside "Home"');
+    expect(types(r.tick(minutes(night, 120)))).toEqual([]); // once per window
+    // the next night again
+    r.at(HOME, minutes(night, 24 * 60 + 10));
+    expect(types(r.tick(minutes(night, 24 * 60 + 60)))).toEqual(['unfreeze']);
+  });
+
+  it('leaving resets the time; outside the window nothing happens; 0 = on arrival; zone override and extra', () => {
+    const r = new Run(reward());
+    r.at(HOME, minutes(night, 0));
+    r.at(BAR, minutes(night, 40)); // left (penalty for being outside, not the reward)
+    r.at(HOME, minutes(night, 50));
+    expect(types(r.tick(minutes(night, 100)))).toEqual([]); // only 50 min since coming back
+    expect(types(r.tick(minutes(night, 110)))).toEqual(['unfreeze']);
+
+    const day = new Run(reward());
+    day.at(HOME, new Date('2026-06-02T08:00:00Z')); // 10:00 – no window
+    expect(types(day.tick(new Date('2026-06-02T10:00:00Z')))).toEqual([]);
+
+    const onArrival = new Run(reward({ insideMinutes: 0, onInsideDuringWindow: [{ type: 'remove_time', seconds: 600 }] }));
+    expect(types(onArrival.at(HOME, minutes(night, 5)))).toEqual(['unfreeze', 'remove_time']);
+  });
+});

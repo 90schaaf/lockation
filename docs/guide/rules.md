@@ -49,6 +49,11 @@ location **outside** all required zones whose window is active applies *when out
 - **Time to arrive** (optional, globally or per zone): the check only starts N minutes after the window starts.
 - **Reminder** (optional, globally or per zone): a push N minutes before a window starts – not when the wearer is already
   inside.
+- **Inside long enough** (optional, globally or per zone): *inside for* N minutes in a row during a window (default 30;
+  0 = on arrival) → *when inside that long* – e.g. **unfreeze** or remove time: "freeze the lock, it unfreezes after an hour
+  at the gym". Counted from arriving (or the window start, if already there); leaving starts it again. Once per window
+  and zone; a zone can set its own time and add extra consequences. It is checked every minute, so no new location is
+  needed.
 - Set *When the signal is missing* (📡 Tracking) – otherwise switching off the phone costs nothing; the settings check
   points this out.
 

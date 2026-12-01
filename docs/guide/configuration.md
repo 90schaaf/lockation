@@ -37,8 +37,9 @@ Each tab has an **enabled** switch and lists its zones; open a zone to override 
   Two switches – the settings of each (global and per zone) only show while it is on. ✋ **Manual check-ins:** the
   global rule (every …, grace, warning, active hours, *blocks unlocking while overdue*, consequences, *checking in outside
   every check-in zone*); per zone **follow the global rule / own rule / no manual check-ins here**. 📡 **Stay inside:**
-  *time to arrive*, *reminder before a window*, *at most once every*, consequences; per zone the windows (needs background
-  tracking – switched on automatically) and overrides.
+  *time to arrive*, *reminder before a window*, *at most once every*, consequences when outside, *inside for* N minutes →
+  consequences when inside that long (e.g. unfreeze); per zone the windows (needs background tracking – switched on
+  automatically) and overrides.
 - ⛔ **Forbidden** – the timeline (first warning, first penalty, repeat every, repeat warning) and the penalty. Per zone: time
   windows ("only during"), own timings and an **extra punishment**; each consequence can be scheduled *every time / every n-th /
   only the n-th*. The tab shows what a 1-hour stay would cost.

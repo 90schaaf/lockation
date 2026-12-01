@@ -109,6 +109,20 @@ export function RequiredTab({ config, edit, editZone, commands, selected, setTab
             <NumberField label="At most once every" duration="min" min={0} value={R.windowCooldownMinutes} onChange={(v) => edit((d) => { d.rules.required.windowCooldownMinutes = v ?? 10; })} />
           </div>
           <ConsequenceEditor label="When outside during a stay-inside window" toyKeep={['return']} value={R.onOutsideDuringWindow} commands={commands} onChange={(v) => edit((d) => { d.rules.required.onOutsideDuringWindow = v; })} />
+          <div class="grid2">
+            <NumberField
+              path="rules.required.insideMinutes"
+              label="Inside for"
+              suffix="in a row – 0 = on arrival"
+              duration="min"
+              min={0}
+              max={1440}
+              value={R.insideMinutes}
+              hint="Counted from arriving (or the window start); leaving starts it again. Once per window."
+              onChange={(v) => edit((d) => { d.rules.required.insideMinutes = v ?? 0; })}
+            />
+          </div>
+          <ConsequenceEditor label="When inside that long during a window (e.g. unfreeze)" value={R.onInsideDuringWindow} commands={commands} onChange={(v) => edit((d) => { d.rules.required.onInsideDuringWindow = v; })} />
           {!T.enabled && <p class="small warn-text" style={{ margin: 0 }}>Stay-inside windows need background tracking – it is switched on with the first window.</p>}
           {trackingNote && T.enabled && (
             <div class="notice small" data-testid="tracking-turned-on">
@@ -190,6 +204,10 @@ export function RequiredTab({ config, edit, editZone, commands, selected, setTab
                         <OverrideField label="Remind before a window starts" duration="min" min={0} value={q.remindBeforeMinutes} inherited={R.remindBeforeMinutes ?? 0} format={(n) => (n ? fmtMinutes(n) : 'off')} onChange={(v) => editZone(z.id, (x) => { x.required.remindBeforeMinutes = v; })} />
                       </div>
                       <ConsequenceEditor label={`Extra when outside ${z.name} during a window`} toyKeep={['return']} value={q.onOutsideDuringWindow} commands={commands} onChange={(v) => editZone(z.id, (x) => { x.required.onOutsideDuringWindow = v; })} />
+                      <div class="grid2">
+                        <OverrideField label="Inside for" duration="min" min={0} max={1440} value={q.insideMinutes} inherited={R.insideMinutes} format={(n) => (n ? fmtMinutes(n) : 'on arrival')} onChange={(v) => editZone(z.id, (x) => { x.required.insideMinutes = v; })} />
+                      </div>
+                      <ConsequenceEditor label={`Extra when inside ${z.name} that long during a window`} value={q.onInsideDuringWindow} commands={commands} onChange={(v) => editZone(z.id, (x) => { x.required.onInsideDuringWindow = v; })} />
                     </>
                   )}
                 </div>

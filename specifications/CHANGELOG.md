@@ -12,6 +12,8 @@
 - Missions tab map: zones hidden (optionally shown – resizable and deletable, not movable); dare places move, resize
   (own radius) and delete.
 - Links to the user guide work on the local dev server too (they open the published guide there).
+- Required zones, stay inside: *inside for N minutes* during a window → consequences (e.g. unfreeze), global and per
+  zone, once per window.
 - Durations: placeholder `d hh:mm`.
 - Missions: the geo-dare places are listed under the target zones ("Targets – zones and places"); loading whole
   categories from OpenStreetMap (Overpass) removed.

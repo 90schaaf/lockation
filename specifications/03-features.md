@@ -110,6 +110,11 @@ clearly outside applies `onOutsideDuringWindow` (rule + zone lists), at most onc
 (0 = off for this zone):
 - `arriveWithinMinutes` – time to arrive after a window starts (the check only starts then);
 - `remindBeforeMinutes` – a push to the wearer before a window starts (once per window start; not when already inside).
+- `insideMinutes` (global default 30, 0 = on arrival; zone override) + `onInsideDuringWindow` (global + zone list, e.g.
+  `unfreeze`): present in the zone N minutes in a row during an active window – counted from `max(presence.since, window
+  start)`, leaving resets it – applies the list once per window start and zone (`state.required.windowInside[zoneId]`,
+  stable key `inside:<zone>:<start>`). Checked on observations and on ticks; `nextDueAt` wakes for it. Not a penalty
+  source; the keyholder is told.
 
 **Plain language.** The settings page shows one sentence per zone ("✋ Tap "Check in" here or at Work at least every 4 h
 (08:00–22:00)", "📡 Stay inside Tue 08:00–16:00 – checked automatically, no tapping", "✋ No manual check-ins (the global

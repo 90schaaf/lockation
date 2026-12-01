@@ -450,6 +450,7 @@ function runRules(config: LockationConfig, state: LockationState, fix: Fix | und
   evalHunt(config, state, fix, rctx, plan, o.source === 'manual' ? o.purpose : 'general', o.forcedCheckpoint);
   evalRequired(config, state, inside, rctx, plan, o.source);
   if (fix || o.forced) evalStayWindows(config, state, inside, rctx, plan);
+  evalStayInside(config, state, ctx.now, plan);
   evalForbidden(config, state, inside, left, zones, rctx, plan, o.source, ctx.now);
   evalReward(config, state, inside, left, zones, rctx, plan, o.source);
   evalMission(config, state, inside, fix, rctx, plan);
@@ -679,6 +680,34 @@ function evalStayWindows(config: LockationConfig, state: LockationState, inside:
   state.required.windowLastTriggered = ctx.now.toISOString();
   plan.add('required.onOutsideDuringWindow', [...r.onOutsideDuringWindow, ...active.flatMap((z) => z.required.onOutsideDuringWindow)], 1, ':window', { kind: 'leave', zoneIds: active.map((z) => z.id) });
   plan.event(`Outside ${active.map((z) => `"${z.name}"`).join(' / ')} during a "must stay inside" window!`);
+}
+
+/** When a zone's "inside N minutes during the window" consequence is due (undefined = not now / already given). */
+function stayInsideDue(config: LockationConfig, state: LockationState, z: Zone, now: Date): { at: number; start: Date; minutes: number; consequences: Consequence[] } | undefined {
+  const r = config.rules.required;
+  if (!r.enabled) return undefined;
+  const windows = stayWindowsOf(config, z);
+  const consequences = [...r.onInsideDuringWindow, ...z.required.onInsideDuringWindow];
+  const p = state.presence[z.id];
+  if (!windows.length || !consequences.length || !p) return undefined;
+  const start = activeWindowStart(windows, now, config.timezone);
+  if (!start || state.required.windowInside[z.id] === start.toISOString()) return undefined;
+  const minutes = z.required.insideMinutes ?? r.insideMinutes;
+  // counted from arriving (or the window start, if already inside); leaving resets it
+  return { at: Math.max(Date.parse(p.since), start.getTime()) + minutes * MINUTE, start, minutes, consequences };
+}
+
+/** 📡 Stayed inside N minutes during a stay window → its consequence (e.g. unfreeze), once per window and zone. */
+function evalStayInside(config: LockationConfig, state: LockationState, now: Date, plan: Planner) {
+  for (const z of zonesWithRole(config, 'required')) {
+    const due = stayInsideDue(config, state, z, now);
+    if (!due || now.getTime() < due.at) continue;
+    state.required.windowInside[z.id] = due.start.toISOString();
+    plan.addStable('required.onInsideDuringWindow', due.consequences, `inside:${z.id}:${due.start.toISOString()}`);
+    const what = due.minutes ? `${due.minutes} min inside "${z.name}"` : `Arrived in "${z.name}"`;
+    plan.event(`${what} during its stay-inside window.`);
+    plan.notify({ audience: 'keyholder', kind: 'requiredDone', title: 'Lockation: stayed inside', message: `${what} during its stay-inside window.`, key: `required:inside:${z.id}:${due.start.toISOString()}` });
+  }
 }
 
 // ---------- F3 forbidden (escalation timeline) ----------
@@ -1232,6 +1261,9 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
     }
   }
 
+  // 📡 Stay windows: inside long enough → its consequence (also when no new location comes in)
+  evalStayInside(config, state, now, plan);
+
   // F14 heartbeat (with quiet hours and warning)
   const tr = config.tracking;
   if (tr.enabled) {
@@ -1365,6 +1397,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
       const start = nextWindowStart(stayWindowsOf(config, z), now, config.timezone);
       if (start && state.required.windowReminders[z.id] !== start.toISOString()) push(start.getTime() - remind * MINUTE);
     }
+    for (const z of zonesWithRole(config, 'required')) push(stayInsideDue(config, state, z, now)?.at);
   }
   const tr = config.tracking;
   if (tr.enabled && state.tracking.nextHeartbeat) {
