@@ -1,7 +1,7 @@
 /**
- * Number inputs that can be cleared while typing (the value is only corrected when leaving the field), and "split"
- * inputs for durations (d / h / min) and distances (km / m) – one labelled box per unit, like a clock. The stored value
- * keeps its unit (minutes, hours, metres or kilometres); only the input is split.
+ * Number inputs that can be cleared while typing (the value is only corrected when leaving the field); durations in
+ * one box typed like a timer ("1d 02:30"); distances in one box ("150 m", "2.3 km"). The stored value keeps its unit
+ * (minutes, hours, metres or kilometres); only the input changes.
  */
 import { useRef, useState } from 'preact/hooks';
 
@@ -79,58 +79,51 @@ export function NumInput(p: NumInputProps) {
   );
 }
 
-export interface SplitUnit {
-  key: string;
-  label: string;
-  /** Size of this unit in the stored unit. */
-  factor: number;
+// ---------- one box, typed like a timer ----------
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** A value as timer digits ("1d 02:30" → "10230"; hours base "1d 06 h" → "106"). */
+export function durationDigits(value: number, base: 'min' | 'h'): string {
+  const v = Math.max(0, Math.round(value));
+  if (base === 'h') {
+    const d = Math.floor(v / 24);
+    const h = v % 24;
+    return (d ? `${d}${pad2(h)}` : `${h}`).replace(/^0+/, '');
+  }
+  const d = Math.floor(v / 1440);
+  const h = Math.floor((v % 1440) / 60);
+  const m = v % 60;
+  return (d ? `${d}${pad2(h)}${pad2(m)}` : h ? `${h}${pad2(m)}` : `${m}`).replace(/^0+/, '');
 }
 
-export const DURATION_UNITS: Record<'min' | 'h', SplitUnit[]> = {
-  min: [
-    { key: 'd', label: 'd', factor: 1440 },
-    { key: 'h', label: 'h', factor: 60 },
-    { key: 'min', label: 'min', factor: 1 },
-  ],
-  h: [
-    { key: 'd', label: 'd', factor: 24 },
-    { key: 'h', label: 'h', factor: 1 },
-  ],
-};
-export const DISTANCE_UNITS: Record<'m' | 'km', SplitUnit[]> = {
-  m: [
-    { key: 'km', label: 'km', factor: 1000 },
-    { key: 'm', label: 'm', factor: 1 },
-  ],
-  km: [
-    { key: 'km', label: 'km', factor: 1 },
-    { key: 'm', label: 'm', factor: 0.001 },
-  ],
-};
-
-/** The value split into the units (the last unit takes the rest). */
-export function splitValue(value: number, units: SplitUnit[]): number[] {
-  let rest = value;
-  return units.map((u, i) => {
-    if (i === units.length - 1) return Math.round((rest / u.factor) * 1000) / 1000;
-    const n = Math.floor(rest / u.factor + 1e-9);
-    rest -= n * u.factor;
-    return n;
-  });
+/** Timer digits as a value: the last two digits are minutes (hours base: hours), the two before hours, the rest days. */
+export function durationFromDigits(digits: string, base: 'min' | 'h'): number {
+  const n = (s: string) => (s ? Number(s) : 0);
+  if (base === 'h') return n(digits.slice(0, -2)) * 24 + n(digits.slice(-2));
+  return n(digits.slice(0, -4)) * 1440 + n(digits.slice(-4, -2)) * 60 + n(digits.slice(-2));
 }
 
-export const joinValue = (parts: number[], units: SplitUnit[]) => Math.round(parts.reduce((a, n, i) => a + n * units[i]!.factor, 0) * 1e6) / 1e6;
-
-/** Units that make sense for the range (a unit bigger than the maximum is hidden; the smallest always stays). */
-export function usableUnits(units: SplitUnit[], max?: number): SplitUnit[] {
-  const u = units.filter((x, i) => i === units.length - 1 || max === undefined || x.factor <= max);
-  return u.length ? u : units.slice(-1);
+/** "1d 02:30", "1:30", "0:05" – hours base: "1d 06 h", "6 h". */
+export function durationText(digits: string, base: 'min' | 'h'): string {
+  if (!digits) return '';
+  if (base === 'h') {
+    const d = digits.slice(0, -2);
+    const h = digits.slice(-2);
+    return d ? `${Number(d)}d ${h.padStart(2, '0')} h` : `${Number(h)} h`;
+  }
+  const p = digits.padStart(3, '0');
+  const d = p.slice(0, -4);
+  const h = p.slice(-4, -2);
+  const m = p.slice(-2);
+  return d ? `${Number(d)}d ${h.padStart(2, '0')}:${m}` : `${Number(h || '0')}:${m}`;
 }
 
-export interface SplitInputProps {
+export interface DurationBoxProps {
   value: number | undefined;
   onChange: (v: number | undefined) => void;
-  units: SplitUnit[];
+  /** Unit of the stored value. */
+  base?: 'min' | 'h';
   min?: number;
   max?: number;
   optional?: boolean;
@@ -139,61 +132,151 @@ export interface SplitInputProps {
   'data-testid'?: string;
 }
 
-/** One labelled box per unit (e.g. [2] km [300] m); empty boxes count as 0. */
-export function SplitInput(p: SplitInputProps) {
-  const units = usableUnits(p.units, p.max);
-  const [texts, setTextsState] = useState<string[] | null>(null);
-  const ref = useRef<string[] | null>(null);
-  const setTexts = (t: string[] | null) => {
-    ref.current = t;
-    setTextsState(t);
+/**
+ * A duration in one box, typed like a timer: digits come in from the right (1 → 0:01, 13 → 0:13, 130 → 1:30,
+ * 10230 → 1d 02:30); backspace removes the last digit. Tidied up and kept in range when leaving the field.
+ */
+export function DurationBox(p: DurationBoxProps) {
+  const base = p.base ?? 'min';
+  const [digits, setDigitsState] = useState<string | null>(null);
+  const ref = useRef<string | null>(null);
+  const setDigits = (d: string | null) => {
+    ref.current = d;
+    setDigitsState(d);
   };
-  const parts = p.value === undefined ? units.map(() => '') : splitValue(p.value, units).map((n) => (n ? String(n) : ''));
-  const shown = texts ?? parts;
-  const allEmpty = (t: string[]) => t.every((x) => x.trim() === '');
-  const total = (t: string[]) => joinValue(t.map((x) => (x.trim() === '' ? 0 : toNumber(x))), units);
+  const shown = digits ?? (p.value === undefined ? '' : durationDigits(p.value, base));
+  const maxDigits = base === 'h' ? 5 : 7;
+  return (
+    <span class="unit-box" data-testid={p['data-testid']}>
+      <input
+        type="text"
+        inputMode="numeric"
+        class="num timer"
+        disabled={p.disabled}
+        aria-label={p.label ?? 'duration'}
+        placeholder={p.optional ? 'off' : base === 'h' ? '0 h' : '0:00'}
+        value={durationText(shown, base)}
+        onFocus={() => setDigits(shown)}
+        onInput={(e) => {
+          const el = e.target as HTMLInputElement;
+          const d = el.value.replace(/\D/g, '').replace(/^0+/, '').slice(-maxDigits);
+          setDigits(d);
+          el.value = durationText(d, base);
+          el.setSelectionRange(el.value.length, el.value.length);
+          if (!d) {
+            if (p.optional) p.onChange(undefined);
+            return;
+          }
+          p.onChange(durationFromDigits(d, base));
+        }}
+        onBlur={() => {
+          const d = ref.current;
+          setDigits(null);
+          if (d === null || d === '') return; // optional: already "off"; otherwise back to the value
+          const v = durationFromDigits(d, base);
+          const fixed = clamp(v, p.min, p.max);
+          if (fixed !== v) p.onChange(fixed);
+        }}
+      />
+      <span class="unit">{base === 'h' ? 'd h' : 'd h:mm'}</span>
+    </span>
+  );
+}
+
+// ---------- one box for distances ----------
+
+/** Metres → "150" (m) or "2.3" (km): below 1 km in metres, above in km with up to 3 decimals. */
+export function distanceParts(metres: number): { text: string; unit: 'm' | 'km' } {
+  if (metres >= 1000) return { text: String(Math.round(metres) / 1000), unit: 'km' };
+  return { text: String(Math.round(metres)), unit: 'm' };
+}
+
+type DistanceEdit = { text: string; unit: 'm' | 'km' };
+
+export interface DistanceBoxProps {
+  value: number | undefined;
+  onChange: (v: number | undefined) => void;
+  /** Unit of the stored value. */
+  base: 'm' | 'km';
+  min?: number;
+  max?: number;
+  optional?: boolean;
+  label?: string;
+  disabled?: boolean;
+}
+
+/**
+ * A distance in one box: "150 m" below 1 km, "2.3 km" above – the unit inside the box can be tapped to switch it; the
+ * number is read in that unit and shown in the right one when leaving the field (1500 m → 1.5 km).
+ */
+export function DistanceBox(p: DistanceBoxProps) {
+  const toM = (v: number) => (p.base === 'km' ? v * 1000 : v);
+  const fromM = (m: number) => (p.base === 'km' ? Math.round(m) / 1000 : Math.round(m));
+  const maxM = p.max === undefined ? undefined : toM(p.max);
+  const canKm = maxM === undefined || maxM >= 1000;
+  const [edit, setEditState] = useState<DistanceEdit | null>(null);
+  const ref = useRef<DistanceEdit | null>(null);
+  const setEdit = (e: DistanceEdit | null) => {
+    ref.current = e;
+    setEditState(e);
+  };
+  const idle: DistanceEdit = p.value === undefined ? { text: '', unit: p.base === 'km' && canKm ? 'km' : 'm' } : distanceParts(toM(p.value));
+  const cur = edit ?? idle;
+  const emit = (text: string, unit: 'm' | 'km') => {
+    if (text.trim() === '') {
+      if (p.optional) p.onChange(undefined);
+      return;
+    }
+    const n = toNumber(text);
+    if (Number.isFinite(n)) p.onChange(fromM(unit === 'km' ? n * 1000 : n));
+  };
   return (
     <span
-      class="split-input"
-      data-testid={p['data-testid']}
-      onFocusIn={() => ref.current === null && setTexts(parts)}
+      class="unit-box"
       onFocusOut={(e) => {
         const next = (e as FocusEvent).relatedTarget as Node | null;
         if (next && (e.currentTarget as HTMLElement).contains(next)) return;
-        const t = ref.current;
-        setTexts(null);
-        if (!t || allEmpty(t)) return;
-        const v = total(t);
-        if (!Number.isFinite(v)) return;
+        const c = ref.current;
+        setEdit(null);
+        if (!c || c.text.trim() === '') return;
+        const n = toNumber(c.text);
+        if (!Number.isFinite(n)) return;
+        const v = fromM(c.unit === 'km' ? n * 1000 : n);
         const fixed = clamp(v, p.min, p.max);
         if (fixed !== v) p.onChange(fixed);
       }}
     >
-      {units.map((u, i) => (
-        <label key={u.key} class="split-part">
-          <input
-            type="text"
-            inputMode="decimal"
-            class="num"
-            disabled={p.disabled}
-            aria-label={`${p.label ?? 'value'} (${u.label})`}
-            placeholder={p.value === undefined && p.optional ? (i === units.length - 1 ? 'off' : '') : '0'}
-            value={shown[i]}
-            onInput={(e) => {
-              const t = [...(ref.current ?? parts)];
-              t[i] = (e.target as HTMLInputElement).value;
-              setTexts(t);
-              if (allEmpty(t)) {
-                if (p.optional) p.onChange(undefined);
-                return;
-              }
-              const v = total(t);
-              if (Number.isFinite(v)) p.onChange(v);
-            }}
-          />
-          <span class="unit">{u.label}</span>
-        </label>
-      ))}
+      <input
+        type="text"
+        inputMode="decimal"
+        class="num"
+        disabled={p.disabled}
+        aria-label={p.label ?? 'distance'}
+        placeholder={p.optional ? 'off' : '0'}
+        value={cur.text}
+        onFocus={() => ref.current === null && setEdit(cur)}
+        onInput={(e) => {
+          const text = (e.target as HTMLInputElement).value;
+          const next = { text, unit: (ref.current ?? cur).unit };
+          setEdit(next);
+          emit(text, next.unit);
+        }}
+      />
+      <button
+        type="button"
+        class="unit unit-toggle"
+        disabled={p.disabled || !canKm}
+        title={canKm ? 'Tap to switch between m and km' : undefined}
+        aria-label={`unit: ${cur.unit}${canKm ? ' (tap to switch)' : ''}`}
+        onClick={() => {
+          const c = ref.current ?? cur;
+          const next: DistanceEdit = { text: c.text, unit: c.unit === 'km' ? 'm' : 'km' };
+          setEdit(next);
+          emit(next.text, next.unit);
+        }}
+      >
+        {cur.unit}
+      </button>
     </span>
   );
 }

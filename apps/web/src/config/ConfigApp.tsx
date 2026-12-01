@@ -213,8 +213,8 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   const isHunt = tab === 'hunt';
   const flagged = (id: string) => reach[id]?.state === 'out_of_reach';
   const circles: MapCircle[] = isHunt
-    ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, selected: c.id === selected }))
-    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, selected: z.id === selected }));
+    ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, resizable: c.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: c.id === selected }))
+    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, resizable: z.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: z.id === selected }));
 
   const accepted = disclaimerAccepted(config);
   const tabIssues = issuesForTab(issues, tab, config);
@@ -252,6 +252,14 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
         z.lat = p.lat;
         z.lng = p.lng;
       }
+    });
+  }
+
+  /** The edge handle on the map changed a radius. */
+  function resize(id: string, radiusM: number) {
+    edit((d) => {
+      const z = d.zones.find((x) => x.id === id) ?? d.rules.hunt.checkpoints.find((x) => x.id === id);
+      if (z) z.radiusM = Math.min(MAX_RADIUS_M, Math.max(MIN_RADIUS_M, Math.round(radiusM)));
     });
   }
 
@@ -367,9 +375,10 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
             onClick={accepted ? addAt : undefined}
             onCircleClick={setSelected}
             onCircleMove={move}
+            onCircleResize={resize}
           />
           <p class="small muted" style={{ margin: 0 }}>
-            {accepted ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; ` : ''}Drag the handle to move it. Radius {MIN_RADIUS_M} m – {MAX_RADIUS_M / 1000} km.
+            {accepted ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; ` : ''}Drag ● to move it; select it and drag ◇ on its edge to change the size. Radius {MIN_RADIUS_M} m – {MAX_RADIUS_M / 1000} km.
           </p>
         </>
       )}

@@ -10,6 +10,10 @@ export interface MapCircle {
   color: string;
   label?: string;
   draggable?: boolean;
+  /** A handle on the edge changes the radius (mouse and touch). */
+  resizable?: boolean;
+  minRadiusM?: number;
+  maxRadiusM?: number;
   selected?: boolean;
   dashed?: boolean;
   /** Always show the label (e.g. numbered hunt checkpoints). */
@@ -25,6 +29,13 @@ export interface MapPoint {
   accuracy?: number;
 }
 
+/** The point on the east edge of a circle. */
+function edgePoint(centre: L.LatLng, radiusM: number): L.LatLng {
+  return L.latLng(centre.lat, centre.lng + radiusM / (111_320 * Math.cos((centre.lat * Math.PI) / 180)));
+}
+
+const radiusText = (m: number) => (m >= 1000 ? `${Math.round(m / 10) / 100} km` : `${Math.round(m)} m`);
+
 export interface LeafletMapProps {
   circles?: MapCircle[];
   points?: MapPoint[];
@@ -35,6 +46,8 @@ export interface LeafletMapProps {
   onClick?: (p: { lat: number; lng: number }) => void;
   onCircleClick?: (id: string) => void;
   onCircleMove?: (id: string, p: { lat: number; lng: number }) => void;
+  /** The radius was changed with the edge handle (metres). */
+  onCircleResize?: (id: string, radiusM: number) => void;
 }
 
 const OSM = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -85,12 +98,40 @@ export function LeafletMap(props: LeafletMapProps) {
         if (handlers.current.onCircleClick) handlers.current.onCircleClick(c.id);
         else handlers.current.onClick?.({ lat: e.latlng.lat, lng: e.latlng.lng });
       });
+      let edge: L.Marker | undefined;
+      if (c.draggable && c.resizable) {
+        // ◇ on the east edge: drag it to change the radius (shown live)
+        edge = L.marker(edgePoint(L.latLng(c.lat, c.lng), c.radiusM), {
+          draggable: true,
+          icon: L.divIcon({ className: 'map-resize', html: `<span style="border-color:${c.color}"></span>`, iconSize: [26, 26] }),
+        }).addTo(g);
+        edge.bindTooltip(radiusText(c.radiusM), { direction: 'right', offset: [12, 0] });
+        const radiusAt = (p: L.LatLng) => {
+          const r = Math.round(circle.getLatLng().distanceTo(p));
+          return Math.min(c.maxRadiusM ?? Infinity, Math.max(c.minRadiusM ?? 1, r < 1000 ? Math.round(r / 5) * 5 : Math.round(r / 10) * 10));
+        };
+        edge.on('drag', (e) => {
+          const r = radiusAt((e.target as L.Marker).getLatLng());
+          circle.setRadius(r);
+          edge!.setTooltipContent(radiusText(r));
+          edge!.openTooltip();
+        });
+        edge.on('dragend', (e) => {
+          const r = radiusAt((e.target as L.Marker).getLatLng());
+          edge!.setLatLng(edgePoint(circle.getLatLng(), r));
+          handlers.current.onCircleResize?.(c.id, r);
+        });
+      }
       if (c.draggable) {
         const handle = L.marker([c.lat, c.lng], {
           draggable: true,
           icon: L.divIcon({ className: 'map-handle', html: `<span style="background:${c.color}"></span>`, iconSize: [22, 22] }),
         }).addTo(g);
-        handle.on('drag', (e) => circle.setLatLng((e.target as L.Marker).getLatLng()));
+        handle.on('drag', (e) => {
+          const p = (e.target as L.Marker).getLatLng();
+          circle.setLatLng(p);
+          edge?.setLatLng(edgePoint(p, circle.getRadius()));
+        });
         handle.on('dragend', (e) => {
           const p = (e.target as L.Marker).getLatLng();
           handlers.current.onCircleMove?.(c.id, { lat: p.lat, lng: p.lng });

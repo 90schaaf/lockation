@@ -13,6 +13,24 @@ export function ToysTab({ config, edit, commands }: TabProps) {
       onToggle={(v) => edit((d) => { d.rules.toy.enabled = v; })}
       help="The wearer connects their toys through XToys. Your rules then control them: add a 🎮 Toy consequence anywhere (forbidden zones, missed check-ins, surprise zones, missions, …). Nobody controls the toys by hand."
     >
+      {T.wearerNeverDrives ? (
+        <label class="check small" data-testid="toy-never-drives">
+          <input type="checkbox" checked data-testid="toy-never-drives-check" onChange={(e) => edit((d) => { d.rules.toy.wearerNeverDrives = checked(e); })} />
+          ✅ Confirmed: the wearer never drives a car or rides a bike while toys are connected.
+        </label>
+      ) : (
+        <div class="card stack notice" data-testid="toy-never-drives">
+          <h3 style={{ margin: 0 }}>⚠️ Before you use toys</h3>
+          <label class="check" style={{ alignItems: 'flex-start' }}>
+            <input type="checkbox" checked={false} data-testid="toy-never-drives-check" onChange={(e) => edit((d) => { d.rules.toy.wearerNeverDrives = checked(e); })} />
+            <span>
+              <strong>The wearer never drives a car or rides a bike while toys are connected.</strong> Toys – punishments, teasing, leash, hot / cold – then also
+              run while the wearer travels as a passenger (bus, train, car).
+            </span>
+          </label>
+          <p class="small muted" style={{ margin: 0 }}>Confirm this to save with toy control on.</p>
+        </div>
+      )}
       <ul class="small" style={{ margin: 0, paddingLeft: '18px' }}>
         <li>
           Toy actions target a <strong>body part</strong> (or all toys), optionally a toy type and channel: play a pattern, change the intensity (e.g. +10 % at every
@@ -25,15 +43,6 @@ export function ToysTab({ config, edit, commands }: TabProps) {
         </li>
       </ul>
       <ConsequenceEditor label="Emergency stop" value={T.onEmergencyStop} commands={commands} onChange={(v) => edit((d) => { d.rules.toy.onEmergencyStop = v; })} />
-      <div class={`card stack${T.wearerNeverDrives ? '' : ' notice'}`} style={{ padding: '10px 12px' }} data-testid="toy-never-drives">
-        <label class="check" style={{ alignItems: 'flex-start' }}>
-          <input type="checkbox" checked={T.wearerNeverDrives} data-testid="toy-never-drives-check" onChange={(e) => edit((d) => { d.rules.toy.wearerNeverDrives = checked(e); })} />
-          <span>
-            <strong>The wearer never drives a car or rides a bike while toys are connected.</strong> Toys – punishments, teasing, leash, hot / cold – then also run
-            while the wearer travels as a passenger (bus, train, car). Required to save with toy control on.
-          </span>
-        </label>
-      </div>
       <p class="small muted" style={{ margin: 0 }}>
         A <strong>▶ Play</strong> action can <strong>keep running</strong> until the situation ends – e.g. until the wearer leaves the zone (entering), is back in the zone
         (leaving), is released (surprise hold), or for a number of minutes. Intensity changes on it stick, so "+10 % at every penalty" gets stronger over time. It ends

@@ -146,6 +146,13 @@ export class Store {
     await this.run('INSERT OR REPLACE INTO session_scenarios (session_id, set_id, version, json, updated_at) VALUES (?, ?, ?, ?, ?)', sessionId, setId, version, json, now.toISOString());
   }
 
+  /** Every session that has data stored here. */
+  async storedSessionIds(): Promise<string[]> {
+    const tables = ['history', 'devices', 'topics', 'due', 'sent', 'toys', 'session_scenarios'];
+    const rows = await this.all<{ session_id: string }>(tables.map((t) => `SELECT session_id FROM ${t}`).join(' UNION '));
+    return rows.map((r) => r.session_id);
+  }
+
   async purgeSession(sessionId: string): Promise<void> {
     for (const t of ['history', 'devices', 'topics', 'due', 'sent', 'toys', 'session_scenarios']) {
       await this.run(`DELETE FROM ${t} WHERE session_id = ?`, sessionId);

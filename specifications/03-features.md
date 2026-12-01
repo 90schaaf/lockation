@@ -800,12 +800,26 @@ average every …", scenario draws) and the hunt's random route size stay as the
 - **Number fields** can be cleared and retyped ("2" → "" → "10"): every valid number is passed on while typing, the
   range is only enforced when leaving the field; an empty required field goes back to its value (shown as
   placeholder).
-- **Durations and distances as split boxes** – `[1] d [2] h [30] min`, `[2] km [300] m` – each box labelled, empty boxes
-  count as 0, units bigger than the field's maximum hidden (a zone radius shows only `m` … `km`). Stored values unchanged.
+- **Durations in one box, typed like a timer** – digits come in from the right (`130` → 1:30, `10230` → 1d 02:30),
+  backspace removes the last one; tidied up and kept in range when leaving (`0:90` → 1:30). Also for *add / remove
+  time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
+- **Distances in one box** – below 1 km in m, above in km with decimals; the unit inside the box can be tapped to switch
+  it; shown in the right unit when leaving (`DistanceBox`).
+- **Zone size on the map** – the selected zone / checkpoint has a ◇ handle on its edge: dragging it (mouse or touch)
+  changes the radius, shown live, in steps of 5 m (10 m above 1 km), within 20 m – 50 km.
 - **The settings file** (export / import) is a bar at the bottom of the page (also inside Chaster), no tab.
 - **Problems outside the settings** – the disclaimer, the toys' "never drives" confirmation, unconfirmed "hard to reach"
   places – show like setting problems: ⚠ on their tab, in "problems to fix", Save disabled.
 - **The last zone of a type** deleted or changed: its rule switches off (required: ✋ and 📡 too), with a note.
+- **The toys' "never drives" confirmation** sits at the top of the Toys tab (like the disclaimer on the Zones tab).
+
+### Data removal when a lock ends (2026-12-01)
+
+When Chaster reports a lock as no longer running (`extension_session.updated` with a status other than `locked`, or a
+due tick finds it unlocked / gone) or deleted (`extension_session.deleted`), the worker stops the toys and deletes
+everything it stored for the session at once: history, device credentials, notification topics, due entry, sent
+markers, toy webhook, scenario link. A daily check during a full cron pass looks at every stored session and removes
+the data of locks that ended without a message (`cleanupEnded`).
 
 ---
 

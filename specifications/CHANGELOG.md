@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-01 (inputs, map, data removal)
+
+- Durations typed like a timer in one box (also add / remove time, freeze, pillory); distances in one box (m / km).
+- Zone size on the map: a handle on the edge of the selected zone (mouse and touch).
+- The toys' "never drives" confirmation at the top of the Toys tab.
+- A lock's data on the server is deleted as soon as the lock ends (unlocked or deleted); a daily check catches the rest.
+
 ## 2026-12-01 (settings UX and unified limits)
 
 - **Number fields** can be cleared and retyped; durations and distances as split boxes (d / h / min, km / m).

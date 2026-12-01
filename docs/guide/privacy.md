@@ -13,7 +13,9 @@
 - The wearer can switch from *exact* to *zones only* at any time on the check-in page. Existing
   coordinates are removed from the history immediately. This cannot be reversed while the lock runs.
 - A keyholder cannot enable exact sharing while the lock is running.
-- When the lock ends, all Lockation history is deleted.
+- When the lock ends (unlocked or deleted), everything Lockation stored for it on its server is deleted right away: the
+  history, the phone login for background tracking, the notification topics and the toy webhook. A daily check also
+  catches locks that ended without Chaster telling Lockation.
 - Without [background tracking](./background-tracking) Lockation never sees your position unless you tap *Check in*.
 - With background tracking, OwnTracks sends your location to the Lockation server only. Only the wearer can connect a phone, and the wearer can disconnect it at any time. The keyholder sees zone entries and exits, not a live map (unless exact sharing is enabled, then the coordinates of those events). The phone credentials are stored only as a hash and are deleted when the lock ends.
 - **Who can see the map and positions:** only the **wearer** and the **keyholder** of the lock. Anyone else who opens

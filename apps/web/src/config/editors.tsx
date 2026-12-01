@@ -2,7 +2,7 @@ import { BODY_PARTS, ConsequenceSchema, MAX_WINDOWS, PLANNED_EXTENSIONS, TOY_SHA
 import { useState } from 'preact/hooks';
 import type { CommandInfo } from '../lib/backend.js';
 import { useFieldIssues } from './issues.js';
-import { DISTANCE_UNITS, DURATION_UNITS, NumInput, SplitInput } from './inputs.js';
+import { DistanceBox, DurationBox, NumInput } from './inputs.js';
 
 /** Inline validation messages of one field. */
 export function FieldErrors({ messages }: { messages: string[] }) {
@@ -34,18 +34,20 @@ export function NumberField(props: {
   distance?: 'm' | 'km';
 }) {
   const errors = useFieldIssues(props.path);
-  const units = props.duration ? DURATION_UNITS[props.duration] : props.distance ? DISTANCE_UNITS[props.distance] : undefined;
+
   return (
     <label class={errors.length ? 'field invalid' : 'field'}>
       {props.label}
       {props.suffix ? ` (${props.suffix})` : ''}
-      {units ? (
-        <SplitInput label={props.label} units={units} value={props.value} min={props.min} max={props.max} optional={props.optional} disabled={props.disabled} onChange={props.onChange} />
+      {props.duration ? (
+        <DurationBox label={props.label} base={props.duration} value={props.value} min={props.min} max={props.max} optional={props.optional} disabled={props.disabled} onChange={props.onChange} />
+      ) : props.distance ? (
+        <DistanceBox label={props.label} base={props.distance} value={props.value} min={props.min} max={props.max} optional={props.optional} disabled={props.disabled} onChange={props.onChange} />
       ) : (
         <NumInput class="" value={props.value} min={props.min} max={props.max} step={props.step} optional={props.optional} disabled={props.disabled} placeholder={props.placeholder} aria-label={props.label} onChange={props.onChange} />
       )}
       {props.hint && <span class="small muted">{props.hint}</span>}
-      {units && props.placeholder && props.value === undefined && <span class="small muted">{props.placeholder}</span>}
+      {(props.duration || props.distance) && props.placeholder && props.value === undefined && <span class="small muted">{props.placeholder}</span>}
       <FieldErrors messages={errors} />
     </label>
   );
@@ -115,7 +117,7 @@ export function NullableMinutesField(props: {
           <option value="value">After …</option>
         </select>
         {mode === 'value' && (
-          <SplitInput label={props.label} units={DURATION_UNITS.min} min={props.min} max={props.max} value={props.value ?? props.fallback} onChange={(v) => props.onChange(v ?? props.fallback)} />
+          <DurationBox label={props.label} min={props.min} max={props.max} value={props.value ?? props.fallback} onChange={(v) => props.onChange(v ?? props.fallback)} />
         )}
       </span>
       <FieldErrors messages={errors} />
@@ -335,15 +337,15 @@ function ConsequenceFields({ c, onChange, commands, toyKeep }: { c: Consequence;
         <strong>{title}</strong> {!valid && <span class="error">(invalid)</span>}
       </div>
       {(c.type === 'add_time' || c.type === 'remove_time') && (
-        <NumberField label="Minutes" value={minutesOf(c.seconds)} min={1} onChange={(v) => onChange({ ...c, seconds: Math.max(1, (v ?? 1) * 60) })} />
+        <NumberField label="Time" duration="min" value={minutesOf(c.seconds)} min={1} onChange={(v) => onChange({ ...c, seconds: Math.max(1, Math.round(v ?? 1)) * 60 })} />
       )}
       {c.type === 'toy' && <ToyFields c={c} onChange={onChange} keepOptions={toyKeep ?? []} />}
       {c.type === 'freeze' && (
-        <NumberField label="Duration in minutes – empty = until unfrozen" optional value={c.durationMinutes} min={1} onChange={(v) => onChange({ ...c, durationMinutes: v })} />
+        <NumberField label="Duration – empty = until unfrozen" duration="min" optional value={c.durationMinutes} min={1} onChange={(v) => onChange({ ...c, durationMinutes: v })} />
       )}
       {c.type === 'pillory' && (
         <div class="grid2">
-          <NumberField label="Minutes (5–1440)" value={c.durationMinutes} min={5} max={1440} onChange={(v) => onChange({ ...c, durationMinutes: v ?? 5 })} />
+          <NumberField label="Duration (5 min – 1 day)" duration="min" value={c.durationMinutes} min={5} max={1440} onChange={(v) => onChange({ ...c, durationMinutes: v ?? 5 })} />
           <label class="field">
             Reason
             <input value={c.reason} maxLength={500} onInput={(e) => onChange({ ...c, reason: (e.target as HTMLInputElement).value })} />
@@ -357,7 +359,7 @@ function ConsequenceFields({ c, onChange, commands, toyKeep }: { c: Consequence;
             <input value={c.task} maxLength={200} onInput={(e) => onChange({ ...c, task: (e.target as HTMLInputElement).value })} />
           </label>
           <NumberField label="Points" value={c.points} min={0} onChange={(v) => onChange({ ...c, points: v ?? 0 })} />
-          <NumberField label="Timed task minutes" optional value={c.durationMinutes} min={1} max={1440} onChange={(v) => onChange({ ...c, durationMinutes: v })} />
+          <NumberField label="Time for the task" duration="min" optional value={c.durationMinutes} min={1} max={1440} onChange={(v) => onChange({ ...c, durationMinutes: v })} />
           <label class="check">
             <input type="checkbox" checked={c.verificationRequired} onChange={(e) => onChange({ ...c, verificationRequired: (e.target as HTMLInputElement).checked })} />
             Verification required
@@ -630,7 +632,7 @@ export function LimitField<K extends 'count' | 'km'>(props: {
       {props.label}
       <span class="row nowrap" data-testid="limit-field">
         {props.kind === 'km' ? (
-          <SplitInput label={props.label} units={DISTANCE_UNITS.km} value={n} min={props.min} max={props.max} optional={props.optional} onChange={(v) => set(v, per)} />
+          <DistanceBox label={props.label} base="km" value={n} min={props.min} max={props.max} optional={props.optional} onChange={(v) => set(v, per)} />
         ) : (
           <NumInput value={n} min={props.min} max={props.max} optional={props.optional} aria-label={props.label} onChange={(v) => set(v === undefined ? undefined : Math.round(v), per)} />
         )}

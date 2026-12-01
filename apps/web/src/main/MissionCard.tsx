@@ -1,4 +1,4 @@
-import { DURATION_UNITS, SplitInput } from '../config/inputs.js';
+import { DurationBox } from '../config/inputs.js';
 import type { SessionView } from '@lockation/core';
 import { useState } from 'preact/hooks';
 import type { Backend } from '../lib/backend.js';
@@ -118,7 +118,7 @@ This costs: ${a.newTargetCost}.` : ''}`) && act(() => backend.missionAction({ ty
               <option key={t.id} value={t.id}>{t.name}</option>
             ))}
           </select>
-          <SplitInput label="time to get there" units={DURATION_UNITS.min} min={5} max={720} value={minutes} onChange={(v) => v !== undefined && setMinutes(v)} />
+          <DurationBox label="time to get there" min={5} max={720} value={minutes} onChange={(v) => v !== undefined && setMinutes(v)} />
           <button class="primary" disabled={busy || !zoneId} onClick={() => act(() => backend.missionAction({ type: 'send', zoneId, minutes }))}>
             🎯 Send mission
           </button>

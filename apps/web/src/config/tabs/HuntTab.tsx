@@ -1,4 +1,4 @@
-import { DISTANCE_UNITS, SplitInput } from '../inputs.js';
+import { DistanceBox } from '../inputs.js';
 import { isValidTimezone, MAX_RADIUS_M, MIN_RADIUS_M, utcToZonedWallTime, zonedWallTimeToUtc } from '@lockation/core';
 import { ConsequenceEditor, NumberField } from '../editors.js';
 import { useState } from 'preact/hooks';
@@ -26,7 +26,7 @@ export function HuntTab({ config, edit, commands, reach, selected, setSelected, 
           <li key={c.id} onClick={() => setSelected(c.id)} style={{ outline: c.id === selected ? '2px solid var(--accent)' : undefined, borderRadius: '8px', padding: '4px' }} data-testid="checkpoint-item">
             <div class="row">
               <input class="grow" value={c.name} maxLength={60} aria-label="checkpoint name" onInput={(e) => edit((d) => { d.rules.hunt.checkpoints[i]!.name = val(e); })} />
-              <SplitInput label="radius" units={DISTANCE_UNITS.m} value={c.radiusM} min={MIN_RADIUS_M} max={MAX_RADIUS_M} onChange={(v) => v !== undefined && edit((d) => { d.rules.hunt.checkpoints[i]!.radiusM = v; })} />
+              <DistanceBox label="radius" base="m" value={c.radiusM} min={MIN_RADIUS_M} max={MAX_RADIUS_M} onChange={(v) => v !== undefined && edit((d) => { d.rules.hunt.checkpoints[i]!.radiusM = v; })} />
               <button class="link" disabled={i === 0} aria-label="move up" onClick={() => edit((d) => { const a = d.rules.hunt.checkpoints; [a[i - 1], a[i]] = [a[i]!, a[i - 1]!]; })}>↑</button>
               <button class="link" disabled={i === R.hunt.checkpoints.length - 1} aria-label="move down" onClick={() => edit((d) => { const a = d.rules.hunt.checkpoints; [a[i + 1], a[i]] = [a[i]!, a[i + 1]!]; })}>↓</button>
               <button class="link danger" aria-label="delete" onClick={() => edit((d) => { d.rules.hunt.checkpoints.splice(i, 1); })}>✕</button>
