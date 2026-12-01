@@ -124,8 +124,15 @@ materially, you are asked again.
 ## Handy details
 
 - **Numbers** can be cleared and retyped freely; the allowed range is checked when you leave the field.
-- **Durations and distances** are entered in boxes per unit – `[1] d [2] h [30] min`, `[2] km [300] m`. Empty boxes count
-  as 0.
+- **Durations** (also *add / remove time*, freeze, pillory) are typed like a timer – the digits come in from the right:
+  `4 5` → 0:45, `1 3 0` → 1:30, `1 0 2 3 0` → 1d 02:30. Backspace removes the last digit.
+- **Distances** are one box: always in metres below 1000 m (`150 m`) and in km from 1000 m (`2.3 km`) – also while you
+  type. The number counts in the unit shown next to it; type `m` or `km` after it to use the other one (`800 m`,
+  `2 km`). When you leave the box it is shown in the right unit again (`1500 m` → `1.5 km`, `0.4 km` → `400 m`).
+- **On the map:** every zone (or checkpoint) has a ● in the middle – drag it to move. Tap a zone or its ● to select it:
+  it gets a ◇ on its edge – drag it to change the size (mouse or finger, the radius is shown while dragging) – and a 🗑
+  just below the ◇: one tap deletes it (no question). Both stay on the zone's line at every zoom.
+- **Durations** are typed like a timer: the placeholder `d hh:mm` shows the format; above 24 h it reads `1d 02:30`.
 - **How many / how far per time** always reads the same: *at least / at most [N] per [hour · day · week · lock]* – by
   the calendar in the lock's time zone.
 - **A zone can have several types:** required, reward and surprise combine freely; forbidden only with required – and

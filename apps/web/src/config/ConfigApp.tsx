@@ -13,12 +13,16 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { LeafletMap, ZONE_COLORS, type MapCircle } from '../components/LeafletMap.js';
 import { ApiError, type Backend, type CommandInfo } from '../lib/backend.js';
+import { docLink } from '../lib/docs.js';
 import { MockBackend } from '../lib/mock-backend.js';
 import { ConfigBridge } from '../lib/config-bridge.js';
 import { isEmbedded } from '../lib/hash.js';
 import { ackStillValid, createReachabilityChecker, needsConfirmation, unconfirmedPlaces } from '../lib/reachability.js';
 import { countByTab, issueLabel, issuesForTab, IssuesContext } from './issues.js';
 import { ROLE_ICON } from './helpers.js';
+import { ownPlace } from './MapPlacesEditor.js';
+import { switchOffEmptyRules } from './tabs/ZonesTab.js';
+import { MAX_MAP_PLACES } from '../lib/map-places.js';
 import { checked, IssueSummary, newId, placesFull as placesLimitReached, TABS, val, zoneColor, type Tab, type TabProps } from './shared.js';
 import { useReachability, type PlaceRef, type ReachCheck } from './useReachability.js';
 import { AntiCheatTab } from './tabs/AntiCheatTab.js';
@@ -120,6 +124,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       return d;
     });
   });
+  const [showZones, setShowZones] = useState(false);
   const reachRef = useRef(reach);
   reachRef.current = reach;
 
@@ -213,9 +218,16 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   const isHunt = tab === 'hunt';
   const flagged = (id: string) => reach[id]?.state === 'out_of_reach';
   const circles: MapCircle[] = isHunt
-    ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, selected: c.id === selected }))
-    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, selected: z.id === selected }));
+    ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, resizable: c.id === selected, deletable: c.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: c.id === selected }))
+    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, resizable: z.id === selected, deletable: z.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: z.id === selected }));
 
+  // F34 – geo dares: on the Missions tab the map shows the dare places; a tap adds one
+  const placePick = tab === 'mission' && R.mission.mapPlaces.enabled;
+  const placeCircles: MapCircle[] = placePick
+    ? R.mission.mapPlaces.places.map((p) => ({ id: `place:${p.id}`, lat: p.lat, lng: p.lng, radiusM: p.radiusM ?? R.mission.mapPlaces.radiusM, color: ZONE_COLORS.hunt, label: `🗺️ ${p.name}`, draggable: true, resizable: `place:${p.id}` === selected, deletable: `place:${p.id}` === selected, minRadiusM: 20, maxRadiusM: 300, selected: `place:${p.id}` === selected }))
+    : [];
+  // on the Missions tab the zones are hidden – optionally shown, but not editable there
+  const shownCircles: MapCircle[] = placePick ? [...(showZones ? circles.map((c) => ({ ...c, draggable: false, dashed: true })) : []), ...placeCircles] : circles;
   const accepted = disclaimerAccepted(config);
   const tabIssues = issuesForTab(issues, tab, config);
   const placesFull = placesLimitReached(config);
@@ -223,6 +235,16 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   function addAt(p: { lat: number; lng: number }, name?: string) {
     if (!accepted) {
       setTab('zones'); // shows the disclaimer
+      return;
+    }
+    // F34 – picking geo-dare places on the Missions tab
+    if (tab === 'mission' && placePick && config!.rules.mission.mapPlaces.enabled) {
+      const place = ownPlace(p, name, config!.rules.mission.mapPlaces.places.length + 1);
+      edit((d) => {
+        const list = d.rules.mission.mapPlaces.places;
+        if (list.length < MAX_MAP_PLACES) list.push(place);
+      });
+      setSelected(`place:${place.id}`);
       return;
     }
     if (placesFull) {
@@ -245,13 +267,40 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     }
   }
 
+  /** A dare place on the map (`place:<id>`). */
+  const darePlace = (d: LockationConfig, id: string) => (id.startsWith('place:') ? d.rules.mission.mapPlaces.places.find((x) => `place:${x.id}` === id) : undefined);
+
   function move(id: string, p: { lat: number; lng: number }) {
     edit((d) => {
-      const z = d.zones.find((x) => x.id === id) ?? d.rules.hunt.checkpoints.find((x) => x.id === id);
+      const z = darePlace(d, id) ?? d.zones.find((x) => x.id === id) ?? d.rules.hunt.checkpoints.find((x) => x.id === id);
       if (z) {
         z.lat = p.lat;
         z.lng = p.lng;
       }
+    });
+  }
+
+  /** The 🗑 on the map: delete the zone / checkpoint / dare place right away (rules left without zones switch off). */
+  function remove(id: string) {
+    edit((d) => {
+      if (id.startsWith('place:')) d.rules.mission.mapPlaces.places = d.rules.mission.mapPlaces.places.filter((x) => `place:${x.id}` !== id);
+      else if (d.zones.some((x) => x.id === id)) {
+        d.zones = d.zones.filter((x) => x.id !== id);
+        switchOffEmptyRules(d);
+      } else d.rules.hunt.checkpoints = d.rules.hunt.checkpoints.filter((x) => x.id !== id);
+    });
+  }
+
+  /** The edge handle on the map changed a radius. */
+  function resize(id: string, radiusM: number) {
+    edit((d) => {
+      const place = darePlace(d, id);
+      if (place) {
+        place.radiusM = Math.min(300, Math.max(20, Math.round(radiusM)));
+        return;
+      }
+      const z = d.zones.find((x) => x.id === id) ?? d.rules.hunt.checkpoints.find((x) => x.id === id);
+      if (z) z.radiusM = Math.min(MAX_RADIUS_M, Math.max(MIN_RADIUS_M, Math.round(radiusM)));
     });
   }
 
@@ -266,12 +315,12 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     });
   }
 
-  const mapUsable = tab === 'zones' || tab === 'hunt';
+  const mapUsable = tab === 'zones' || tab === 'hunt' || placePick; // geo dares: places are added on the map
   const TabContent = TAB_COMPONENTS[tab];
   const builder = backend instanceof MockBackend && backend.builder;
   const demoActions = backend instanceof MockBackend ? { redrawHuntRoute: () => (backend as MockBackend).redrawHuntRoute(), ...(builder ? {} : { examplePack: () => demoScenarios() }) } : undefined;
   const scenarioList = { list: scenarios, update: (fn: (l: Scenario[]) => void) => setScenarios((l) => { const d = JSON.parse(JSON.stringify(l)) as Scenario[]; fn(d); return d; }) };
-  const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions, scenarios: scenarioList };
+  const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions, scenarios: scenarioList, placePick: { on: placePick, set: () => document.querySelector('.leaflet-container')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) } };
 
   return (
     <IssuesContext.Provider value={issues}>
@@ -346,7 +395,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
               }}
             />
             <span>
-              I have read the <a href="../guide/disclaimer.html" target="_blank" rel="noopener">disclaimer</a> and use Lockation at my own risk.
+              I have read the <a href={docLink('guide/disclaimer.html')} target="_blank" rel="noopener">disclaimer</a> and use Lockation at my own risk.
               Lockation is beta software without any warranty; safety always comes first.
             </span>
           </label>
@@ -361,15 +410,29 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
         <>
           {accepted && <AddressSearch onPick={(p, name) => { addAt(p, name); setFitKey(newId('f')); }} />}
           <LeafletMap
-            circles={circles}
+            circles={shownCircles}
             fitKey={`${fitKey}-${tab}`}
             height="360px"
             onClick={accepted ? addAt : undefined}
             onCircleClick={setSelected}
             onCircleMove={move}
+            onCircleResize={resize}
+            onCircleDelete={remove}
           />
+          {placePick && (
+            <label class="check small" data-testid="show-zones">
+              <input type="checkbox" checked={showZones} onChange={(e) => setShowZones(checked(e))} />
+              Show the zones too (tap one to resize or delete it; other settings on the 🗺️ Zones tab)
+            </label>
+          )}
           <p class="small muted" style={{ margin: 0 }}>
-            {accepted ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; ` : ''}Drag the handle to move it. Radius {MIN_RADIUS_M} m – {MAX_RADIUS_M / 1000} km.
+            {tab === 'mission' && placePick
+              ? 'Tap the map to add a dare place; tap a place (or its ●) to select it. '
+              : accepted
+                ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; tap a ${isHunt ? 'checkpoint' : 'zone'} (or its ●) to select it. `
+                : ''}
+            Drag ● to move; the selected one gets a ◇ on its edge – drag it to change the size – and a 🗑 just below it to delete it.{' '}
+            {placePick ? 'Arrival radius 20 – 300 m.' : `Radius ${MIN_RADIUS_M} m – ${MAX_RADIUS_M / 1000} km.`}
           </p>
         </>
       )}
@@ -426,8 +489,8 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       {embedded && !backend.demo && issues.length > 0 && <IssueSummary count={issueCount} onGo={setTab} />}
       <SettingsFileBar config={config} edit={edit} />
       <footer class="small muted">
-        <a href="../guide/configuration.html" target="_blank" rel="noopener">How to configure Lockation</a> ·{' '}
-        <a href="../guide/disclaimer.html" target="_blank" rel="noopener">Disclaimer</a> · Beta – use at your own risk
+        <a href={docLink('guide/configuration.html')} target="_blank" rel="noopener">How to configure Lockation</a> ·{' '}
+        <a href={docLink('guide/disclaimer.html')} target="_blank" rel="noopener">Disclaimer</a> · Beta – use at your own risk
       </footer>
     </div>
     </IssuesContext.Provider>

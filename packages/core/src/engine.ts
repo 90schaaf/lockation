@@ -1595,7 +1595,7 @@ export function mapPlaceCandidates(config: LockationConfig, state: LockationStat
   return fresh.length ? fresh : far;
 }
 
-const placeTarget = (config: LockationConfig, p: { id: string; name: string; lat: number; lng: number }) => ({ lat: p.lat, lng: p.lng, radiusM: config.rules.mission.mapPlaces.radiusM, name: p.name, placeId: p.id });
+const placeTarget = (config: LockationConfig, p: { id: string; name: string; lat: number; lng: number; radiusM?: number }) => ({ lat: p.lat, lng: p.lng, radiusM: p.radiusM ?? config.rules.mission.mapPlaces.radiusM, name: p.name, placeId: p.id });
 
 /** The target's name for messages (a zone, or "a secret spot"). */
 const missionName = (config: LockationConfig, state: LockationState) => missionTargetPlace(config, state)?.name ?? 'the target';

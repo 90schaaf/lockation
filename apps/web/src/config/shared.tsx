@@ -44,6 +44,8 @@ export interface TabProps {
   running: boolean;
   /** F28 – the lock's scenarios (settings files). */
   scenarios?: { list: Scenario[]; update: (fn: (list: Scenario[]) => void) => void };
+  /** F34 – geo dares: while on, a tap on the map (or an address found) adds a dare place instead of a zone. */
+  placePick?: { on: boolean; set: (on: boolean) => void };
   /** Demo-only actions (undefined outside the demo). */
   demo?: { redrawHuntRoute(): Promise<{ drawn: boolean; names: string[] }>; examplePack?: () => Scenario[] };
 }

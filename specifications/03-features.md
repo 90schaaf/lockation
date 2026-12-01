@@ -732,23 +732,29 @@ showDistance: "none" | "band" | "metres"}`.
 Places from OpenStreetMap as mission targets: `rules.mission.mapPlaces {enabled, area {lat, lng, radiusKm},
 categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
 
-- **Loading:** on the settings page, the keyholder (or self-locker) picks an area (e.g. Home + 3 km) and categories
-  (park, café, supermarket, church, library, train station, viewpoint, lake shore, …) and loads the places **once** from
-  the Overpass API, from the browser. No live position is ever sent; dares draw from the stored list. The public Overpass
-  servers are often at capacity (502 "all query workers are busy"): `overpass.ts` retries with growing waits (2 / 4 / 8 s,
-  "busy – trying again in …"), then a second public server, then says "OpenStreetMap is busy – try again in a few
-  minutes"; a real error (e.g. 400) is not retried. The query is kept light (no regex filters – exclusions happen when
-  parsing; a small declared `maxsize`). The reachability check (F17) uses the same helper.
-- **Never offered:** schools, kindergartens, childcare, playgrounds and similar (excluded in the query and again
-  locally).
+- **Places** (≤ 100, stored with the settings; listed under the target zones on the Missions tab) – two ways, from the
+  browser, no live position ever sent:
+  1. **Tap the map** – on the Missions tab (geo dares on) the map shows the dare places; a tap or an address found adds
+     an own place (`category: custom`, renamable). Places are moved, resized (own `radiusM` 20–300 m, else the shared
+     arrival radius) and deleted on the map like zones; the zones are hidden there (optionally shown: resizable and deletable, not
+     movable).
+  2. **Search by name / word** around a zone (Photon, `photon.komoot.io` – OpenStreetMap data, fast; it matches names,
+     so it can't list "all cafés"): results without streets, stops, utilities (`isDarePlace`) and the usual exclusions,
+     within the radius, nearest first; added one by one or all.
+  (Loading whole categories from the Overpass API was removed – the public server was too often busy. Settings
+  files may still carry `categories`; it is ignored.) The reachability check (F17) still uses Overpass: `overpass.ts`
+  retries a busy server (502 "all query workers are busy") with growing waits (2 / 4 / 8 s), then a second public server;
+  a real error (e.g. 400) is not retried.
+- **Never offered by the search:** schools, kindergartens, childcare, playgrounds and similar (by tag and by name).
 - **Use:** missions pick zones and / or map places (random, scheduled, sent by the keyholder, as a consequence – new
   consequence `dare`); at the place: arrive, optionally stay N min, optional verification picture, optional toy pulse.
 - No opening-hour logic – the mission's active hours (e.g. 09–20) cover it.
 - Implementation: `mapPlaces {enabled, area?, categories, places, radiusM 60, chancePercent 50, stayMinutes 0,
   verificationPicture}`; the mission target is `mission.active.point {…, name, placeId}` (+ `arrivedAt` for the stay –
   arrival by the deadline, the stay may end after it; leaving resets it); keyholder `send` with `place:<id>`; consequence
-  `{type: 'dare', minutes?}` – handled by the app (`startDare` in `finish`), never sent to Chaster. Overpass query and
-  parsing in `apps/web/src/lib/map-places.ts` (exclusions by tag and by name, nearest 100). F32 secret spots snap to a
+  `{type: 'dare', minutes?}` – handled by the app (`startDare` in `finish`), never sent to Chaster. The search is
+  `searchPlaces` in `apps/web/src/lib/map-places.ts` (exclusions by tag and by name, nearest 40 per search); a place's
+  own `radiusM` (resized on the map) overrides the shared arrival radius. F32 secret spots snap to a
   map place in range.
 
 ### F35 – The key hunt (implemented)
@@ -800,12 +806,34 @@ average every …", scenario draws) and the hunt's random route size stay as the
 - **Number fields** can be cleared and retyped ("2" → "" → "10"): every valid number is passed on while typing, the
   range is only enforced when leaving the field; an empty required field goes back to its value (shown as
   placeholder).
-- **Durations and distances as split boxes** – `[1] d [2] h [30] min`, `[2] km [300] m` – each box labelled, empty boxes
-  count as 0, units bigger than the field's maximum hidden (a zone radius shows only `m` … `km`). Stored values unchanged.
+- **Durations in one box, typed like a timer** – digits come in from the right (`130` → 1:30, `10230` → 1d 02:30),
+  backspace removes the last one; tidied up and kept in range when leaving (`0:90` → 1:30). Also for *add / remove
+  time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
+- **Distances in one box** – m below 1000 m, km (decimals) from 1000 m, the same focused or not; a typed number counts
+  in the unit shown when the box was entered, a typed `m` / `km` after it wins; tidied when leaving (`DistanceBox`; no
+  unit switch).
+- **Every zone / checkpoint has ● (move); the selected one also ◇ (size) and 🗑** – both exactly on the circle's line,
+  ◇ 15 px above and 🗑 15 px below the east point (on circles smaller than that on screen: top / bottom), kept there
+  while zooming; they lie above the ●. Tapping a zone or its ● selects it.
+- **🗑 on the selected zone / checkpoint / dare place** (white on red, on the east edge just below the ◇) – one tap deletes it, no
+  confirmation; a rule left without zones switches off.
+- **Duration placeholder** `d hh:mm` (hours fields `d hh`).
+- **Log only** starts empty with a placeholder (the message is required).
+- **Zone size on the map** – the selected zone / checkpoint has a ◇ handle on its edge: dragging it (mouse or touch)
+  changes the radius, shown live, in steps of 5 m (10 m above 1 km), within 20 m – 50 km.
 - **The settings file** (export / import) is a bar at the bottom of the page (also inside Chaster), no tab.
 - **Problems outside the settings** – the disclaimer, the toys' "never drives" confirmation, unconfirmed "hard to reach"
   places – show like setting problems: ⚠ on their tab, in "problems to fix", Save disabled.
 - **The last zone of a type** deleted or changed: its rule switches off (required: ✋ and 📡 too), with a note.
+- **The toys' "never drives" confirmation** sits at the top of the Toys tab (like the disclaimer on the Zones tab).
+
+### Data removal when a lock ends (2026-12-01)
+
+When Chaster reports a lock as no longer running (`extension_session.updated` with a status other than `locked`, or a
+due tick finds it unlocked / gone) or deleted (`extension_session.deleted`), the worker stops the toys and deletes
+everything it stored for the session at once: history, device credentials, notification topics, due entry, sent
+markers, toy webhook, scenario link. A daily check during a full cron pass looks at every stored session and removes
+the data of locks that ended without a message (`cleanupEnded`).
 
 ---
 

@@ -15,7 +15,7 @@ export function ForbiddenTab({ config, edit, editZone, commands, selected, setTa
   };
   return (
     <Section title="Forbidden zones" enabled={R.forbidden.enabled} onToggle={(v) => edit((d) => { d.rules.forbidden.enabled = v; if (v) d.tracking.enabled = true; })}
-      help="Staying inside a forbidden zone escalates: a warning, then a first penalty, then a penalty at regular intervals until the wearer has left. The timeline needs background tracking – a manual check-in inside is penalised immediately.">
+      help="Staying inside a forbidden zone escalates: a warning, then a first penalty, then a penalty at regular intervals until the wearer has left. Forbidden zones need background tracking – only it notices entering a zone.">
       {!T.enabled && <p class="small notice" style={{ margin: 0 }}>Without background tracking only manual check-ins inside are penalised (at most once per repeat interval).</p>}
       <div class="grid2">
         <NullableMinutesField path="rules.forbidden.firstWarningAfterMinutes" label="First warning" value={R.forbidden.firstWarningAfterMinutes} fallback={2} min={0} onChange={(v) => edit((d) => { d.rules.forbidden.firstWarningAfterMinutes = v ?? null; })} />

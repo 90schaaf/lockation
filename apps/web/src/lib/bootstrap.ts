@@ -8,7 +8,6 @@ export const CHASTER_ORIGINS = ((import.meta.env.VITE_CHASTER_ORIGINS as string 
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-export const DOCS_URL = '../';
 
 export function createBackend(): { backend: Backend; mock?: MockBackend; params: Record<string, unknown> } {
   const params = parseHashParams(window.location.hash);

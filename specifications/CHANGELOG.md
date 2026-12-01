@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-01 (map and geo-dare places)
+
+- Distances: one box without a unit switch – m below 1000 m, km from 1000 m, also while typing (`800 m` / `2 km` can be
+  typed).
+- Durations: no "d h:mm" hint; above 24 h shown as "1d 02:30".
+- Map: the selected zone / checkpoint / dare place has a 🗑 on its edge below the ◇ – one tap deletes it.
+- Log only: starts empty with a placeholder.
+- Geo dares: places by tapping the map or by a fast name search (Photon); loading whole categories stays optional.
+- Map: the selected zone has its size handle ◇ and 🗑 on its line, at every zoom (tapping a zone or its ● selects).
+- Missions tab map: zones hidden (optionally shown – resizable and deletable, not movable); dare places move, resize
+  (own radius) and delete.
+- Links to the user guide work on the local dev server too (they open the published guide there).
+- Durations: placeholder `d hh:mm`.
+- Missions: the geo-dare places are listed under the target zones ("Targets – zones and places"); loading whole
+  categories from OpenStreetMap (Overpass) removed.
+
+## 2026-12-01 (inputs, map, data removal)
+
+- Durations typed like a timer in one box (also add / remove time, freeze, pillory); distances in one box (m / km).
+- Zone size on the map: a handle on the edge of the selected zone (mouse and touch).
+- The toys' "never drives" confirmation at the top of the Toys tab.
+- A lock's data on the server is deleted as soon as the lock ends (unlocked or deleted); a daily check catches the rest.
+
 ## 2026-12-01 (settings UX and unified limits)
 
 - **Number fields** can be cleared and retyped; durations and distances as split boxes (d / h / min, km / m).

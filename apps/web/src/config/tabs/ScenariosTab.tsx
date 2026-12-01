@@ -124,7 +124,7 @@ export function ScenariosTab({ config, edit, commands, scenarios, demo }: TabPro
           At random times
         </label>
         {T.random.enabled && (
-          <NumberField path="scenarios.triggers.random.everyMinutes" label="On average every" suffix="(±50 %)" duration="min" min={15} max={10080} value={T.random.everyMinutes} onChange={(v) => edit((d) => { d.scenarios.triggers.random.everyMinutes = v ?? 480; })} />
+          <NumberField path="scenarios.triggers.random.everyMinutes" label="On average every" suffix="±50 %" duration="min" min={15} max={10080} value={T.random.everyMinutes} onChange={(v) => edit((d) => { d.scenarios.triggers.random.everyMinutes = v ?? 480; })} />
         )}
         <label class="check">
           <input type="checkbox" checked={T.keyholder} onChange={(e) => edit((d) => { d.scenarios.triggers.keyholder = checked(e); })} />

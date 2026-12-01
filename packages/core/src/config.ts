@@ -434,7 +434,7 @@ export const MissionRuleSchema = z
         /** The search area (the centre of a zone the keyholder picked + radius) – kept to load the list again. */
         area: z.object({ lat, lng, radiusKm: z.number().min(0.5).max(20).default(3) }).optional(),
         categories: z.array(z.string().max(30)).max(30).default(['park', 'cafe', 'viewpoint']),
-        places: z.array(z.object({ id: z.string().max(40), name: z.string().min(1).max(80), lat, lng, category: z.string().max(30) })).max(100).default([]),
+        places: z.array(z.object({ id: z.string().max(40), name: z.string().min(1).max(80), lat, lng, category: z.string().max(30), /** own arrival radius (else `radiusM`) */ radiusM: z.number().int().min(20).max(300).optional() })).max(100).default([]),
         /** Arrival radius around a place. */
         radiusM: z.number().int().min(20).max(300).default(60),
         /** Share of random missions that go to a map place (always one when there is nothing else). */

@@ -110,7 +110,10 @@ export async function handleWebhook(service: LockationService, body: unknown): P
       if (session) await service.initSession(session);
       return;
     case 'extension_session.updated':
-      if (session && session.lock?.status !== 'unlocked') await service.tickSession(session);
+      if (!session) return;
+      // the lock ended (unlocked / archived …): its Lockation data is deleted right away
+      if (session.lock?.status && session.lock.status !== 'locked') await service.onSessionDeleted(sessionIdOf(session));
+      else await service.tickSession(session);
       return;
     case 'extension_session.deleted':
       if (session) await service.onSessionDeleted(sessionIdOf(session));
@@ -308,7 +311,15 @@ export async function runCron(env: Env, o: Overrides = {}, budget = 40, opts: { 
     }
   }
   await store.setSetting('cron:cursor', cursor);
-  if (done) await store.pruneSent(new Date(now.getTime() - 7 * 86_400_000));
+  if (done) {
+    await store.pruneSent(new Date(now.getTime() - 7 * 86_400_000));
+    // Once a day: delete the data of locks that ended without a message (missed webhook, older locks).
+    const day = now.toISOString().slice(0, 10);
+    if ((await store.getSetting('cleanup:day')) !== day && calls < budget) {
+      const left = await service.cleanupEnded(Math.max(1, budget - calls));
+      if (!left) await store.setSetting('cleanup:day', day);
+    }
+  }
   return { processed, changed, done, mode: 'full' };
 }
 

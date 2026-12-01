@@ -182,6 +182,28 @@ describe('session end', () => {
     await post('/webhook', { event: 'extension_session.deleted', data: { session: { sessionId: 's1' } } }, auth);
     for (const t of ['history', 'devices', 'topics', 'due', 'sent']) expect(db.rows(t).filter((r) => r.session_id === 's1')).toHaveLength(0);
   });
+  it('the lock ends (unlocked): its data is deleted right away', async () => {
+    const p = await pair();
+    await subscribe('wearer-token');
+    await post('/track/owntracks', loc(BAR, now), basic(p.username, p.password));
+    expect(db.rows('devices').some((r) => r.session_id === 's1')).toBe(true);
+    const sess = fake.sessions.get('s1')!;
+    sess.lock.status = 'unlocked';
+    const auth = { Authorization: `Basic ${btoa('hook:secret')}` };
+    await post('/webhook', { event: 'extension_session.updated', data: { session: sess } }, auth);
+    for (const t of ['history', 'devices', 'topics', 'due', 'sent']) expect(db.rows(t).filter((r) => r.session_id === 's1')).toHaveLength(0);
+  });
+
+  it('the daily cleanup deletes the data of locks that ended without a message (unlocked or gone)', async () => {
+    const p = await pair();
+    await subscribe('wearer-token');
+    await post('/track/owntracks', loc(BAR, now), basic(p.username, p.password));
+    db.db.prepare("INSERT INTO history (session_id, id, at, record) VALUES ('gone', 'h1', '2026-01-01T00:00:00Z', '{}')").run();
+    fake.sessions.get('s1')!.lock.status = 'unlocked';
+    await runCron(env, o(), 40, { full: true });
+    expect(db.rows('history').filter((r) => r.session_id === 'gone')).toHaveLength(0); // 404 at Chaster
+    expect(db.rows('devices').filter((r) => r.session_id === 's1')).toHaveLength(0); // unlocked
+  });
 });
 
 describe('travel: forbidden vehicle over OwnTracks (F5)', () => {

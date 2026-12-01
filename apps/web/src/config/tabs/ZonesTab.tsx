@@ -1,4 +1,4 @@
-import { DISTANCE_UNITS, SplitInput } from '../inputs.js';
+import { DistanceBox } from '../inputs.js';
 import { useState } from 'preact/hooks';
 import { type LockationConfig, MAX_RADIUS_M, MIN_RADIUS_M, SMALL_RADIUS_HINT_M, TOY_SHAPES, zonesWithRole, type Zone, type ZoneRole } from '@lockation/core';
 import { ConsequenceEditor, NumberField, WindowsEditor } from '../editors.js';
@@ -81,7 +81,7 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
           <li key={z.id} class={z.id === selected ? 'selected' : ''} onClick={() => setSelected(z.id)} data-testid="zone-item">
             <span class="dot" style={{ background: zoneColor(z) }} />
             <input value={z.name} maxLength={60} aria-label="zone name" onInput={(e) => edit((d) => { d.zones[i]!.name = val(e); })} />
-            <SplitInput label="radius" units={DISTANCE_UNITS.m} min={MIN_RADIUS_M} max={MAX_RADIUS_M} value={z.radiusM} onChange={(v) => v !== undefined && edit((d) => { d.zones[i]!.radiusM = v; })} />
+            <DistanceBox label="radius" base="m" min={MIN_RADIUS_M} max={MAX_RADIUS_M} value={z.radiusM} onChange={(v) => v !== undefined && edit((d) => { d.zones[i]!.radiusM = v; })} />
             <button class="link danger" aria-label="delete zone" onClick={(e) => { e.stopPropagation(); removeZone(i); }}>✕</button>
             <div class="chips full" role="group" aria-label="zone role">
               {ROLE_CHIPS.map((c) => {

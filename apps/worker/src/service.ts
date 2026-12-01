@@ -384,13 +384,13 @@ export class LockationService {
     try {
       const s = await this.client.getSession(sessionId);
       if (s.lock?.status && s.lock.status !== 'locked') {
-        await this.store.setDue(sessionId, undefined);
+        await this.onSessionDeleted(sessionId); // the lock ended: its data goes
         return false;
       }
       return await this.tickSession(s);
     } catch (e) {
       if (e instanceof HttpError && e.status === 404) {
-        await this.store.setDue(sessionId, undefined);
+        await this.onSessionDeleted(sessionId);
         return false;
       }
       throw e;
@@ -404,6 +404,28 @@ export class LockationService {
     await this.app.initialize(s, start);
   }
 
+  /**
+   * Delete the data of locks that are no longer running (unlocked, archived or gone) – for locks that ended without a
+   * webhook. Checks at most `limit` stored sessions; returns how many could not be checked (0 = all done).
+   */
+  async cleanupEnded(limit: number): Promise<number> {
+    const ids = await this.store.storedSessionIds();
+    let checked = 0;
+    for (const id of ids) {
+      if (checked >= limit) break;
+      checked += 1;
+      try {
+        const s = await this.client.getSession(id);
+        if (s.lock?.status && s.lock.status !== 'locked') await this.onSessionDeleted(id);
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 404) await this.onSessionDeleted(id);
+        else console.error('cleanup check failed', id, e);
+      }
+    }
+    return ids.length - checked;
+  }
+
+  /** The lock ended or was deleted: stop the toys and delete everything Lockation stored for it. */
   async onSessionDeleted(sessionId: string) {
     // F27: stop the toys before the Webhook ID is forgotten.
     const webhookId = await this.store.toyWebhook(sessionId).catch(() => undefined);
