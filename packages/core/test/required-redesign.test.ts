@@ -90,3 +90,25 @@ describe('settings saved before 2026-12-01', () => {
     expect(migrateConfig({ version: 2, zones: [] })).toEqual({ version: 2, zones: [] }); // untouched when nothing is old
   });
 });
+
+describe('several roles per zone (2026-12-01)', () => {
+  const base = { version: 2, timezone: 'Europe/Zurich', tracking: { enabled: true }, rules: { required: { enabled: true, stay: true }, forbidden: { enabled: true } } };
+  const home = (forbiddenWindows: unknown[], stay: unknown[]) => ({ id: 'home', name: 'Home', ...HOME, radiusM: 100, roles: ['required', 'forbidden'], required: { manual: 'none', stayWindows: stay }, forbidden: { windows: forbiddenWindows } });
+  it('forbidden + required needs forbidden times that never overlap the stay-inside times', () => {
+    const school = [{ start: '07:30', end: '16:00', days: ['tue'] }];
+    expect(parseConfig({ ...base, zones: [home(school, [{ start: '22:00', end: '06:00' }])] }).ok).toBe(true);
+    expect(parseConfig({ ...base, zones: [home([], [{ start: '22:00', end: '06:00' }])] }).ok).toBe(false); // always forbidden
+    expect(parseConfig({ ...base, zones: [home(school, [{ start: '15:00', end: '18:00', days: ['tue'] }])] }).ok).toBe(false); // overlap on Tuesday
+    expect(parseConfig({ ...base, zones: [home(school, [{ start: '15:00', end: '18:00', days: ['wed'] }])] }).ok).toBe(true); // other day
+  });
+
+  it('both rules run on such a zone: forbidden during school, stay inside at night', () => {
+    const c = cfg({ ...base, zones: [home([{ start: '08:00', end: '16:00' }], [{ start: '22:00', end: '06:00' }])], rules: { required: { enabled: true, stay: true, windowCooldownMinutes: 30, onOutsideDuringWindow: [{ type: 'add_time', seconds: 3600 }] }, forbidden: { enabled: true, firstWarningAfterMinutes: null, firstPenaltyAfterMinutes: 0, repeatWarningAfterMinutes: null, onEnter: [{ type: 'add_time', seconds: 60 }] } } });
+    const r = new Run(c);
+    // Mon 11:00 Zurich at home → forbidden
+    const entered = [...types(r.at(HOME, new Date('2026-06-01T09:00:00Z'))), ...types(r.tick(new Date('2026-06-01T09:01:00Z')))];
+    expect(entered).toEqual(['add_time']); // penalised once (no first-penalty delay)
+    // 23:00 away → outside the stay window
+    expect(types(r.at(BAR, new Date('2026-06-01T21:00:00Z')))).toEqual(['add_time']);
+  });
+});

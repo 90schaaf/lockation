@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { ConsequenceListSchema, type Consequence } from './consequences.js';
 import { TOY_SHAPES, ToyTargetSchema } from './toys.js';
 import { CountLimitSchema, KmLimitSchema } from './periods.js';
+import { windowInstances } from './time.js';
 
 export const CONFIG_VERSION = 2;
 export const MIN_RADIUS_M = 20;
@@ -725,8 +726,13 @@ export const LockationConfigSchema = z
       if (ids.has(z.id)) issue(['zones', i, 'id'], `duplicate zone id "${z.id}"`);
       ids.add(z.id);
       if (new Set(z.roles).size !== z.roles.length) issue(['zones', i, 'roles'], 'duplicate role');
-      if (z.roles.includes('forbidden') && z.roles.length > 1) issue(['zones', i, 'roles'], 'a forbidden zone cannot have other roles');
-      if (z.roles.includes('surprise') && z.roles.length > 1) issue(['zones', i, 'roles'], 'a surprise zone cannot have other roles');
+      // Several roles (2026-12-01): required / reward / surprise combine freely; forbidden only with required, and only
+      // at set times that never overlap the zone's stay-inside windows (inside and outside at once is impossible).
+      if (z.roles.includes('forbidden') && z.roles.some((r) => r !== 'forbidden' && r !== 'required')) issue(['zones', i, 'roles'], 'a forbidden zone can only also be a required zone');
+      if (z.roles.includes('forbidden') && z.roles.includes('required')) {
+        if (!z.forbidden.windows.length) issue(['zones', i, 'forbidden', 'windows'], 'a zone that is also required can only be forbidden at set times – add the forbidden times');
+        else if (windowsOverlap(z.forbidden.windows, z.required.stayWindows, cfg.timezone)) issue(['zones', i, 'forbidden', 'windows'], 'the forbidden times overlap the stay-inside times of this zone');
+      }
       if (z.roles.includes('surprise') && cfg.rules.surprise.enabled) {
         if (!z.surprise.outcomes.length) issue(['zones', i, 'surprise', 'outcomes'], `add at least one possible outcome to "${z.name}"`);
         z.surprise.outcomes.forEach((o, j) => {
@@ -1070,6 +1076,16 @@ export function limitPairIssue(
   if (a === undefined || b === undefined) return;
   if (a < b && min.count * (b / a) > max.count) issue(path, `at least ${min.count} per ${min.per} needs at most ${min.count * (b / a)} or more per ${max.per}`);
   if (a > b && max.count * (a / b) < min.count) issue(path, `at most ${max.count} per ${max.per} allows only ${max.count * (a / b)} per ${min.per}`);
+}
+
+/** Do two sets of weekly windows overlap anywhere in a week (checked on a reference week, lock timezone)? */
+export function windowsOverlap(a: readonly TimeWindow[], b: readonly TimeWindow[], tz: string): boolean {
+  if (!a.length || !b.length) return false;
+  const from = Date.UTC(2026, 5, 1); // a Monday
+  const to = from + 8 * 86_400_000;
+  const A = windowInstances(a, from, to, tz);
+  const B = windowInstances(b, from, to, tz);
+  return A.some(([s1, e1]) => B.some(([s2, e2]) => s1 < e2 && s2 < e1));
 }
 
 /** ✋ Manual check-ins are on. */

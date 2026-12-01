@@ -18,6 +18,7 @@ import { ConfigBridge } from '../lib/config-bridge.js';
 import { isEmbedded } from '../lib/hash.js';
 import { ackStillValid, createReachabilityChecker, needsConfirmation, unconfirmedPlaces } from '../lib/reachability.js';
 import { countByTab, issueLabel, issuesForTab, IssuesContext } from './issues.js';
+import { ROLE_ICON } from './helpers.js';
 import { checked, IssueSummary, newId, placesFull as placesLimitReached, TABS, val, zoneColor, type Tab, type TabProps } from './shared.js';
 import { useReachability, type PlaceRef, type ReachCheck } from './useReachability.js';
 import { AntiCheatTab } from './tabs/AntiCheatTab.js';
@@ -213,7 +214,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   const flagged = (id: string) => reach[id]?.state === 'out_of_reach';
   const circles: MapCircle[] = isHunt
     ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, selected: c.id === selected }))
-    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}`, draggable: true, selected: z.id === selected }));
+    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, selected: z.id === selected }));
 
   const accepted = disclaimerAccepted(config);
   const tabIssues = issuesForTab(issues, tab, config);

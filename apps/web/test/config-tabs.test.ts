@@ -182,12 +182,14 @@ describe('surprise missions in the demo', () => {
 });
 
 describe('surprise zones', () => {
-  it('role chips: surprise excludes the other roles', async () => {
+  it('role chips: surprise combines with required / reward, not with forbidden', async () => {
     const { toggleRole, isValidRoleSet } = await import('../src/config/helpers.js');
-    expect(toggleRole(['required', 'reward'], 'surprise')).toEqual(['surprise']);
-    expect(toggleRole(['surprise'], 'reward')).toEqual(['reward']);
+    expect(toggleRole(['required', 'reward'], 'surprise')).toEqual(['required', 'reward', 'surprise']);
+    expect(toggleRole(['surprise'], 'reward')).toEqual(['reward', 'surprise']);
     expect(toggleRole(['surprise'], 'surprise')).toEqual([]);
-    expect(isValidRoleSet(['surprise', 'reward'])).toBe(false);
+    expect(toggleRole(['forbidden'], 'surprise')).toEqual(['surprise']);
+    expect(isValidRoleSet(['reward', 'surprise'])).toBe(true);
+    expect(isValidRoleSet(['forbidden', 'surprise'])).toBe(false);
   });
 
   it('map marks new, visited, used and holding surprise zones differently', async () => {

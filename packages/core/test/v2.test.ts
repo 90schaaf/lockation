@@ -719,10 +719,11 @@ describe('surprise zones (F26)', () => {
     return r;
   };
 
-  it('validation: exclusive role, at least one outcome, hold needs a time', () => {
+  it('validation: combines with reward / required (not forbidden), at least one outcome, hold needs a time', () => {
     const base = { version: 2, timezone: 'Europe/Zurich', rules: { surprise: { enabled: true } } };
     expect(parseConfig({ ...base, zones: [zone('g', 'G', GYM, { roles: ['surprise'], surprise: { outcomes: [treasure] } })] }).ok).toBe(true);
-    expect(parseConfig({ ...base, zones: [zone('g', 'G', GYM, { roles: ['surprise', 'reward'], surprise: { outcomes: [treasure] } })] }).ok).toBe(false);
+    expect(parseConfig({ ...base, zones: [zone('g', 'G', GYM, { roles: ['reward', 'surprise'], surprise: { outcomes: [treasure] } })] }).ok).toBe(true); // since 2026-12-01
+    expect(parseConfig({ ...base, tracking: { enabled: true }, zones: [zone('g', 'G', GYM, { roles: ['forbidden', 'surprise'], surprise: { outcomes: [treasure] } })] }).ok).toBe(false);
     expect(parseConfig({ ...base, zones: [zone('g', 'G', GYM, { roles: ['surprise'] })] }).ok).toBe(false);
     expect(parseConfig({ ...base, zones: [zone('g', 'G', GYM, { roles: ['surprise'], surprise: { outcomes: [{ ...trap, holdMinutes: undefined }] } })] }).ok).toBe(false);
     expect(parseConfig({ ...base, zones: [zone('g', 'G', GYM)] }).ok).toBe(false); // rule on, no surprise zone

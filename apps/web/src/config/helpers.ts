@@ -4,28 +4,36 @@ import { fmtMinutes, ZoneSchema, type ForbiddenTimings, type Zone, type ZoneRole
 export type RoleChoice = ZoneRole | 'neutral';
 
 const ORDER: ZoneRole[] = ['required', 'reward', 'forbidden', 'surprise'];
-/** Roles that exclude every other role. */
-const EXCLUSIVE: ZoneRole[] = ['forbidden', 'surprise'];
 
 /**
- * Toggle one role chip. Allowed results: required and/or reward, OR forbidden, OR neutral (no role).
+ * Toggle one role chip (several roles per zone, 2026-12-01):
  * - `neutral` clears all roles;
- * - `forbidden` replaces every other role (or is removed again);
- * - `required` / `reward` toggle themselves and remove `forbidden`.
+ * - required / reward / surprise combine freely;
+ * - `forbidden` combines only with required (forbidden at set times, required at others): adding it drops reward /
+ *   surprise, adding reward / surprise drops forbidden.
  */
 export function toggleRole(roles: readonly ZoneRole[], choice: RoleChoice): ZoneRole[] {
   if (choice === 'neutral') return [];
-  if (EXCLUSIVE.includes(choice)) return roles.includes(choice) ? [] : [choice];
-  const set = new Set<ZoneRole>(roles.filter((r) => !EXCLUSIVE.includes(r)));
+  const set = new Set<ZoneRole>(roles);
   if (set.has(choice)) set.delete(choice);
-  else set.add(choice);
+  else {
+    set.add(choice);
+    if (choice === 'forbidden') {
+      set.delete('reward');
+      set.delete('surprise');
+    }
+    if (choice === 'reward' || choice === 'surprise') set.delete('forbidden');
+  }
   return ORDER.filter((r) => set.has(r));
 }
 
 export function isValidRoleSet(roles: readonly ZoneRole[]): boolean {
   if (new Set(roles).size !== roles.length) return false;
-  return !(roles.some((r) => EXCLUSIVE.includes(r)) && roles.length > 1);
+  return !(roles.includes('forbidden') && roles.some((r) => r !== 'forbidden' && r !== 'required'));
 }
+
+/** Small icons of a zone's roles (for map labels of zones with several roles). */
+export const ROLE_ICON: Record<ZoneRole, string> = { required: '⏱', reward: '🏆', forbidden: '⛔', surprise: '🎁' };
 
 /** Default per-zone settings block of a role (schema defaults). */
 export function defaultRoleSettings<R extends ZoneRole>(role: R): Zone[R] {

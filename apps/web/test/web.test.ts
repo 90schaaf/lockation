@@ -247,18 +247,18 @@ const memStore = () => {
 const DISCLAIMER = { version: 1, acceptedAt: '2026-06-01T00:00:00.000Z' };
 
 describe('zone roles (config page helpers)', () => {
-  it('allows required and/or reward, or forbidden, or neutral', async () => {
+  it('required / reward / surprise combine; forbidden only with required; neutral clears', async () => {
     const { toggleRole, isValidRoleSet } = await import('../src/config/helpers.js');
     expect(toggleRole([], 'required')).toEqual(['required']);
     expect(toggleRole(['required'], 'reward')).toEqual(['required', 'reward']);
     expect(toggleRole(['reward'], 'required')).toEqual(['required', 'reward']);
     expect(toggleRole(['required', 'reward'], 'required')).toEqual(['reward']);
-    expect(toggleRole(['required', 'reward'], 'forbidden')).toEqual(['forbidden']);
+    expect(toggleRole(['required', 'reward'], 'forbidden')).toEqual(['required', 'forbidden']); // reward drops, required stays
     expect(toggleRole(['forbidden'], 'reward')).toEqual(['reward']);
     expect(toggleRole(['forbidden'], 'forbidden')).toEqual([]);
     expect(toggleRole(['required', 'reward'], 'neutral')).toEqual([]);
-    for (const start of [[], ['required'], ['reward'], ['required', 'reward'], ['forbidden']] as const) {
-      for (const c of ['required', 'reward', 'forbidden', 'neutral'] as const) expect(isValidRoleSet(toggleRole(start, c))).toBe(true);
+    for (const start of [[], ['required'], ['reward'], ['required', 'reward'], ['forbidden'], ['required', 'forbidden'], ['reward', 'surprise']] as const) {
+      for (const c of ['required', 'reward', 'forbidden', 'surprise', 'neutral'] as const) expect(isValidRoleSet(toggleRole(start, c))).toBe(true);
     }
     expect(isValidRoleSet(['forbidden', 'reward'])).toBe(false);
   });
