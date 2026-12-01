@@ -37,11 +37,11 @@ export function SettingsFile({ config, onImport }: { config: LockationConfig; on
   return (
     <div class="settings-file-bar" data-testid="settings-file">
       <div class="row">
-        <strong class="small">💾 Settings file</strong>
-        <button class="small" onClick={download} data-testid="export-config" title="All settings as a file – to reuse them for another lock">
+        <strong>💾 Settings file</strong>
+        <button onClick={download} data-testid="export-config" title="All settings as a file – to reuse them for another lock">
           ⬇ Export settings
         </button>
-        <label class="btn small" title="Replaces the current settings (not saved until you save)">
+        <label class="btn" title="Replaces the current settings (not saved until you save)">
           📂 Import settings…
           <input type="file" accept="application/json,.json" style={{ display: 'none' }} data-testid="import-config" onChange={(e) => void upload((e.target as HTMLInputElement).files?.[0])} />
         </label>
