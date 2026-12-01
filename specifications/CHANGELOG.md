@@ -14,6 +14,7 @@
 - Links to the user guide work on the local dev server too (they open the published guide there).
 - Required zones, stay inside: *inside for N minutes* during a window → consequences (e.g. unfreeze), global and per
   zone, once per window.
+- Missions: *Guide by toy* is always selectable – ticking it switches on toy control; switching toys off unticks it.
 - Durations: placeholder `d hh:mm`.
 - Missions: the geo-dare places are listed under the target zones ("Targets – zones and places"); loading whole
   categories from OpenStreetMap (Overpass) removed.

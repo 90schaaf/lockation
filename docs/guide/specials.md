@@ -54,7 +54,8 @@ Needs toy control; background tracking recommended (the guide updates with every
 
 - **Scavenger hunt:** Reveal → **Hint + 🎮 toy guide**. The checkpoints stay secret; the wearer's toy guides them to the
   next one (in any order: the nearest open one).
-- **Surprise missions:** **🎮 Guide by toy** – the toy guides the wearer to the mission target.
+- **Surprise missions:** **🎮 Guide by toy** – the toy guides the wearer to the mission target. Ticking it also switches
+  on 🎮 Toys; switching Toys off unticks it.
 - **Secret spots:** random missions may go to a **random point** within *N* km of the wearer (no zone needed). With the
   toy guide it stays hidden (seek), otherwise it's on the map. A random point can be unreachable (private ground,
   water) – the wearer can ask for **a new spot**, at the cost you set.

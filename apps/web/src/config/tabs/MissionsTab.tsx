@@ -128,9 +128,19 @@ export function MissionsTab({ config, edit, commands, setTab, placePick }: TabPr
         </>
       )}
       <label class="check">
-        <input type="checkbox" checked={M.guideByToy} disabled={!config.rules.toy.enabled} onChange={(e) => edit((d) => { d.rules.mission.guideByToy = checked(e); })} />
+        <input
+          type="checkbox"
+          checked={M.guideByToy}
+          data-testid="mission-guide-by-toy"
+          onChange={(e) =>
+            edit((d) => {
+              d.rules.mission.guideByToy = checked(e);
+              if (checked(e)) d.rules.toy.enabled = true; // the guide needs toy control – switched on with it
+            })
+          }
+        />
         <span>
-          <strong>🎮 Guide by toy</strong> – the wearer's toy guides them to the mission target (hot / cold){config.rules.toy.enabled ? '' : ' – turn on toy control first'}.
+          <strong>🎮 Guide by toy</strong> – the wearer's toy guides them to the mission target (hot / cold){config.rules.toy.enabled ? '' : ' – also switches on 🎮 Toys'}.
         </span>
       </label>
       {M.guideByToy && <ToyGuideEditor path="rules.mission.toyGuide" value={M.toyGuide} onChange={(g) => edit((d) => { d.rules.mission.toyGuide = g; })} />}

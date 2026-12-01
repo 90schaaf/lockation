@@ -10,7 +10,12 @@ export function ToysTab({ config, edit, commands }: TabProps) {
     <Section
       title="Toy control (XToys)"
       enabled={T.enabled}
-      onToggle={(v) => edit((d) => { d.rules.toy.enabled = v; })}
+      onToggle={(v) =>
+        edit((d) => {
+          d.rules.toy.enabled = v;
+          if (!v) d.rules.mission.guideByToy = false; // no toy control – no toy guide for missions
+        })
+      }
       help="The wearer connects their toys through XToys. Your rules then control them: add a 🎮 Toy consequence anywhere (forbidden zones, missed check-ins, surprise zones, missions, …). Nobody controls the toys by hand."
     >
       {T.wearerNeverDrives ? (
