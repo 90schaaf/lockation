@@ -15,7 +15,7 @@ export interface MapCircle {
   minRadiusM?: number;
   maxRadiusM?: number;
   selected?: boolean;
-  /** A 🗑 next to the ● deletes it (no question asked). */
+  /** A 🗑 on the edge (below the ◇) deletes it (no question asked). */
   deletable?: boolean;
   dashed?: boolean;
   /** Always show the label (e.g. numbered hunt checkpoints). */
@@ -36,24 +36,20 @@ function edgePoint(centre: L.LatLng, radiusM: number): L.LatLng {
   return L.latLng(centre.lat, centre.lng + radiusM / (111_320 * Math.cos((centre.lat * Math.PI) / 180)));
 }
 
-/** The ◇ keeps at least this many pixels from the ● (small circles on screen), so both can be grabbed. */
-const EDGE_MIN_PX = 28;
+/** On the selected circle the ◇ sits a little above the east point and the 🗑 just below it – both on the line. */
+const PAIR_DY_PX = 15;
 
-/** Where the ◇ sits: on the east edge, or EDGE_MIN_PX east of the centre when the circle is small on screen. */
-function edgeHandlePoint(m: L.Map | undefined, centre: L.LatLng, radiusM: number): L.LatLng {
+/**
+ * Where an edge handle sits – always exactly on the circle's line, at any zoom: the east point, or `dy` pixels above
+ * (negative) / below it along the line. On a circle smaller than that on screen they go to its top / bottom.
+ */
+function edgeHandlePoint(m: L.Map | undefined, centre: L.LatLng, radiusM: number, dy = 0): L.LatLng {
   const edge = edgePoint(centre, radiusM);
-  if (!m) return edge;
+  if (!m || dy === 0) return edge;
   const c = m.latLngToLayerPoint(centre);
-  const e = m.latLngToLayerPoint(edge);
-  return e.x - c.x >= EDGE_MIN_PX ? edge : m.layerPointToLatLng(L.point(c.x + EDGE_MIN_PX, c.y));
-}
-
-/** The 🗑 sits right next to the ● (to its left), whatever the circle's size. */
-const TRASH_OFFSET_PX = 30;
-function trashPoint(m: L.Map | undefined, centre: L.LatLng): L.LatLng {
-  if (!m) return centre;
-  const c = m.latLngToLayerPoint(centre);
-  return m.layerPointToLatLng(L.point(c.x - TRASH_OFFSET_PX, c.y));
+  const r = m.latLngToLayerPoint(edge).x - c.x;
+  const a = Math.asin(Math.min(1, Math.abs(dy) / Math.max(r, 1))) * Math.sign(dy);
+  return m.layerPointToLatLng(L.point(c.x + r * Math.cos(a), c.y + r * Math.sin(a)));
 }
 
 /** A white trash can (drawn, so it can be white on red). */
@@ -98,7 +94,8 @@ export function LeafletMap(props: LeafletMapProps) {
     L.tileLayer(OSM, { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(m);
     m.on('click', (e: L.LeafletMouseEvent) => handlers.current.onClick?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
     layer.current = L.layerGroup().addTo(m);
-    m.on('zoomend', () => placeEdges.current.forEach((f) => f()));
+    // keep the ◇ / 🗑 on the line while and after zooming (their spacing is in pixels)
+    m.on('zoom zoomend', () => placeEdges.current.forEach((f) => f()));
     map.current = m;
     const ro = new ResizeObserver(() => m.invalidateSize());
     ro.observe(el.current);
@@ -132,8 +129,9 @@ export function LeafletMap(props: LeafletMapProps) {
       });
       let trash: L.Marker | undefined;
       if (c.deletable) {
-        // 🗑 next to the ●: one tap deletes
-        trash = L.marker(trashPoint(map.current, L.latLng(c.lat, c.lng)), {
+        // 🗑 on the edge, below the ◇: one tap deletes
+        trash = L.marker(edgeHandlePoint(map.current, L.latLng(c.lat, c.lng), c.radiusM, c.resizable ? PAIR_DY_PX : 0), {
+          zIndexOffset: 1000, // above the ● on small circles
           icon: L.divIcon({ className: 'map-trash', html: `<span title="Delete">${TRASH_SVG}</span>`, iconSize: [26, 26] }),
           keyboard: true,
           title: 'Delete',
@@ -142,18 +140,20 @@ export function LeafletMap(props: LeafletMapProps) {
           L.DomEvent.stopPropagation(e);
           handlers.current.onCircleDelete?.(c.id);
         });
-        placeEdges.current.push(() => trash!.setLatLng(trashPoint(map.current, circle.getLatLng())));
+        placeEdges.current.push(() => trash!.setLatLng(edgeHandlePoint(map.current, circle.getLatLng(), circle.getRadius(), c.resizable ? PAIR_DY_PX : 0)));
       }
       let edge: L.Marker | undefined;
       if (c.draggable && c.resizable) {
         // ◇ on the east edge: drag it to change the radius (shown live). On a circle that is small on screen it sits a bit
         // further out – the radius then changes by how far it is dragged.
-        edge = L.marker(edgeHandlePoint(map.current, L.latLng(c.lat, c.lng), c.radiusM), {
+        const up = c.deletable ? -PAIR_DY_PX : 0;
+        edge = L.marker(edgeHandlePoint(map.current, L.latLng(c.lat, c.lng), c.radiusM, up), {
           draggable: true,
+          zIndexOffset: 1000, // above the ● on small circles
           icon: L.divIcon({ className: 'map-resize', html: `<span style="border-color:${c.color}"></span>`, iconSize: [26, 26] }),
         }).addTo(g);
         edge.bindTooltip(radiusText(c.radiusM), { direction: 'right', offset: [12, 0] });
-        const place = () => edge!.setLatLng(edgeHandlePoint(map.current, circle.getLatLng(), circle.getRadius()));
+        const place = () => edge!.setLatLng(edgeHandlePoint(map.current, circle.getLatLng(), circle.getRadius(), up));
         placeEdges.current.push(place);
         let start = { r: c.radiusM, d: 0 };
         const radiusAt = (p: L.LatLng) => {
@@ -166,6 +166,7 @@ export function LeafletMap(props: LeafletMapProps) {
         edge.on('drag', (e) => {
           const r = radiusAt((e.target as L.Marker).getLatLng());
           circle.setRadius(r);
+          trash?.setLatLng(edgeHandlePoint(map.current, circle.getLatLng(), r, PAIR_DY_PX));
           edge!.setTooltipContent(radiusText(r));
           edge!.openTooltip();
         });
@@ -185,8 +186,8 @@ export function LeafletMap(props: LeafletMapProps) {
         handle.on('drag', (e) => {
           const p = (e.target as L.Marker).getLatLng();
           circle.setLatLng(p);
-          edge?.setLatLng(edgeHandlePoint(map.current, p, circle.getRadius()));
-          trash?.setLatLng(trashPoint(map.current, p));
+          edge?.setLatLng(edgeHandlePoint(map.current, p, circle.getRadius(), c.deletable ? -PAIR_DY_PX : 0));
+          trash?.setLatLng(edgeHandlePoint(map.current, p, circle.getRadius(), c.resizable ? PAIR_DY_PX : 0));
         });
         handle.on('dragend', (e) => {
           const p = (e.target as L.Marker).getLatLng();

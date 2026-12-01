@@ -5,10 +5,10 @@
 - Distances: one box without a unit switch – m below 1000 m, km from 1000 m, also while typing (`800 m` / `2 km` can be
   typed).
 - Durations: no "d h:mm" hint; above 24 h shown as "1d 02:30".
-- Map: the selected zone / checkpoint / dare place has a 🗑 next to its ● – one tap deletes it.
+- Map: the selected zone / checkpoint / dare place has a 🗑 on its edge below the ◇ – one tap deletes it.
 - Log only: starts empty with a placeholder.
 - Geo dares: places by tapping the map or by a fast name search (Photon); loading whole categories stays optional.
-- Map: the selected zone has its size handle (◇ kept clear of the ● on small circles; tapping a zone or its ● selects).
+- Map: the selected zone has its size handle ◇ and 🗑 on its line, at every zoom (tapping a zone or its ● selects).
 - Missions tab map: zones hidden (optionally shown, not editable); dare places move, resize (own radius) and delete.
 - Durations: placeholder `d hh:mm`.
 - Missions: the geo-dare places are listed under the target zones ("Targets – zones and places"); loading whole

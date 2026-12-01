@@ -811,9 +811,10 @@ average every …", scenario draws) and the hunt's random route size stay as the
 - **Distances in one box** – m below 1000 m, km (decimals) from 1000 m, the same focused or not; a typed number counts
   in the unit shown when the box was entered, a typed `m` / `km` after it wins; tidied when leaving (`DistanceBox`; no
   unit switch).
-- **Every zone / checkpoint has ● (move); the selected one also ◇ (size)**; the ◇ keeps ≥ 28 px from the ● on small
-  circles (the radius then changes by the dragged distance). Tapping a zone or its ● selects it.
-- **🗑 on the selected zone / checkpoint / dare place** (white on red, right next to the ●; ◇ on the east edge) – one tap deletes it, no
+- **Every zone / checkpoint has ● (move); the selected one also ◇ (size) and 🗑** – both exactly on the circle's line,
+  ◇ 15 px above and 🗑 15 px below the east point (on circles smaller than that on screen: top / bottom), kept there
+  while zooming; they lie above the ●. Tapping a zone or its ● selects it.
+- **🗑 on the selected zone / checkpoint / dare place** (white on red, on the east edge just below the ◇) – one tap deletes it, no
   confirmation; a rule left without zones switches off.
 - **Duration placeholder** `d hh:mm` (hours fields `d hh`).
 - **Log only** starts empty with a placeholder (the message is required).
