@@ -123,9 +123,22 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   reachRef.current = reach;
 
   const validation = useMemo(() => (config ? parseConfig(config) : undefined), [config]);
-  const issues = validation && !validation.ok ? validation.issues : [];
-  const issueCount = countByTab(issues);
   const unconfirmed = config ? unconfirmedPlaces([...config.zones, ...config.rules.hunt.checkpoints], reach) : [];
+  // Problems that are not part of the settings themselves, shown like them: ⚠ on the tab, Save disabled, in the summary.
+  const pageIssues: ConfigIssue[] = config
+    ? [
+        // (the scenario builder only exports files – scenario files carry no disclaimer)
+        ...(!disclaimerAccepted(config) && !(backend instanceof MockBackend && backend.builder) ? [{ path: 'disclaimer', message: 'Accept the disclaimer before saving.' }] : []),
+        ...(config.rules.toy.enabled && !config.rules.toy.wearerNeverDrives ? [{ path: 'rules.toy.wearerNeverDrives', message: 'Confirm that the wearer never drives or cycles while toys are connected.' }] : []),
+        ...unconfirmed.map((u) => {
+          const zi = config.zones.findIndex((z) => z.id === u.id);
+          const path = zi >= 0 ? `zones.${zi}.reachabilityAck` : `rules.hunt.checkpoints.${config.rules.hunt.checkpoints.findIndex((c) => c.id === u.id)}.reachabilityAck`;
+          return { path, message: `"${u.name}" may be hard to reach – confirm it (or move it).` };
+        }),
+      ]
+    : [];
+  const issues = [...(validation && !validation.ok ? validation.issues : []), ...pageIssues];
+  const issueCount = countByTab(issues);
 
   async function save() {
     const cfg = configRef.current;

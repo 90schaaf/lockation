@@ -463,3 +463,19 @@ describe('the last zone of a type (settings UX)', () => {
     unmount();
   });
 });
+
+describe('problems outside the settings show on their tab (settings UX)', () => {
+  it('a missing toy confirmation: ⚠ on the Toys tab, Save disabled; confirming clears it', async () => {
+    const { el, tick, openTab, unmount } = await mount((c) => ({ ...c, rules: { ...c.rules, toy: { ...c.rules.toy, wearerNeverDrives: true } } }));
+    await openTab('Toys');
+    (el.querySelector('[data-testid="toy-never-drives-check"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="tab-issues-toy"]')?.textContent).toMatch(/1/);
+    const save = [...el.querySelectorAll('button')].find((x) => x.textContent?.includes('Save configuration')) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    (el.querySelector('[data-testid="toy-never-drives-check"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="tab-issues-toy"]')).toBeNull();
+    unmount();
+  });
+});

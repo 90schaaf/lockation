@@ -27,6 +27,9 @@ export function issueTab(path: string): Tab {
 
 const FIELD: Record<string, string> = {
   name: 'Name',
+  disclaimer: 'Disclaimer',
+  reachabilityAck: 'Hard to reach',
+  wearerNeverDrives: 'Never drives',
   radiusM: 'Radius',
   lat: 'Position',
   lng: 'Position',
