@@ -91,7 +91,7 @@ function ModeCard({ config, mode, title, on, edit, commands }: { config: Lockati
             <div class="stack">
               <div class="grid2">
                 <NumberField path={`${p}.forbidden.graceMinutes`} label="Warning first, penalty after" suffix="0 = at once" duration="min" min={0} max={60} value={R.forbidden.graceMinutes} hint="The wearer gets a push and can get off – also against a misdetection." onChange={(v) => set((r) => { r.forbidden.graceMinutes = v ?? 0; })} />
-                <NumberField path={`${p}.forbidden.repeatEveryMinutes`} label="Again every" suffix="while it lasts" duration="min" min={5} max={1440} value={R.forbidden.repeatEveryMinutes} hint={`≈ ${fmtMinutes(R.forbidden.repeatEveryMinutes)}`} onChange={(v) => set((r) => { r.forbidden.repeatEveryMinutes = v ?? 15; })} />
+                <NumberField path={`${p}.forbidden.repeatEveryMinutes`} label="Again every" suffix="while it lasts" duration="min" min={5} max={1440} value={R.forbidden.repeatEveryMinutes} onChange={(v) => set((r) => { r.forbidden.repeatEveryMinutes = v ?? 15; })} />
                 <LimitField kind="km" path={`${p}.forbidden.allowance`} label="Allowed up to" optional min={0.1} max={10_000} value={R.forbidden.allowance} hint="Empty = none." onChange={(v) => set((r) => { r.forbidden.allowance = v; })} />
               </div>
               <span class="small">Allowed at these times (e.g. the commute) – none = never allowed:</span>

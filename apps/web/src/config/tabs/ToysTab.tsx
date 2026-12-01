@@ -56,8 +56,7 @@ function TeaseSettings({ config, edit }: { config: LockationConfig; edit: Edit }
       <label class="check">
         <input type="checkbox" checked={T.enabled} onChange={(e) => set((t) => { t.enabled = checked(e); })} />
         <span>
-          <strong>😈 Random teasing</strong> – at random times a toy session starts by itself (not inside the zones you exclude, not while a toy punishment runs – punishments come first). Only the emergency stop
-          ends it early. Effects that keep running pause meanwhile.
+          <strong>😈 Random teasing</strong> – at random times a toy session starts by itself (not inside the zones you exclude, not while a toy punishment runs – punishments come first). Only the emergency stop ends it early.
         </span>
       </label>
       {T.enabled && (

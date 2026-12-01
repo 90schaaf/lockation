@@ -613,7 +613,9 @@ export function LimitField<K extends 'count' | 'km'>(props: {
   hint?: string;
 }) {
   const errors = useFieldIssues(props.path);
-  const per = props.value?.per ?? props.defaultPer ?? 'day';
+  // the unit picked while the number is still empty is kept until a number comes
+  const [pendingPer, setPendingPer] = useState<LimitPeriod>();
+  const per = props.value?.per ?? pendingPer ?? props.defaultPer ?? 'day';
   const n = props.value?.[props.kind] as number | undefined;
   const set = (v: number | undefined, p: LimitPeriod) => {
     if (v === undefined) {
@@ -632,7 +634,15 @@ export function LimitField<K extends 'count' | 'km'>(props: {
         ) : (
           <NumInput value={n} min={props.min} max={props.max} optional={props.optional} aria-label={props.label} onChange={(v) => set(v === undefined ? undefined : Math.round(v), per)} />
         )}
-        <select aria-label={`${props.label} – unit`} value={per} onChange={(e) => set(n ?? (props.optional ? undefined : props.min ?? 1), (e.target as HTMLSelectElement).value as LimitPeriod)}>
+        <select
+          aria-label={`${props.label} – unit`}
+          value={per}
+          onChange={(e) => {
+            const p = (e.target as HTMLSelectElement).value as LimitPeriod;
+            setPendingPer(p);
+            if (n !== undefined || !props.optional) set(n ?? props.min ?? 1, p);
+          }}
+        >
           {options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}

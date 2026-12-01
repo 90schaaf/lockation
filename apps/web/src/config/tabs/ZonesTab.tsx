@@ -136,7 +136,7 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
       </ul>
       {config.zones.length === 0 && <p class="muted">No zones yet – tap the map or search an address.</p>}
       <p class="small muted">
-        Roles: <strong>Required</strong> and/or <strong>Reward</strong>, or <strong>Forbidden</strong>, or <strong>Neutral</strong> (no rule – for orientation or zone actions). The rule tabs list the zones of their role. Every zone can also run <strong>actions on enter / leave</strong>.
+        Roles: <strong>Required</strong>, <strong>Reward</strong> and <strong>Surprise</strong> combine freely; <strong>Forbidden</strong> only with Required (at set times that never overlap its stay-inside times); <strong>Neutral</strong> = no rule (for orientation or zone actions). The rule tabs list the zones of their role. Every zone can also run <strong>actions on enter / leave</strong>.
       </p>
       <div class="grid2" style={{ marginTop: '10px' }}>
         <label class="field">

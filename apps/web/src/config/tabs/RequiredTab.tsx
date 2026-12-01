@@ -63,7 +63,7 @@ export function RequiredTab({ config, edit, editZone, commands, selected, setTab
             never do. Zones with an own rule use these values as defaults.
           </p>
           <div class="grid2">
-            <NumberField path="rules.required.intervalMinutes" label="Every" duration="min" min={MIN_MANUAL_INTERVAL} value={R.intervalMinutes} hint={fmtMinutes(R.intervalMinutes)} onChange={(v) => edit((d) => { d.rules.required.intervalMinutes = v ?? 240; })} />
+            <NumberField path="rules.required.intervalMinutes" label="Every" duration="min" min={MIN_MANUAL_INTERVAL} value={R.intervalMinutes} onChange={(v) => edit((d) => { d.rules.required.intervalMinutes = v ?? 240; })} />
             <NumberField label="Grace period" duration="min" min={0} value={R.graceMinutes} onChange={(v) => edit((d) => { d.rules.required.graceMinutes = v ?? 0; })} />
             <NumberField path="rules.required.warnBeforeMinutes" label="Warn before a deadline" suffix="empty = off" duration="min" optional min={5} value={R.warnBeforeMinutes} hint="Sent to the wearer's notifications (ntfy) if set up." onChange={(v) => edit((d) => { d.rules.required.warnBeforeMinutes = v; })} />
           </div>
