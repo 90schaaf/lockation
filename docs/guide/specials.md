@@ -23,15 +23,18 @@ Settings page → **🔒 Privacy → 🔏 Sealed rules**.
 
 Settings page → **🎮 Toys → 😈 Random teasing** (needs toy control).
 
-- At random times – on average every *N* minutes (± 50 %), at most *M* per day, only within the active hours – a toy
-  session starts by itself on the toys you choose (body part / type), between the intensities you set.
+- **How many:** *at least [N] per [unit]* and / or *at most [N] per [unit]* (hour, day, week or lock). Lockation spreads
+  them at random times within the active hours – a day that already started gets only its share; "per lock" is spread
+  over the days until the lock's timer ends. A toy session starts by itself on the toys you choose (body part / type),
+  between the intensities you set.
 - **Styles:** *random* (patterns change every minute), *build* (rises to the maximum), *denial* (rises, then stops
   abruptly before the end).
 - Optional warning push some minutes before – or none, as a surprise.
-- Never in a vehicle and never inside the zones you exclude (e.g. work) – the start then waits. Without connected toys
-  nothing happens.
-- Only the emergency stop ends a session early (its consequence applies). Effects that keep running pause meanwhile and
-  resume afterwards. Start and end are in the lock history.
+- **Punishments come first:** while a toy punishment runs (e.g. "vibrate until you leave the bar", or the leash), a due
+  session waits; a punishment that starts during a session takes the toys over (the session's time keeps running).
+- Never inside the zones you exclude (e.g. work) – the start then waits. Without connected toys nothing happens. In a
+  vehicle only with the "never drives" confirmation (see [Toys](./toys#vehicles)).
+- Only the emergency stop ends a session early (its consequence applies). Start and end are in the lock history.
 
 ## 🔗 Invisible leash
 
@@ -41,7 +44,7 @@ Settings page → **📍 Zones → a zone → 🔗 Invisible leash** (needs toy 
   stronger with the distance, the maximum from *max* metres (default 2 km), in steps of 10 %.
 - With several leash zones the **nearest** counts. Optional time windows (e.g. only evenings).
 - Mark zones where the leash **rests** (e.g. work): "The leash rests while the wearer is in this zone".
-- Never in a vehicle. The level updates with every location; between locations it stays.
+- The level updates with every location; between locations it stays.
 - Time penalties for being away: use the zone's "when leaving" actions (e.g. *keep running until back*).
 - Privacy: only the level is kept, never the position.
 

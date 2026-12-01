@@ -21,7 +21,10 @@ lock's `timezone`.
 - A lock has at most **20 places in total** (zones + hunt checkpoints, `MAX_PLACES`) – the iOS limit of monitored regions
   per app, so every visible place can be synced to OwnTracks. The editor shows "N / 20 places used" and blocks adding more;
   validation: "at most 20 zones and hunt checkpoints in total (currently N)".
-- **Roles:** `required` and/or `reward`, or `forbidden`, or none (*neutral*). `forbidden` excludes every other role. A rule
+- **Roles** (several per zone since 2026-12-01): `required`, `reward` and `surprise` combine freely; `forbidden` combines
+  only with `required` – and only with forbidden times that never overlap the zone's stay-inside windows (e.g. *Home*
+  forbidden on Tuesdays during school, required at night); or none (*neutral*). Removing the last zone of a role switches
+  its rule off (a note says so). A rule
   tab lists only the zones of its role; per-zone values override the rule values. Dropping a role removes the zone's
   settings for that role (confirm dialog if there are any).
 - Distance: haversine in metres (Earth radius 6 371 008.8 m).
@@ -160,8 +163,9 @@ spanning a window start. 8. Idempotency keys per zone, visit and penalty number.
 
 ### F4 – Reward zones
 
-Rule `rules.reward`: `cooldownMinutes` (180), `maxPerDay` (1, overall cap across all reward zones per calendar day),
-`dwellMinutes` (0), `onEnter`. Per zone: `cooldownMinutes?`, `maxPerDay?`, `dwellMinutes?`, extra `onEnter`.
+Rule `rules.reward`: `cooldownMinutes` (180), `atMost {count, per}` (1 per day; overall cap across all reward zones,
+"per" = hour / day / week / lock – see *Unified limits*), `dwellMinutes` (0), `onEnter`. Per zone: `cooldownMinutes?`,
+`atMost?` (the zone's own cap), `dwellMinutes?`, extra `onEnter`.
 An accepted observation inside a reward zone applies the reward after the minimum stay (continuous presence), limited by
 the zone cooldown, the zone's daily cap and the overall cap.
 
@@ -209,15 +213,16 @@ OwnTracks is provisioned in *move* mode). Only background locations count; manua
 
 **Rules per mode** – `rules.travel.foot` and `rules.travel.vehicle`, each with any combination of:
 
-1. **Goals (counter):** `goals {enabled, stepKm, dailyCapKm?, onStep}` – for every full `stepKm` in this mode, `onStep`
-   applies (time consequences scaled by the number of steps, others once per location). `dailyCapKm` caps what counts per
-   day (lock timezone).
-2. **Required distance:** `required {enabled, km, everyDays (1–365), repeat, onMissed, perMissingKm}` – periods of
-   `everyDays × 24 h` from the lock start (`repeat: false` = only the first period, i.e. "within the first N days"). At the
-   end of a period with less than `km` in this mode, `onMissed` applies – once, or with `perMissingKm` time consequences
-   scaled by the missing kilometres (rounded up). Periods missed while Lockation was not evaluating are caught up (max 10).
+1. **Goals (counter):** `goals {enabled, stepKm, cap?: {km, per}, onStep}` – for every full `stepKm` in this mode, `onStep`
+   applies (time consequences scaled by the number of steps, others once per location). `cap` limits what counts per
+   hour / day / week / lock.
+2. **Required distance:** `required {enabled, km, per, onMissed, perMissingKm}` – at least `km` per hour / day / week
+   (calendar, lock timezone; the first, partial period is not checked). At the end of a full period with less, `onMissed`
+   applies – once, or with `perMissingKm` time consequences scaled by the missing kilometres (rounded up). `per: lock`
+   blocks unlocking until the distance is done. (Until 2026-12-01: "every N days" from the lock start – converted to per
+   day / week with the km scaled; "only the first period" → per lock.)
 3. **Forbidden:** `forbidden {enabled, graceMinutes (0–60), repeatEveryMinutes (5–1440), onDetected (with "when"),
-   allowedWindows, allowanceKmPerDay?}` – when the mode is detected outside the allowed time windows and beyond the daily
+   allowedWindows, allowance?: {km, per}}` – when the mode is detected outside the allowed time windows and beyond the
    allowance (if set):
    - with a grace period, the wearer is warned first (push, high priority: "🚗 Vehicle detected – get off within 5 min,
      otherwise: …"), the first penalty applies after the grace period if the mode lasts;
@@ -284,7 +289,7 @@ while open, cleared afterwards. 8. Waypoints per reveal mode, re-push after a fi
 
 ### F26 – Surprise zones
 
-Zone role `surprise` (exclusive, like `forbidden`), rule `rules.surprise {enabled, showPossible}`, per zone
+Zone role `surprise` (combines with `required` / `reward`, not with `forbidden`), rule `rules.surprise {enabled, showPossible}`, per zone
 `surprise {visits: once | repeat, cooldownMinutes, outcomes[≤10]}`; outcome `{id, label, weight, onEnter, hold: none | stay |
 keyholder, holdMinutes, onReleased, onEarlyLeave}`.
 
@@ -315,19 +320,20 @@ keyholder, holdMinutes, onReleased, onEarlyLeave}`.
 - **Mission:** `leadMinutes` to get there; an accepted check-in or background location inside the zone between issue and
   deadline → `onSuccess`. After the deadline + grace (5 min with tracking, else 1 min – late deliveries of fixes taken in
   time) → `onFail` (counts as penalty). Optional reminder `warnBeforeMinutes` before the end.
-- **Decline:** the wearer may decline `declinesPerDay` missions per day (lock timezone) without penalty; the keyholder is told.
-- **Goals** (`goals {perDay, perWeek, perSession: {min?, max?}, onShortfall, wearerCanRequest}`, added 2026-11-30):
-  lower / upper limits of **accomplished** missions per day, per week (Monday–Sunday) and per lock (lock timezone).
-  - A day / week that ends below its minimum → `onShortfall` once per missing mission (wake-up at local midnight /
-    Monday 00:00). The lock's first, partial day and week are not checked.
-  - The minimum per lock **blocks unlocking** (`reasonsPreventingUnlocking`) until it is reached.
-  - A maximum reached → no random missions and no wearer requests for the rest of that day / week / lock; missions the
-    keyholder sends and dares (penalties) still come.
-  - `wearerCanRequest` (default on): while a minimum is open and no maximum is reached, the wearer may ask for a
+- **Decline:** the wearer may decline `declines {count, per}` missions (default 1 per day; 0 = never) without penalty;
+  the keyholder is told.
+- **Goals** (`goals {atLeast?: {count, per}, atMost?: {count, per}, onShortfall, wearerCanRequest}` – two rows, each
+  with its own unit hour / day / week / lock; added 2026-11-30, unified 2026-12-01): limits of **accomplished** missions.
+  - A period of the "at least" row that ends below it → `onShortfall` once per missing mission (wake-up at the period
+    end). The lock's first, partial period is not checked.
+  - "At least … per lock" **blocks unlocking** (`reasonsPreventingUnlocking`) until it is reached.
+  - "At most" reached → no random missions and no wearer requests for the rest of that period; missions the keyholder
+    sends and dares (penalties) still come.
+  - `wearerCanRequest` (default on): while the minimum is open and the maximum not reached, the wearer may ask for a
     mission now (action `request` – a random target, ignores the active hours).
-  - Validation: min ≤ max; a daily minimum × 7 ≤ the weekly maximum, a daily maximum × 7 ≥ the weekly minimum; a minimum
-    needs random missions, requests or the keyholder. State `mission.goals {day, dayDone, dayFull, week, weekDone,
-    weekFull}`; the lock total is `succeeded`. Implementation: `mission-goals.ts`. The mission card shows the progress.
+  - Validation: the rows must fit together (e.g. at least 2 per day needs at most ≥ 14 per week); a minimum needs
+    random missions, requests or the keyholder. State `mission.goals {done: ISO[], key, full}`; the lock total is
+    `succeeded`. Implementation: `mission-goals.ts`. The mission card shows the progress.
 - **Notifications:** wearer – mission (high), reminder (high), result; keyholder switch `mission`.
 - **UI:** Missions tab; mission card with countdown, decline / cancel / send, target highlighted on the map; lock-page
   action shows "Mission: be at … by …" with a badge. Demo: *Random mission now*.
@@ -602,10 +608,16 @@ lock's scenarios.
 > self-locks and on locks with a keyholder. F31, F32, F34 and F35 need background tracking (validated; "OwnTracks
 > first" of F28 applies).
 
-### F27 addition – toys never run in a vehicle (implemented)
+### F27 addition – toys in a vehicle (implemented; changed 2026-12-01)
 
-Always on, not switchable (also for passengers). Mode detection of F5 then runs whenever background tracking is on,
-independent of the travel rules. While the mode is `vehicle`:
+> Changed 2026-12-01: the keyholder confirms on the Toys tab **"the wearer never drives a car or rides a bike while toys
+> are connected"** (`rules.toy.wearerNeverDrives`). It is required to save with toy control on (⚠ on the tab, Save
+> disabled; `checkSave` → 400 `toy_never_drives`); with it **all toy effects also run in a vehicle** (as a passenger:
+> bus, train, car). The pause below only applies to settings without the confirmation (older settings). The wearer's
+> toy safety notes say so (version 3).
+
+Mode detection of F5 runs whenever background tracking is on, independent of the travel rules. Without the confirmation,
+while the mode is `vehicle`:
 
 | Toy action | Behaviour |
 |---|---|
@@ -614,9 +626,9 @@ independent of the travel rules. While the mode is `vehicle`:
 | One-off toy consequences | skipped and logged ("🎮 skipped – in a vehicle") |
 | The wearer's own toy test | still possible |
 
-The safety notes say "toys never run in a vehicle"; the limit (detection needs a stretch over 15 km/h) is named in the
-guide. Implementation: `motionNeeded` (travel rules, or toy control with background tracking), `inVehicle`; one-off toy
-consequences are skipped in `apply`, the desired effects are empty in `syncToyEffects`.
+Implementation: `motionNeeded` (travel rules, or toy control with background tracking), `toysPausedInVehicle` (in a
+vehicle and not confirmed); one-off toy consequences are skipped in `apply`, the desired effects are empty in
+`syncToyEffects`.
 
 ### F29 – Sealed rules (implemented)
 
@@ -642,18 +654,28 @@ cannot be removed during the lock. 3. Peeking applies its cost once per peek and
 
 ### F30 – Random teasing sessions (toys) (implemented)
 
-`rules.toy.tease {enabled, everyMinutes, maxPerDay, activeHours {start, end}, excludeZoneIds, minMinutes, maxMinutes,
-target, intensity {min, max}, style: "random" | "build" | "denial", warnMinutes (0 = none)}` – defaults: every 180 min
-(± 50 %), at most 4 per day, 09:00–21:00, 5–15 min, style random, no warning.
+`rules.toy.tease {enabled, atLeast?: {count, per}, atMost?: {count, per}, activeHours {start, end}, excludeZoneIds,
+minMinutes, maxMinutes, target, intensity {min, max}, style: "random" | "build" | "denial", warnMinutes (0 = none)}` –
+defaults: at least 2 and at most 4 per day, 09:00–21:00, 5–15 min, style random, no warning. (Until 2026-12-01: "on
+average every N min, at most M a day" – converted to at least / at most per day.)
 
-- At random times within the active hours (not inside excluded zones, not in a vehicle) a session starts on the target
-  toys: patterns change every minute; *build* rises to the maximum; *denial* rises and stops abruptly before the end.
+- **Planning** per period of the "at least" row (else the "at most" row): a random number between the limits (a period
+  that already started gets only its share of the active time), at random whole-minute times within the active hours
+  of the rest of the period, at least one session (+ 5 min) apart. "Per lock": day by day – the rest of the minimum
+  spread over the days until the lock's timer end (`endDate`), one a day when the end is unknown. "At most" with another
+  unit is a hard cap (a planned session over it is dropped). A session due at the very end of a period still starts.
+- A due session waits (retried every 5 min) without toys, inside an excluded zone, **while a toy punishment runs**
+  (kept-running toy consequences, the leash – punishments are more important) and – without the "never drives"
+  confirmation – in a vehicle. Forbidden zones don't matter (only a punishment running there does).
+- Patterns change every minute; *build* rises to the maximum; *denial* rises and stops abruptly before the end.
 - Optional warning push `warnMinutes` before. Only the emergency stop ends a session early (its consequence applies).
-- Kept-running effects pause during a session and resume after; the higher intensity wins otherwise (as F27).
+- A punishment that starts during a session takes over the toys; the session's time keeps running. Hot / cold (F32)
+  pauses during a session.
 - Logged in the lock history (start / end); no keyholder push per session.
-- Implementation: `tease.ts` – `evalTease` on every tick (plan, warn, start or retry after 5 min, end), `teaseEffect`
-  (what runs now; deterministic per session and minute, levels in steps of 10 %), `teaseDueTimes` (every minute during
-  a session). `desiredToyEffects` returns only the session while one runs.
+- Implementation: `tease.ts` – `planTeasing`, `evalTease` on every tick (plan, warn, start, drop over the cap or retry
+  after 5 min, end), `teaseEffect` (what runs now; deterministic per session and minute, levels in steps of 10 %),
+  `teaseDueTimes` (every minute during a session, the planned starts, the next period). `desiredToyEffects`:
+  punishments (+ hot / cold) first, else the session, else hot / cold. State `toy.tease {plan, planKey, starts, session?}`.
 
 ### F31 – Invisible leash (toys) (implemented)
 
@@ -712,7 +734,11 @@ categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
 
 - **Loading:** on the settings page, the keyholder (or self-locker) picks an area (e.g. Home + 3 km) and categories
   (park, café, supermarket, church, library, train station, viewpoint, lake shore, …) and loads the places **once** from
-  the Overpass API, from the browser. No live position is ever sent; dares draw from the stored list.
+  the Overpass API, from the browser. No live position is ever sent; dares draw from the stored list. The public Overpass
+  servers are often at capacity (502 "all query workers are busy"): `overpass.ts` retries with growing waits (2 / 4 / 8 s,
+  "busy – trying again in …"), then a second public server, then says "OpenStreetMap is busy – try again in a few
+  minutes"; a real error (e.g. 400) is not retried. The query is kept light (no regex filters – exclusions happen when
+  parsing; a small declared `maxsize`). The reachability check (F17) uses the same helper.
 - **Never offered:** schools, kindergartens, childcare, playgrounds and similar (excluded in the query and again
   locally).
 - **Use:** missions pick zones and / or map places (random, scheduled, sent by the keyholder, as a consequence – new
@@ -751,6 +777,35 @@ timeLimitMinutes?, onFail, newTargetOnFail, picture, reroll {allowed, cost}, wea
   kept). The timer end comes from Chaster's `lock.endDate` (`EvalContext.lock.endsAt`); "keyholder" on a self-lock
   starts at the timer end. `/api/keyhunt {action: start | newTarget | giveUp}`; the keyholder (not on self-locks) sees the key
   on the map. The key hunt is lock-wide (kept with scenarios).
+
+### Unified limits (2026-12-01)
+
+Every "how many / how far per time" setting uses the same form: **"at least / at most [N] per [hour · day · week ·
+lock]"** – hour, day and week by the calendar in the lock timezone (full hour, midnight, Monday 00:00), lock = the whole
+lock (`periods.ts`: `CountLimit {count, per}`, `KmLimit {km, per}`, `periodKey`, `periodBounds`, `countInPeriod`).
+
+| Where | Setting |
+|---|---|
+| 🎯 Missions | goals: at least / at most (two rows); declines without penalty |
+| 😈 Teasing | at least / at most sessions (replaces "on average every") |
+| 🏆 Reward | at most – all zones; per zone its own "at most" |
+| 🚶 Travel | at least X km (required), at most X km count (goals), allowed up to X km (forbidden vehicle) |
+
+The first, partial period of a lock is never checked against an "at least" row; "at least … per lock" blocks unlocking
+(missions, travel). Older settings load with the closest equivalent (`migrateConfig`). Frequencies ("random missions on
+average every …", scenario draws) and the hunt's random route size stay as they are.
+
+### Settings page UX (2026-12-01)
+
+- **Number fields** can be cleared and retyped ("2" → "" → "10"): every valid number is passed on while typing, the
+  range is only enforced when leaving the field; an empty required field goes back to its value (shown as
+  placeholder).
+- **Durations and distances as split boxes** – `[1] d [2] h [30] min`, `[2] km [300] m` – each box labelled, empty boxes
+  count as 0, units bigger than the field's maximum hidden (a zone radius shows only `m` … `km`). Stored values unchanged.
+- **The settings file** (export / import) is a bar at the bottom of the page (also inside Chaster), no tab.
+- **Problems outside the settings** – the disclaimer, the toys' "never drives" confirmation, unconfirmed "hard to reach"
+  places – show like setting problems: ⚠ on their tab, in "problems to fix", Save disabled.
+- **The last zone of a type** deleted or changed: its rule switches off (required: ✋ and 📡 too), with a note.
 
 ---
 

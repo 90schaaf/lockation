@@ -22,10 +22,10 @@ v1 config or state migration.
                  onOutsideDuringWindow, windowCooldownMinutes [10] },
     forbidden: { enabled, firstWarningAfterMinutes [2 | null], firstPenaltyAfterMinutes [5],
                  repeatEveryMinutes [5, ≥ 5], repeatWarningAfterMinutes [1 | null], onEnter },
-    reward:    { enabled, cooldownMinutes [180], maxPerDay [1, overall], dwellMinutes [0], onEnter },
-    travel:    { enabled, vehicleKmh [15], backOnFootMinutes [3], foot|vehicle: { goals {enabled, stepKm, dailyCapKm?, onStep},
-                 required {enabled, km, everyDays, repeat, onMissed, perMissingKm}, forbidden {enabled, graceMinutes,
-                 repeatEveryMinutes, onDetected, allowedWindows, allowanceKmPerDay?} } },
+    reward:    { enabled, cooldownMinutes [180], atMost {count, per} [1 per day, overall], dwellMinutes [0], onEnter },
+    travel:    { enabled, vehicleKmh [15], backOnFootMinutes [3], foot|vehicle: { goals {enabled, stepKm, cap? {km, per}, onStep},
+                 required {enabled, km, per ["hour" | "day" | "week" | "lock"], onMissed, perMissingKm}, forbidden {enabled,
+                 graceMinutes, repeatEveryMinutes, onDetected, allowedWindows, allowance? {km, per}} } },
     hunt:      { enabled, checkpoints: Checkpoint[], reveal ["all" | "hint" | "distance" | "map"],
                  order ["sequence" | "any"], wrongCooldownMinutes [5], timeLimitMinutes?, blockUnlockUntilComplete [false],
                  start ["auto" | "wearer" | "keyholder" | "scheduled"],
@@ -57,7 +57,7 @@ Zone = {
               onOutsideDuringWindow },                // extra on top of the rule list
   forbidden: { windows: Window[] /* [] = always */, firstWarningAfterMinutes?, firstPenaltyAfterMinutes?,
                repeatEveryMinutes?, repeatWarningAfterMinutes?, onEnter },
-  reward: { cooldownMinutes?, maxPerDay?, dwellMinutes?, onEnter },
+  reward: { cooldownMinutes?, atMost? {count, per}, dwellMinutes?, onEnter },
   actions: { onEnter, onLeave, minStayMinutes [0], cooldownMinutes [0] },
   reachabilityAck?: { reasons: string[], at }
 }

@@ -105,14 +105,14 @@ the endings that fit the trigger:
 In the demo, the casino plays a wave that keeps running until you leave – 10 % stronger at every second penalty – on top
 of the punishment pulse.
 
-## Never in a vehicle
+## Vehicles {#vehicles}
 
-With background tracking, Lockation knows when the wearer is in a vehicle (faster than 15 km/h – car, bus, train, bike)
-and **toys never run then** – always, also for passengers:
+On the **🎮 Toys** tab the keyholder confirms: **"The wearer never drives a car or rides a bike while toys are
+connected."** Saving with toy control on needs it (the tab shows ⚠ until then). With it, toys – punishments, teasing,
+the leash, hot / cold – also run while the wearer travels **as a passenger** (bus, train, car).
 
-- effects that keep running (and the leash / hot-cold guides) **pause** and continue when on foot or standing again;
-- one-off toy actions (e.g. a punishment pulse) are **skipped** and logged ("🎮 Skipped (in a vehicle)");
-- a "stop" always goes through, and the wearer's own toy test stays possible.
+Settings from before 2026-12-01 without the confirmation keep the old safety net: with background tracking Lockation
+notices a vehicle (faster than 15 km/h) and then pauses effects that keep running, skips one-off toy actions (logged
+"🎮 Skipped (in a vehicle)") and lets a "stop" always through. The detection needs a stretch above 15 km/h.
 
-The detection needs a stretch above 15 km/h – in the very first moments of a drive a toy can still be running.
-
+**Never drive, cycle or operate machinery while toys are connected.**

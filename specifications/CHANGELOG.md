@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-01 (settings UX and unified limits)
+
+- **Number fields** can be cleared and retyped; durations and distances as split boxes (d / h / min, km / m).
+- **Settings file** (export / import) as a bar at the bottom of the settings page instead of a tab.
+- **Unified limits:** "at least / at most N per hour · day · week · lock" for mission goals (two rows), mission
+  declines, teasing (replaces "on average every"), rewards (overall + per zone) and travel (required km, goal cap,
+  vehicle allowance – "every N days" gone; per lock blocks unlocking). Older settings convert.
+- **Teasing:** planned per period at random times within the active hours; punishments come first; forbidden zones no
+  longer matter.
+- **Toys in vehicles:** a "the wearer never drives or cycles" confirmation on the Toys tab (required with toy control);
+  with it all toy effects also run as a passenger. Toy safety notes version 3.
+- **OpenStreetMap:** a busy Overpass server (502) is retried with growing waits, then a second server; lighter query.
+- **Zones:** several types per zone (forbidden only with required, at non-overlapping times); the last zone of a type
+  switches its rule off.
+- **⚠ on the tab** for the disclaimer, the toy confirmation and unconfirmed "hard to reach" places; Save disabled.
+
 ## 2026-12-01 (required zones redesign)
 
 - **Required zones (F2):** two clearly separate kinds of rules. ✋ **Manual check-ins** – only taps count, never
