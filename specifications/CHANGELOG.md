@@ -9,7 +9,9 @@
 - Log only: starts empty with a placeholder.
 - Geo dares: places by tapping the map or by a fast name search (Photon); loading whole categories stays optional.
 - Map: the selected zone has its size handle ◇ and 🗑 on its line, at every zoom (tapping a zone or its ● selects).
-- Missions tab map: zones hidden (optionally shown, not editable); dare places move, resize (own radius) and delete.
+- Missions tab map: zones hidden (optionally shown – resizable and deletable, not movable); dare places move, resize
+  (own radius) and delete.
+- Links to the user guide work on the local dev server too (they open the published guide there).
 - Durations: placeholder `d hh:mm`.
 - Missions: the geo-dare places are listed under the target zones ("Targets – zones and places"); loading whole
   categories from OpenStreetMap (Overpass) removed.

@@ -736,7 +736,8 @@ categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
   browser, no live position ever sent:
   1. **Tap the map** – on the Missions tab (geo dares on) the map shows the dare places; a tap or an address found adds
      an own place (`category: custom`, renamable). Places are moved, resized (own `radiusM` 20–300 m, else the shared
-     arrival radius) and deleted on the map like zones; the zones are hidden there (optionally shown, not editable).
+     arrival radius) and deleted on the map like zones; the zones are hidden there (optionally shown: resizable and deletable, not
+     movable).
   2. **Search by name / word** around a zone (Photon, `photon.komoot.io` – OpenStreetMap data, fast; it matches names,
      so it can't list "all cafés"): results without streets, stops, utilities (`isDarePlace`) and the usual exclusions,
      within the radius, nearest first; added one by one or all.

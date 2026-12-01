@@ -143,7 +143,7 @@ export function LeafletMap(props: LeafletMapProps) {
         placeEdges.current.push(() => trash!.setLatLng(edgeHandlePoint(map.current, circle.getLatLng(), circle.getRadius(), c.resizable ? PAIR_DY_PX : 0)));
       }
       let edge: L.Marker | undefined;
-      if (c.draggable && c.resizable) {
+      if (c.resizable) {
         // ◇ on the east edge: drag it to change the radius (shown live). On a circle that is small on screen it sits a bit
         // further out – the radius then changes by how far it is dragged.
         const up = c.deletable ? -PAIR_DY_PX : 0;

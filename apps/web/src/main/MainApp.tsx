@@ -2,6 +2,7 @@ import type { CheckinPurpose, CheckinRecord, Fix, SessionView, HuntAction } from
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { LeafletMap, ZONE_COLORS, type MapCircle, type MapPoint } from '../components/LeafletMap.js';
 import { ApiError, type Backend } from '../lib/backend.js';
+import { docLink } from '../lib/docs.js';
 import { GeoError, geolocationGranted, getFix, watchFix } from '../lib/geolocation.js';
 import { clockTime, formatCountdown, useNow } from '../lib/time-ui.js';
 import { isEmbedded } from '../lib/hash.js';
@@ -478,7 +479,7 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
           {view.rules.length === 0 && <p class="muted">No GPS rules are enabled.</p>}
           <p class="small muted" data-testid="rules-disclaimer" style={{ margin: 0 }}>
             Lockation is beta software and GPS can be wrong. Your safety comes first – never follow a rule into danger. Use at your own risk, see the{' '}
-            <a href="../guide/disclaimer.html" target="_blank" rel="noopener">disclaimer</a>.
+            <a href={docLink('guide/disclaimer.html')} target="_blank" rel="noopener">disclaimer</a>.
           </p>
           {view.rules.map((r) => (
             <div key={r.rule}>
@@ -542,8 +543,8 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
         </div>
 
         <footer class="small muted">
-          Lockation beta – use at your own risk · <a href="../guide/" target="_blank" rel="noopener">User guide</a> ·{' '}
-          <a href="../guide/disclaimer.html" target="_blank" rel="noopener">Disclaimer</a>
+          Lockation beta – use at your own risk · <a href={docLink('guide/')} target="_blank" rel="noopener">User guide</a> ·{' '}
+          <a href={docLink('guide/disclaimer.html')} target="_blank" rel="noopener">Disclaimer</a>
         </footer>
       </div>
     </>

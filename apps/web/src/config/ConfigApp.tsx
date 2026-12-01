@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { LeafletMap, ZONE_COLORS, type MapCircle } from '../components/LeafletMap.js';
 import { ApiError, type Backend, type CommandInfo } from '../lib/backend.js';
+import { docLink } from '../lib/docs.js';
 import { MockBackend } from '../lib/mock-backend.js';
 import { ConfigBridge } from '../lib/config-bridge.js';
 import { isEmbedded } from '../lib/hash.js';
@@ -226,7 +227,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     ? R.mission.mapPlaces.places.map((p) => ({ id: `place:${p.id}`, lat: p.lat, lng: p.lng, radiusM: p.radiusM ?? R.mission.mapPlaces.radiusM, color: ZONE_COLORS.hunt, label: `🗺️ ${p.name}`, draggable: true, resizable: `place:${p.id}` === selected, deletable: `place:${p.id}` === selected, minRadiusM: 20, maxRadiusM: 300, selected: `place:${p.id}` === selected }))
     : [];
   // on the Missions tab the zones are hidden – optionally shown, but not editable there
-  const shownCircles: MapCircle[] = placePick ? [...(showZones ? circles.map((c) => ({ ...c, draggable: false, resizable: false, selected: false, dashed: true })) : []), ...placeCircles] : circles;
+  const shownCircles: MapCircle[] = placePick ? [...(showZones ? circles.map((c) => ({ ...c, draggable: false, dashed: true })) : []), ...placeCircles] : circles;
   const accepted = disclaimerAccepted(config);
   const tabIssues = issuesForTab(issues, tab, config);
   const placesFull = placesLimitReached(config);
@@ -394,7 +395,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
               }}
             />
             <span>
-              I have read the <a href="../guide/disclaimer.html" target="_blank" rel="noopener">disclaimer</a> and use Lockation at my own risk.
+              I have read the <a href={docLink('guide/disclaimer.html')} target="_blank" rel="noopener">disclaimer</a> and use Lockation at my own risk.
               Lockation is beta software without any warranty; safety always comes first.
             </span>
           </label>
@@ -421,7 +422,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
           {placePick && (
             <label class="check small" data-testid="show-zones">
               <input type="checkbox" checked={showZones} onChange={(e) => setShowZones(checked(e))} />
-              Show the zones too (they are edited on the 🗺️ Zones tab)
+              Show the zones too (tap one to resize or delete it; other settings on the 🗺️ Zones tab)
             </label>
           )}
           <p class="small muted" style={{ margin: 0 }}>
@@ -488,8 +489,8 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       {embedded && !backend.demo && issues.length > 0 && <IssueSummary count={issueCount} onGo={setTab} />}
       <SettingsFileBar config={config} edit={edit} />
       <footer class="small muted">
-        <a href="../guide/configuration.html" target="_blank" rel="noopener">How to configure Lockation</a> ·{' '}
-        <a href="../guide/disclaimer.html" target="_blank" rel="noopener">Disclaimer</a> · Beta – use at your own risk
+        <a href={docLink('guide/configuration.html')} target="_blank" rel="noopener">How to configure Lockation</a> ·{' '}
+        <a href={docLink('guide/disclaimer.html')} target="_blank" rel="noopener">Disclaimer</a> · Beta – use at your own risk
       </footer>
     </div>
     </IssuesContext.Provider>
