@@ -21,7 +21,7 @@ import { countByTab, issueLabel, issuesForTab, IssuesContext } from './issues.js
 import { checked, IssueSummary, newId, placesFull as placesLimitReached, TABS, val, zoneColor, type Tab, type TabProps } from './shared.js';
 import { useReachability, type PlaceRef, type ReachCheck } from './useReachability.js';
 import { AntiCheatTab } from './tabs/AntiCheatTab.js';
-import { FileTab } from './tabs/FileTab.js';
+import { SettingsFileBar } from './tabs/FileTab.js';
 import { ForbiddenTab } from './tabs/ForbiddenTab.js';
 import { MissionsTab } from './tabs/MissionsTab.js';
 import { SurpriseTab } from './tabs/SurpriseTab.js';
@@ -58,7 +58,6 @@ const TAB_COMPONENTS: Record<Tab, (p: TabProps) => preact.JSX.Element> = {
   notify: NotificationsTab,
   anticheat: AntiCheatTab,
   privacy: PrivacyTab,
-  file: FileTab,
   scenarios: ScenariosTab,
   escalation: EscalationTab,
   keyhunt: KeyHuntTab,
@@ -411,6 +410,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       )}
       {embedded && !backend.demo && saveMsg && <p class="small">{saveMsg}</p>}
       {embedded && !backend.demo && issues.length > 0 && <IssueSummary count={issueCount} onGo={setTab} />}
+      <SettingsFileBar config={config} edit={edit} />
       <footer class="small muted">
         <a href="../guide/configuration.html" target="_blank" rel="noopener">How to configure Lockation</a> ·{' '}
         <a href="../guide/disclaimer.html" target="_blank" rel="noopener">Disclaimer</a> · Beta – use at your own risk

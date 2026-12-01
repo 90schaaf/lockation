@@ -69,7 +69,6 @@ describe('config page tabs', () => {
       ['Notifications', /Keyholder – notify me about/],
       ['Anti-cheat', /Browser GPS can be faked/],
       ['Privacy', /Zones only – store which zones/],
-      ['Import / Export', /Settings file/],
     ];
     for (const [label, text] of expected) {
       await openTab(label);

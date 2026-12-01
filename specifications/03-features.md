@@ -866,7 +866,7 @@ AC: 1. The hash token (URI-encoded JSON) is parsed. 2. Role-specific rendering. 
 
 ### F11 – Configuration page
 
-- Tabs: Zones, Required, Forbidden, Reward, Travel, Hunt, Tracking, Notifications, Anti-cheat, Privacy, Import / Export.
+- Tabs: Zones, Required, Forbidden, Reward, Travel, Hunt, Tracking, Notifications, Anti-cheat, Privacy; the settings file (export / import) is a bar at the bottom of the page, also inside Chaster.
   Leaflet map (OSM) with address search (Nominatim), click to add, drag, radius slider; role badges and colours; 🕑 badge for
   zones with windows; per-zone expandable editors in the rule tabs; consequence list editor with `when` where lists repeat.
 - **Inline validation:** the shared zod schema runs live; each issue is shown next to its field (and the tab is marked),

@@ -24,7 +24,6 @@ export const TABS: { id: Tab; label: string }[] = [
   { id: 'notify', label: '🔔 Notifications' },
   { id: 'anticheat', label: '🛡️ Anti-cheat' },
   { id: 'privacy', label: '🔒 Privacy' },
-  { id: 'file', label: '💾 Import / Export' },
 ];
 
 export type Edit = (fn: (d: LockationConfig) => void) => void;

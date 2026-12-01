@@ -157,3 +157,4 @@ details.zone-details[open] > summary { margin-bottom: 8px; }
 .split-input .split-part { display: inline-flex; align-items: center; gap: 3px; margin: 0; }
 .split-input input.num { width: 4.2em; text-align: right; }
 .split-input .unit { font-size: 0.85em; color: var(--muted, inherit); }
+.settings-file-bar { border-top: 1px solid var(--border, rgba(127,127,127,.3)); padding-top: 8px; margin-top: 4px; }
