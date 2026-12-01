@@ -1,4 +1,4 @@
-import { BODY_PARTS, ConsequenceSchema, MAX_WINDOWS, PLANNED_EXTENSIONS, TOY_SHAPES, TOY_TYPE_IDS, TOY_TYPES, WEEKDAYS, type Consequence, type TimeWindow, type ToyConsequence, type ToyKeepUntil, type ToyType, type Weekday, type When } from '@lockation/core';
+import { BODY_PARTS, ConsequenceSchema, MAX_WINDOWS, PLANNED_EXTENSIONS, TOY_SHAPES, TOY_TYPE_IDS, TOY_TYPES, WEEKDAYS, type Consequence, type TimeWindow, type ToyConsequence, type ToyKeepUntil, type LimitPeriod, type ToyType, type Weekday, type When } from '@lockation/core';
 import { useState } from 'preact/hooks';
 import type { CommandInfo } from '../lib/backend.js';
 import { useFieldIssues } from './issues.js';
@@ -586,3 +586,62 @@ function ToyFields({ c, onChange, keepOptions }: { c: ToyConsequence; onChange: 
   );
 }
 
+
+const PERIOD_OPTIONS: { value: LimitPeriod; label: string }[] = [
+  { value: 'hour', label: 'per hour' },
+  { value: 'day', label: 'per day' },
+  { value: 'week', label: 'per week' },
+  { value: 'lock', label: 'per lock' },
+];
+
+/**
+ * "[N] per [hour · day · week · lock]" – a count limit (`{count, per}`) or a distance (`{km, per}`, km / m boxes). Empty
+ * = no limit when `optional`.
+ */
+export function LimitField<K extends 'count' | 'km'>(props: {
+  label: string;
+  kind: K;
+  value: ({ per: LimitPeriod } & Record<K, number>) | undefined;
+  onChange: (v: ({ per: LimitPeriod } & Record<K, number>) | undefined) => void;
+  optional?: boolean;
+  min?: number;
+  max?: number;
+  defaultPer?: LimitPeriod;
+  /** Units offered (default all). */
+  periods?: LimitPeriod[];
+  path?: string;
+  hint?: string;
+}) {
+  const errors = useFieldIssues(props.path);
+  const per = props.value?.per ?? props.defaultPer ?? 'day';
+  const n = props.value?.[props.kind] as number | undefined;
+  const set = (v: number | undefined, p: LimitPeriod) => {
+    if (v === undefined) {
+      if (props.optional) props.onChange(undefined);
+      return;
+    }
+    props.onChange({ per: p, [props.kind]: v } as { per: LimitPeriod } & Record<K, number>);
+  };
+  const options = PERIOD_OPTIONS.filter((o) => !props.periods || props.periods.includes(o.value));
+  return (
+    <label class={errors.length ? 'field invalid' : 'field'}>
+      {props.label}
+      <span class="row nowrap" data-testid="limit-field">
+        {props.kind === 'km' ? (
+          <SplitInput label={props.label} units={DISTANCE_UNITS.km} value={n} min={props.min} max={props.max} optional={props.optional} onChange={(v) => set(v, per)} />
+        ) : (
+          <NumInput value={n} min={props.min} max={props.max} optional={props.optional} aria-label={props.label} onChange={(v) => set(v === undefined ? undefined : Math.round(v), per)} />
+        )}
+        <select aria-label={`${props.label} – unit`} value={per} onChange={(e) => set(n ?? (props.optional ? undefined : props.min ?? 1), (e.target as HTMLSelectElement).value as LimitPeriod)}>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </span>
+      {props.hint && <span class="small muted">{props.hint}</span>}
+      <FieldErrors messages={errors} />
+    </label>
+  );
+}

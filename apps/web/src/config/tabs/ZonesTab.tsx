@@ -132,7 +132,7 @@ function LeashEditor({ zone: z, i, edit }: { zone: Zone; i: number; edit: Edit }
       <div class="stack">
         <label class="check">
           <input type="checkbox" checked={L.enabled} onChange={(e) => set((l) => { l.enabled = checked(e); })} />
-          <span>Leash to this zone – outside it, the wearer's toy runs, stronger the farther away (never in a vehicle).</span>
+          <span>Leash to this zone – outside it, the wearer's toy runs, stronger the farther away.</span>
         </label>
         {L.enabled && (
           <>

@@ -1,5 +1,5 @@
 import type { LockationConfig } from '@lockation/core';
-import { ConsequenceEditor, NumberField } from '../editors.js';
+import { ConsequenceEditor, LimitField, NumberField } from '../editors.js';
 import { checked, Section, type Edit, type TabProps } from '../shared.js';
 import { ToyTargetFields } from '../ToyTargetFields.js';
 
@@ -25,6 +25,15 @@ export function ToysTab({ config, edit, commands }: TabProps) {
         </li>
       </ul>
       <ConsequenceEditor label="Emergency stop" value={T.onEmergencyStop} commands={commands} onChange={(v) => edit((d) => { d.rules.toy.onEmergencyStop = v; })} />
+      <div class={`card stack${T.wearerNeverDrives ? '' : ' notice'}`} style={{ padding: '10px 12px' }} data-testid="toy-never-drives">
+        <label class="check" style={{ alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={T.wearerNeverDrives} data-testid="toy-never-drives-check" onChange={(e) => edit((d) => { d.rules.toy.wearerNeverDrives = checked(e); })} />
+          <span>
+            <strong>The wearer never drives a car or rides a bike while toys are connected.</strong> Toys – punishments, teasing, leash, hot / cold – then also run
+            while the wearer travels as a passenger (bus, train, car). Required to save with toy control on.
+          </span>
+        </label>
+      </div>
       <p class="small muted" style={{ margin: 0 }}>
         A <strong>▶ Play</strong> action can <strong>keep running</strong> until the situation ends – e.g. until the wearer leaves the zone (entering), is back in the zone
         (leaving), is released (surprise hold), or for a number of minutes. Intensity changes on it stick, so "+10 % at every penalty" gets stronger over time. It ends
@@ -47,16 +56,17 @@ function TeaseSettings({ config, edit }: { config: LockationConfig; edit: Edit }
       <label class="check">
         <input type="checkbox" checked={T.enabled} onChange={(e) => set((t) => { t.enabled = checked(e); })} />
         <span>
-          <strong>😈 Random teasing</strong> – at random times a toy session starts by itself (never in a vehicle, not inside the zones you exclude). Only the emergency stop
+          <strong>😈 Random teasing</strong> – at random times a toy session starts by itself (not inside the zones you exclude, not while a toy punishment runs – punishments come first). Only the emergency stop
           ends it early. Effects that keep running pause meanwhile.
         </span>
       </label>
       {T.enabled && (
         <>
-          <div class="row">
-            <NumberField label="On average every" suffix="± 50 %" duration="min" min={15} value={T.everyMinutes} path="rules.toy.tease.everyMinutes" onChange={(v) => set((t) => { t.everyMinutes = v ?? 180; })} />
-            <NumberField label="At most per day" min={1} max={50} value={T.maxPerDay} path="rules.toy.tease.maxPerDay" onChange={(v) => set((t) => { t.maxPerDay = v ?? 4; })} />
+          <div class="grid2">
+            <LimitField kind="count" label="At least" optional min={1} max={500} value={T.atLeast} path="rules.toy.tease.atLeast" onChange={(v) => set((t) => { t.atLeast = v; })} />
+            <LimitField kind="count" label="At most" optional min={1} max={500} value={T.atMost} path="rules.toy.tease.atMost" onChange={(v) => set((t) => { t.atMost = v; })} />
           </div>
+          <p class="small muted" style={{ margin: 0 }}>Sessions come at random times within the active hours – at least / at most this many (empty = no limit).</p>
           <div class="row nowrap">
             <span class="small">Active hours</span>
             <input type="time" aria-label="active from" value={T.activeHours.start} onInput={(e) => set((t) => { t.activeHours.start = (e.target as HTMLInputElement).value; })} />

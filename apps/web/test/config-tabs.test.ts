@@ -240,7 +240,7 @@ describe('toys in the demo (F27)', () => {
     expect(v0.rules.find((r) => r.rule === 'toy')).toBeDefined();
     const toys = [{ id: 'vibe', name: 'Bullet', type: 'vibrator', bodyPart: 'genitals' }];
     await expect(b.toyConnect({ webhookId: 'DEMOHOOK', toys, disclaimerVersion: 1 })).rejects.toThrow(/safety notes/);
-    const v1 = await b.toyConnect({ webhookId: 'DEMOHOOK', toys, disclaimerVersion: 2 });
+    const v1 = await b.toyConnect({ webhookId: 'DEMOHOOK', toys, disclaimerVersion: 3 });
     expect(v1.toys).toMatchObject({ connected: true, verified: false });
     expect(JSON.stringify(v1)).not.toContain('DEMOHOOK');
     const fetchSpy: string[] = [];

@@ -64,7 +64,7 @@ export function ToyGuideEditor({ value: g, onChange, path }: { value: ToyGuide; 
           </select>
         </label>
       </div>
-      <p class="small muted" style={{ margin: 0 }}>Updates with every location (background tracking recommended); paused in a vehicle.</p>
+      <p class="small muted" style={{ margin: 0 }}>Updates with every location (background tracking recommended).</p>
     </div>
   );
 }

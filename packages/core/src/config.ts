@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { ConsequenceListSchema, type Consequence } from './consequences.js';
 import { TOY_SHAPES, ToyTargetSchema } from './toys.js';
+import { CountLimitSchema, KmLimitSchema } from './periods.js';
 
 export const CONFIG_VERSION = 2;
 export const MIN_RADIUS_M = 20;
@@ -97,7 +98,8 @@ const ZoneForbiddenSchema = z
 const ZoneRewardSchema = z
   .object({
     cooldownMinutes: minutes(10_080).optional(),
-    maxPerDay: z.number().int().min(1).max(100).optional(),
+    /** At most N rewards in this zone per period (unset = only the rule's overall limit). */
+    atMost: CountLimitSchema(1, 1000).optional(),
     dwellMinutes: minutes(1440).optional(),
     onEnter: ConsequenceListSchema,
   })
@@ -240,8 +242,8 @@ const RewardRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
     cooldownMinutes: minutes(10_080).default(180),
-    /** Overall cap per day across all reward zones (zones may have their own, lower caps). */
-    maxPerDay: z.number().int().min(1).max(100).default(1),
+    /** Overall cap across all reward zones per period (zones may have their own, lower caps). */
+    atMost: CountLimitSchema(1, 1000).default({ count: 1, per: 'day' }),
     /** Minutes of continuous presence required before the reward (0 = immediately). */
     dwellMinutes: minutes(1440).default(0),
     onEnter: ConsequenceListSchema,
@@ -274,17 +276,17 @@ const TravelModeRuleSchema = z
       .object({
         enabled: z.boolean().default(false),
         stepKm: z.number().min(0.1).max(1000).default(1),
-        dailyCapKm: z.number().min(0.1).max(10_000).optional(),
+        /** At most this distance per period counts towards the goals (unset = no limit). */
+        cap: KmLimitSchema.optional(),
         onStep: ConsequenceListSchema,
       })
       .default({}),
-    /** At least `km` in this mode per period of `everyDays` × 24 h from the lock start (`repeat: false` = first period only). */
+    /** At least `km` in this mode per hour / day / week (calendar; the first, partial period is not checked) or per lock (blocks unlocking). */
     required: z
       .object({
         enabled: z.boolean().default(false),
         km: z.number().min(0.1).max(10_000).default(5),
-        everyDays: z.number().int().min(1).max(365).default(1),
-        repeat: z.boolean().default(true),
+        per: z.enum(['hour', 'day', 'week', 'lock']).default('day'),
         onMissed: ConsequenceListSchema,
         /** Time consequences scaled by the missing kilometres (rounded up). */
         perMissingKm: z.boolean().default(false),
@@ -298,7 +300,8 @@ const TravelModeRuleSchema = z
         repeatEveryMinutes: z.number().int().min(5).max(1440).default(15),
         onDetected: ConsequenceListSchema,
         allowedWindows: z.array(WindowSchema).max(MAX_WINDOWS).default([]),
-        allowanceKmPerDay: z.number().min(0.1).max(10_000).optional(),
+        /** Allowed up to this distance per period (unset = never allowed). */
+        allowance: KmLimitSchema.optional(),
       })
       .default({}),
   })
@@ -396,9 +399,6 @@ export type CoordinatePrivacy = 'zone_only' | 'exact';
  * F25 – surprise missions: "be at zone X within N minutes". Targets are never forbidden zones. Random missions come on
  * average every `everyMinutes` (±50 %) and only within the active hours; the keyholder can also send one by hand.
  */
-/** A lower and / or upper limit (empty = none). */
-const GoalLimitSchema = (top: number) => z.object({ min: z.number().int().min(1).max(top).optional(), max: z.number().int().min(1).max(top).optional() }).default({});
-
 export const MissionRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
@@ -417,8 +417,8 @@ export const MissionRuleSchema = z
     /** Zones closer than this to the last known position are not picked for random missions. */
     minDistanceM: z.number().int().min(0).max(100_000).default(300),
     keyholderCanSend: z.boolean().default(true),
-    /** Missions the wearer may decline per day without penalty ("can't right now"). */
-    declinesPerDay: z.number().int().min(0).max(10).default(1),
+    /** Missions the wearer may decline without penalty ("can't right now"), per period (0 = never). */
+    declines: CountLimitSchema(0, 100).default({ count: 1, per: 'day' }),
     /** Reminder before the mission ends (0 = none). */
     warnBeforeMinutes: z.number().int().min(0).max(120).default(10),
     onSuccess: ConsequenceListSchema,
@@ -459,9 +459,10 @@ export const MissionRuleSchema = z
     /** Lower / upper limits of accomplished missions per day, week (Mon–Sun) and lock (see mission-goals.ts). */
     goals: z
       .object({
-        perDay: GoalLimitSchema(50),
-        perWeek: GoalLimitSchema(300),
-        perSession: GoalLimitSchema(1000),
+        /** At least N accomplished missions per period ("per lock" blocks unlocking until reached). */
+        atLeast: CountLimitSchema(1, 1000).optional(),
+        /** At most N per period: then no more random missions / requests. */
+        atMost: CountLimitSchema(1, 1000).optional(),
         /** A day / week ends below its minimum: applied once per missing mission. */
         onShortfall: ConsequenceListSchema,
         /** While a minimum is not reached, the wearer may ask for a mission now. */
@@ -476,9 +477,9 @@ export const MissionRuleSchema = z
 const TeaseSchema = z
   .object({
     enabled: z.boolean().default(false),
-    /** On average every … minutes (± 50 %). */
-    everyMinutes: z.number().int().min(15).max(10_080).default(180),
-    maxPerDay: z.number().int().min(1).max(50).default(4),
+    /** At least / at most N sessions per period – spread at random times within the active hours. */
+    atLeast: CountLimitSchema(1, 500).optional(),
+    atMost: CountLimitSchema(1, 500).optional(),
     activeHours: z.object({ start: hhmm, end: hhmm }).default({ start: '09:00', end: '21:00' }),
     /** No session while the wearer is inside one of these zones (e.g. work). */
     excludeZoneIds: z.array(z.string()).max(MAX_PLACES).default([]),
@@ -491,7 +492,7 @@ const TeaseSchema = z
     /** Push to the wearer … minutes before (0 = no warning). */
     warnMinutes: z.number().int().min(0).max(60).default(0),
   })
-  .default({});
+  .default({ atLeast: { count: 2, per: 'day' }, atMost: { count: 4, per: 'day' } });
 
 export const ToyRuleSchema = z
   .object({
@@ -499,6 +500,11 @@ export const ToyRuleSchema = z
     /** Applied when the wearer disconnects the toys (emergency stop). Optional (empty = free). */
     onEmergencyStop: ConsequenceListSchema,
     tease: TeaseSchema,
+    /**
+     * Confirmed: "the wearer never drives or cycles while toys are connected" – then toys also run in a vehicle (bus,
+     * train, as a passenger). Needed to save with toy control on; without it toys pause in a vehicle.
+     */
+    wearerNeverDrives: z.boolean().default(false),
   })
   .default({});
 
@@ -795,6 +801,8 @@ export const LockationConfigSchema = z
       if (cfg.keyHunt.enabled && cfg.keyHunt.reveal === 'toy' && cfg.keyHunt.toyGuide.startM <= cfg.keyHunt.toyGuide.maxM) issue(['keyHunt', 'toyGuide', 'startM'], 'the start must be farther than the maximum');
       if (te.enabled && te.minMinutes > te.maxMinutes) issue(['rules', 'toy', 'tease', 'maxMinutes'], 'the longest session must not be shorter than the shortest');
       if (te.enabled && te.intensity.min > te.intensity.max) issue(['rules', 'toy', 'tease', 'intensity', 'max'], 'the maximum intensity must not be below the minimum');
+      if (te.enabled && !te.atLeast && !te.atMost) issue(['rules', 'toy', 'tease', 'atMost'], 'set how many sessions (at least and / or at most)');
+      if (te.enabled) limitPairIssue(te.atLeast, te.atMost, ['rules', 'toy', 'tease', 'atMost'], issue);
       // "Keep running until leaving / back / released" needs background tracking to notice where the wearer is.
       if (!cfg.tracking.enabled) {
         walkToyConsequences(cfg, [], (c, path) => {
@@ -813,13 +821,8 @@ export const LockationConfigSchema = z
       if (!M.random.enabled && !M.keyholderCanSend) issue(['rules', 'mission', 'random', 'enabled'], 'enable random missions or let the keyholder send missions');
       if (M.warnBeforeMinutes >= M.leadMinutes) issue(['rules', 'mission', 'warnBeforeMinutes'], 'the reminder must come before the mission ends');
       const G = M.goals;
-      for (const k of ['perDay', 'perWeek', 'perSession'] as const) {
-        const l = G[k];
-        if (l.min !== undefined && l.max !== undefined && l.min > l.max) issue(['rules', 'mission', 'goals', k, 'min'], 'the minimum cannot be larger than the maximum');
-      }
-      if (G.perDay.min !== undefined && G.perWeek.max !== undefined && G.perDay.min * 7 > G.perWeek.max) issue(['rules', 'mission', 'goals', 'perWeek', 'max'], `at least ${G.perDay.min} per day needs at least ${G.perDay.min * 7} per week`);
-      if (G.perDay.max !== undefined && G.perWeek.min !== undefined && G.perDay.max * 7 < G.perWeek.min) issue(['rules', 'mission', 'goals', 'perWeek', 'min'], `at most ${G.perDay.max} per day allows only ${G.perDay.max * 7} per week`);
-      const anyMin = G.perDay.min !== undefined || G.perWeek.min !== undefined || G.perSession.min !== undefined;
+      limitPairIssue(G.atLeast, G.atMost, ['rules', 'mission', 'goals', 'atMost'], issue);
+      const anyMin = !!G.atLeast;
       if (anyMin && !M.random.enabled && !G.wearerCanRequest && !M.keyholderCanSend) issue(['rules', 'mission', 'goals', 'wearerCanRequest'], 'a minimum needs a way to get missions: random missions, wearer requests or the keyholder');
     }
     const rnd = R.hunt.random;
@@ -900,6 +903,92 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
  * - without the two switches: ✋ is on if the global rule was on or a zone has an own rule, 📡 if a zone has windows.
  */
 export function migrateConfig(raw: unknown): unknown {
+  return migrateLimits(migrateRequired(raw));
+}
+
+/**
+ * Settings saved before the unified limits (2026-12-01) load with the closest equivalent: "… per day" values become
+ * "at most / at least N per day"; travel "every N days" becomes per day / week (km scaled) and "first period only"
+ * becomes per lock; teasing "on average every N min, at most M a day" becomes at least / at most per day.
+ */
+function migrateLimits(raw: unknown): unknown {
+  if (!isObj(raw)) return raw;
+  const json = JSON.stringify(raw);
+  if (!/"(maxPerDay|declinesPerDay|perDay|perWeek|perSession|everyDays|dailyCapKm|allowanceKmPerDay)"/.test(json) && !/"tease":\{[^}]*"everyMinutes"/.test(json)) return raw;
+  const out = JSON.parse(json) as Record<string, any>;
+  const day = (n: number) => ({ count: n, per: 'day' });
+  const R = isObj(out.rules) ? out.rules : undefined;
+  // reward
+  if (R && isObj(R.reward) && 'maxPerDay' in R.reward) {
+    R.reward.atMost ??= day(Number(R.reward.maxPerDay));
+    delete R.reward.maxPerDay;
+  }
+  for (const z of Array.isArray(out.zones) ? out.zones : []) {
+    if (isObj(z) && isObj(z.reward) && 'maxPerDay' in z.reward) {
+      if (typeof z.reward.maxPerDay === 'number') z.reward.atMost ??= day(z.reward.maxPerDay);
+      delete z.reward.maxPerDay;
+    }
+  }
+  // missions
+  const M = R && isObj(R.mission) ? R.mission : undefined;
+  if (M && 'declinesPerDay' in M) {
+    M.declines ??= day(Number(M.declinesPerDay));
+    delete M.declinesPerDay;
+  }
+  const G = M && isObj(M.goals) ? M.goals : undefined;
+  if (G && ('perDay' in G || 'perWeek' in G || 'perSession' in G)) {
+    const rows: [string, string][] = [['perDay', 'day'], ['perWeek', 'week'], ['perSession', 'lock']];
+    const pick = (k: 'min' | 'max') => {
+      for (const [key, per] of rows) if (isObj(G[key]) && typeof G[key][k] === 'number') return { count: G[key][k], per };
+      return undefined;
+    };
+    const min = pick('min');
+    const max = pick('max');
+    if (min) G.atLeast ??= min;
+    if (max) G.atMost ??= max;
+    for (const [key] of rows) delete G[key];
+  }
+  // teasing
+  const T = R && isObj(R.toy) && isObj(R.toy.tease) ? R.toy.tease : undefined;
+  if (T && ('everyMinutes' in T || 'maxPerDay' in T)) {
+    const a = isObj(T.activeHours) ? T.activeHours : { start: '09:00', end: '21:00' };
+    const [sh, sm] = String(a.start).split(':').map(Number);
+    const [eh, em] = String(a.end).split(':').map(Number);
+    const active = ((eh! * 60 + em! - (sh! * 60 + sm!) + 1440) % 1440) || 1440;
+    const maxPerDay = typeof T.maxPerDay === 'number' ? T.maxPerDay : 4;
+    const every = typeof T.everyMinutes === 'number' ? T.everyMinutes : 180;
+    if (!('atMost' in T)) T.atMost = day(maxPerDay);
+    if (!('atLeast' in T)) T.atLeast = day(Math.max(1, Math.min(maxPerDay, Math.round(active / every))));
+    delete T.everyMinutes;
+    delete T.maxPerDay;
+  }
+  // travel
+  const TR = R && isObj(R.travel) ? R.travel : undefined;
+  for (const m of ['foot', 'vehicle']) {
+    const t = TR && isObj(TR[m]) ? TR[m] : undefined;
+    if (!t) continue;
+    if (isObj(t.goals) && 'dailyCapKm' in t.goals) {
+      if (typeof t.goals.dailyCapKm === 'number') t.goals.cap ??= { km: t.goals.dailyCapKm, per: 'day' };
+      delete t.goals.dailyCapKm;
+    }
+    if (isObj(t.required) && ('everyDays' in t.required || 'repeat' in t.required)) {
+      const n = typeof t.required.everyDays === 'number' ? t.required.everyDays : 1;
+      const km = typeof t.required.km === 'number' ? t.required.km : 5;
+      if (t.required.repeat === false) t.required.per = 'lock';
+      else if (n >= 7) Object.assign(t.required, { per: 'week', km: Math.max(0.1, Math.round(((km * 7) / n) * 10) / 10) });
+      else Object.assign(t.required, { per: 'day', km: Math.max(0.1, Math.round((km / n) * 10) / 10) });
+      delete t.required.everyDays;
+      delete t.required.repeat;
+    }
+    if (isObj(t.forbidden) && 'allowanceKmPerDay' in t.forbidden) {
+      if (typeof t.forbidden.allowanceKmPerDay === 'number') t.forbidden.allowance ??= { km: t.forbidden.allowanceKmPerDay, per: 'day' };
+      delete t.forbidden.allowanceKmPerDay;
+    }
+  }
+  return out;
+}
+
+function migrateRequired(raw: unknown): unknown {
   if (!isObj(raw)) return raw;
   const rules = isObj(raw.rules) ? raw.rules : undefined;
   const req = rules && isObj(rules.required) ? rules.required : undefined;
@@ -961,6 +1050,28 @@ export function enabledRules(cfg: LockationConfig): string[] {
 // ---------- helpers used by engine, view and UI ----------
 
 /** Background locations count as required check-ins (whenever tracking is on). */
+/** How many smaller periods fit into a bigger one (hour → day 24, day → week 7, …); undefined with "lock". */
+const PERIOD_HOURS: Record<string, number | undefined> = { hour: 1, day: 24, week: 168, lock: undefined };
+
+/** "At least" and "at most" must fit together (e.g. at least 2 per day vs. at most 10 per week). */
+export function limitPairIssue(
+  min: { count: number; per: string } | undefined,
+  max: { count: number; per: string } | undefined,
+  path: (string | number)[],
+  issue: (path: (string | number)[], message: string) => void,
+) {
+  if (!min || !max) return;
+  const a = PERIOD_HOURS[min.per];
+  const b = PERIOD_HOURS[max.per];
+  if (min.per === max.per) {
+    if (min.count > max.count) issue(path, 'the maximum cannot be smaller than the minimum');
+    return;
+  }
+  if (a === undefined || b === undefined) return;
+  if (a < b && min.count * (b / a) > max.count) issue(path, `at least ${min.count} per ${min.per} needs at most ${min.count * (b / a)} or more per ${max.per}`);
+  if (a > b && max.count * (a / b) < min.count) issue(path, `at most ${max.count} per ${max.per} allows only ${max.count * (a / b)} per ${min.per}`);
+}
+
 /** ✋ Manual check-ins are on. */
 export function manualCheckinsOn(cfg: Pick<LockationConfig, 'rules'>): boolean {
   return cfg.rules.required.enabled && cfg.rules.required.manual;

@@ -6,22 +6,24 @@ import type { MockBackend } from '../lib/mock-backend.js';
 import { clockTime, formatCountdown, useNow } from '../lib/time-ui.js';
 
 type Goals = NonNullable<NonNullable<SessionView['mission']>['goals']>;
-const SCOPE_LABEL = { day: 'today', week: 'this week', session: 'this lock' } as const;
+const THIS = { hour: 'this hour', day: 'today', week: 'this week', lock: 'this lock' } as const;
 
-/** Mission goals: "Today 1 / at least 2 · This week 3 (max 10)". */
+/** Mission goals: "today: 1 (at least 2) · this week: 3 (at most 10)". */
 function GoalLine({ goals }: { goals: Goals }) {
-  const parts = (['day', 'week', 'session'] as const).flatMap((k) => {
-    const g = goals[k];
-    if (!g) return [];
-    const lim = g.min !== undefined && g.max !== undefined ? `${g.min}–${g.max}` : g.min !== undefined ? `at least ${g.min}` : `at most ${g.max}`;
-    const bad = g.min !== undefined && g.done < g.min;
-    return [<span key={k} class={bad ? 'warn-text' : undefined}>{SCOPE_LABEL[k]}: <strong>{g.done}</strong> ({lim})</span>];
-  });
+  const rows = [
+    ...(goals.atLeast ? [{ k: 'min', g: goals.atLeast, lim: `at least ${goals.atLeast.count}`, bad: goals.atLeast.done < goals.atLeast.count }] : []),
+    ...(goals.atMost ? [{ k: 'max', g: goals.atMost, lim: `at most ${goals.atMost.count}`, bad: false }] : []),
+  ];
+  const parts = rows.map((r) => (
+    <span key={r.k} class={r.bad ? 'warn-text' : undefined}>
+      {THIS[r.g.per]}: <strong>{r.g.done}</strong> ({r.lim})
+    </span>
+  ));
   return (
     <p class="small" style={{ margin: 0 }} data-testid="mission-goals-line">
       🎯 Accomplished{' '}
       {parts.flatMap((p, i) => (i ? [' · ', p] : [p]))}
-      {goals.capped ? ` – the maximum ${SCOPE_LABEL[goals.capped]} is reached, no more random missions.` : ''}
+      {goals.capped && goals.atMost ? ` – the maximum ${THIS[goals.atMost.per]} is reached, no more random missions.` : ''}
     </p>
   );
 }

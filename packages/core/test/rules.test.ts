@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateTick, adjustForQuietHours, MAX_MISSED_PER_TICK } from '../src/index.js';
+import { computeMetadata, evaluateTick, adjustForQuietHours, MAX_MISSED_PER_TICK } from '../src/index.js';
 import { BAR, GYM, HOME, Sim, T0, cfg, minutes, north, types, zones, slot0 } from './helpers.js';
 
 const addHour = { type: 'add_time' as const, seconds: 3600 };
@@ -213,15 +213,29 @@ describe('F5 travel: on foot and by vehicle', () => {
     expect(sim.state.travel.foot.totalKm).toBe(0);
   });
 
-  it('AC5 required distance: missed once per period, scaled per missing km', () => {
-    const config = travelCfg({ foot: { required: { enabled: true, km: 3, everyDays: 1, onMissed: [addHour], perMissingKm: true } } });
+  it('AC5 required distance per calendar day: the first, partial day is not checked; missed → scaled per missing km', () => {
+    const config = travelCfg({ foot: { required: { enabled: true, km: 3, per: 'day', onMissed: [addHour], perMissingKm: true } } });
+    const sim = new Sim(config);
+    sim.track(HOME, sec(0)); // Mon 12:00 – a partial day
+    expect(sim.tick(sec(12 * 3600 + 60)).consequences).toEqual([]); // Tue 00:01: Monday is not checked
+    sim.track(HOME, sec(12 * 3600 + 120));
+    move(sim, HOME, 12 * 3600 + 120, 1200, 5, 60); // 1.2 km on Tuesday
+    const r = sim.tick(sec(36 * 3600 + 60)); // Wed 00:01
+    expect(r.consequences.map((c) => c.consequence)).toEqual([{ type: 'add_time', seconds: 2 * 3600 }]); // 1.8 km missing → 2
+    expect(sim.tick(sec(36 * 3600 + 120)).consequences).toEqual([]);
+    expect(sim.state.travel.foot.day).toMatchObject({ km: 0, full: true });
+  });
+
+  it('AC5b per lock: unlocking is blocked until the distance is done; old "every N days" settings convert', () => {
+    const config = travelCfg({ foot: { required: { enabled: true, km: 1, per: 'lock', onMissed: [addHour] } } });
     const sim = new Sim(config);
     sim.track(HOME, sec(0));
-    move(sim, HOME, 0, 1200, 5, 60); // 1.2 km
-    const r = sim.tick(minutes(T0, 24 * 60 + 1));
-    expect(r.consequences.map((c) => c.consequence)).toEqual([{ type: 'add_time', seconds: 2 * 3600 }]); // 1.8 km missing → 2
-    expect(sim.tick(minutes(T0, 24 * 60 + 2)).consequences).toEqual([]);
-    expect(sim.state.travel.foot.period).toMatchObject({ index: 1, km: 0 });
+    expect(computeMetadata(config, sim.state, sec(10)).reasonsPreventingUnlocking).toEqual(['1.0 more km on foot required (at least 1 km per lock).']);
+    move(sim, HOME, 0, 1200, 5, 60);
+    expect(computeMetadata(config, sim.state, sec(2000)).reasonsPreventingUnlocking).toEqual([]);
+    const old = travelCfg({ foot: { required: { enabled: true, km: 14, everyDays: 7 } }, vehicle: { required: { enabled: true, km: 6, everyDays: 3 } } });
+    expect(old.rules.travel.foot.required).toMatchObject({ km: 14, per: 'week' });
+    expect(old.rules.travel.vehicle.required).toMatchObject({ km: 2, per: 'day' });
   });
 
   it('AC6 forbidden vehicle: warning first (grace), then penalties while it lasts; allowed windows', () => {

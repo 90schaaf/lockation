@@ -7,6 +7,8 @@ const time = (iso: string | undefined, tz: string) =>
   iso ? new Date(iso).toLocaleString(undefined, { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
 /** F5 – travel on the lock page: the detected mode and, per mode, goals, required distance and a forbidden-vehicle warning. */
+const PER = { hour: 'per hour', day: 'per day', week: 'per week', lock: 'per lock' } as const;
+
 export function TravelCard({ view }: { view: SessionView }) {
   const T = view.travel!;
   return (
@@ -18,7 +20,7 @@ export function TravelCard({ view }: { view: SessionView }) {
         <div class="stack" key={m.mode} style={{ gap: '4px' }}>
           <strong>{TITLE[m.mode]}</strong>
           <span class="small muted">
-            total {m.totalKm.toFixed(2)} km · today {m.kmToday.toFixed(2)} km{m.goal?.dailyCapKm ? ` (counts up to ${m.goal.dailyCapKm} km)` : ''}
+            total {m.totalKm.toFixed(2)} km · today {m.kmToday.toFixed(2)} km{m.goal?.cap ? ` (counts up to ${m.goal.cap.km} km ${PER[m.goal.cap.per]})` : ''}
           </span>
           {m.goal && (
             <>
@@ -28,9 +30,7 @@ export function TravelCard({ view }: { view: SessionView }) {
           )}
           {m.required && (
             <span class={`small ${m.required.done || m.required.doneKm >= m.required.km ? '' : 'warn-text'}`} data-testid={`travel-required-${m.mode}`}>
-              {m.required.done
-                ? `Required distance: done (only the first period).`
-                : `Required: ${m.required.doneKm.toFixed(2)} of ${m.required.km} km${m.required.doneKm >= m.required.km ? ' ✓' : ''} – period ends ${time(m.required.periodEnd, view.timezone)}`}
+              {`Required ${PER[m.required.per]}: ${m.required.doneKm.toFixed(2)} of ${m.required.km} km${m.required.done ? ' ✓' : ''}${m.required.periodEnd ? ` – ${m.required.per === 'hour' ? 'hour' : m.required.per} ends ${time(m.required.periodEnd, view.timezone)}` : m.required.done ? '' : ' – unlocking is blocked until then'}`}
             </span>
           )}
           {m.forbidden?.active && (

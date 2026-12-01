@@ -1,42 +1,32 @@
 import { fmtMinutes, missionTargets } from '@lockation/core';
-import { ConsequenceEditor, NumberField } from '../editors.js';
+import { ConsequenceEditor, LimitField, NumberField } from '../editors.js';
 import { checked, Section, type TabProps } from '../shared.js';
 import { ToyGuideEditor } from '../ToyTargetFields.js';
 import { MapPlacesEditor } from '../MapPlacesEditor.js';
 
-type Scope = 'perDay' | 'perWeek' | 'perSession';
-const SCOPES: { key: Scope; label: string; top: number }[] = [
-  { key: 'perDay', label: 'Per day', top: 50 },
-  { key: 'perWeek', label: 'Per week (Mon–Sun)', top: 300 },
-  { key: 'perSession', label: 'Per lock', top: 1000 },
-];
-
-/** Mission goals: lower / upper limits of accomplished missions per day, week and lock. */
+/** Mission goals: "at least N per [unit]" and "at most N per [unit]" accomplished missions. */
 function MissionGoalsEditor({ config, edit, commands }: Pick<TabProps, 'config' | 'edit' | 'commands'>) {
   const G = config.rules.mission.goals;
-  const anyMin = SCOPES.some((s) => G[s.key].min !== undefined);
   return (
     <div class="stack" data-testid="mission-goals">
       <h3>How many missions</h3>
       <p class="small muted" style={{ margin: 0 }}>Accomplished missions only. Empty = no limit.</p>
-      {SCOPES.map((s) => (
-        <div key={s.key} class="grid2">
-          <NumberField path={`rules.mission.goals.${s.key}.min`} label={`${s.label} – at least`} optional min={1} max={s.top} value={G[s.key].min} onChange={(v) => edit((d) => { d.rules.mission.goals[s.key].min = v; })} />
-          <NumberField path={`rules.mission.goals.${s.key}.max`} label="at most" optional min={1} max={s.top} value={G[s.key].max} onChange={(v) => edit((d) => { d.rules.mission.goals[s.key].max = v; })} />
-        </div>
-      ))}
-      {(G.perDay.min !== undefined || G.perWeek.min !== undefined) && (
-        <ConsequenceEditor label="Per missing mission when a day / week ends below its minimum" value={G.onShortfall} commands={commands} onChange={(v) => edit((d) => { d.rules.mission.goals.onShortfall = v; })} />
+      <div class="grid2">
+        <LimitField kind="count" path="rules.mission.goals.atLeast" label="At least" optional min={1} max={1000} value={G.atLeast} onChange={(v) => edit((d) => { d.rules.mission.goals.atLeast = v; })} />
+        <LimitField kind="count" path="rules.mission.goals.atMost" label="At most" optional min={1} max={1000} value={G.atMost} onChange={(v) => edit((d) => { d.rules.mission.goals.atMost = v; })} />
+      </div>
+      {G.atLeast && G.atLeast.per !== 'lock' && (
+        <ConsequenceEditor label={`Per missing mission when a ${G.atLeast.per} ends below the minimum`} value={G.onShortfall} commands={commands} onChange={(v) => edit((d) => { d.rules.mission.goals.onShortfall = v; })} />
       )}
-      {anyMin && (
+      {G.atLeast && (
         <label class="check">
           <input type="checkbox" checked={G.wearerCanRequest} onChange={(e) => edit((d) => { d.rules.mission.goals.wearerCanRequest = checked(e); })} />
-          While a minimum is not reached, the wearer can ask for a mission ("🎯 Give me a mission")
+          While the minimum is not reached, the wearer can ask for a mission ("🎯 Give me a mission")
         </label>
       )}
       <p class="small muted" style={{ margin: 0 }}>
-        The first (partial) day and week of the lock are not checked. A minimum per lock blocks unlocking until it is reached. A maximum stops random missions and
-        requests for the rest of that day / week / lock – missions the keyholder sends and dares still come.
+        The first (partial) hour / day / week of the lock is not checked. "At least … per lock" blocks unlocking until it is reached. The maximum stops random
+        missions and requests for the rest of that period – missions the keyholder sends and dares still come.
       </p>
     </div>
   );
@@ -85,7 +75,7 @@ export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
       <div class="grid2">
         <NumberField path="rules.mission.leadMinutes" label="Time to get there" duration="min" min={5} max={720} value={M.leadMinutes} onChange={(v) => edit((d) => { d.rules.mission.leadMinutes = v ?? 45; })} />
         <NumberField path="rules.mission.warnBeforeMinutes" label="Reminder before the end" suffix="0 = none" duration="min" min={0} max={120} value={M.warnBeforeMinutes} onChange={(v) => edit((d) => { d.rules.mission.warnBeforeMinutes = v ?? 0; })} />
-        <NumberField path="rules.mission.declinesPerDay" label="Declines per day without penalty" suffix="0 = never" min={0} max={10} value={M.declinesPerDay} hint={`"Can't right now" – the keyholder is told.`} onChange={(v) => edit((d) => { d.rules.mission.declinesPerDay = v ?? 0; })} />
+        <LimitField kind="count" path="rules.mission.declines" label="Declines without penalty" min={0} max={100} value={M.declines} hint={`"Can't right now" – the keyholder is told. 0 = never.`} onChange={(v) => v && edit((d) => { d.rules.mission.declines = v; })} />
       </div>
       <div class="card stack" style={{ padding: '10px 12px' }}>
         <label class="check">

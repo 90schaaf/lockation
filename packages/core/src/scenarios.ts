@@ -266,7 +266,7 @@ export function switchScenario(
     presence: Object.fromEntries(Object.entries(prev.presence).filter(([id]) => zoneIds.has(id))),
     tracking: { ...prev.tracking, nextHeartbeat: fresh.tracking.nextHeartbeat ?? prev.tracking.nextHeartbeat },
     toy: { ...prev.toy, kept: {} },
-    travel: { ...fresh.travel, day: prev.travel.day, motion: prev.travel.motion, foot: { ...fresh.travel.foot, totalKm: prev.travel.foot.totalKm }, vehicle: { ...fresh.travel.vehicle, totalKm: prev.travel.vehicle.totalKm } },
+    travel: { ...fresh.travel, motion: prev.travel.motion, foot: { ...fresh.travel.foot, totalKm: prev.travel.foot.totalKm }, vehicle: { ...fresh.travel.vehicle, totalKm: prev.travel.vehicle.totalKm } },
     nextLiveVerification: prev.nextLiveVerification,
     rulesChanged: prev.rulesChanged,
     freezeUntil: prev.freezeUntil,

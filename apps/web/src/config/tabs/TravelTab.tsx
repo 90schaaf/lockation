@@ -1,5 +1,5 @@
 import { fmtMinutes, type LockationConfig, type TravelMode } from '@lockation/core';
-import { ConsequenceEditor, NumberField, WindowsEditor } from '../editors.js';
+import { ConsequenceEditor, LimitField, NumberField, WindowsEditor } from '../editors.js';
 import { checked, Section, type TabProps } from '../shared.js';
 
 const MODES: { mode: TravelMode; title: string; on: string }[] = [
@@ -57,7 +57,7 @@ function ModeCard({ config, mode, title, on, edit, commands }: { config: Lockati
         <div class="stack">
           <div class="grid2">
             <NumberField path={`${p}.goals.stepKm`} label="Every" distance="km" min={0.1} value={R.goals.stepKm} hint="Leftover distance carries over. Time consequences are multiplied by the number of goals reached at once." onChange={(v) => set((r) => { r.goals.stepKm = v ?? 1; })} />
-            <NumberField path={`${p}.goals.dailyCapKm`} label="At most per day" suffix="empty = no limit" distance="km" optional min={0.1} value={R.goals.dailyCapKm} onChange={(v) => set((r) => { r.goals.dailyCapKm = v; })} />
+            <LimitField kind="km" path={`${p}.goals.cap`} label="At most counts" optional min={0.1} max={10_000} value={R.goals.cap} hint="Empty = no limit." onChange={(v) => set((r) => { r.goals.cap = v; })} />
           </div>
           <ConsequenceEditor label={`For every ${R.goals.stepKm} km ${on}`} value={R.goals.onStep} commands={commands} onChange={(v) => set((r) => { r.goals.onStep = v; })} />
         </div>
@@ -70,15 +70,7 @@ function ModeCard({ config, mode, title, on, edit, commands }: { config: Lockati
       {R.required.enabled && (
         <div class="stack">
           <div class="grid2">
-            <NumberField path={`${p}.required.km`} label="At least" distance="km" min={0.1} value={R.required.km} onChange={(v) => set((r) => { r.required.km = v ?? 5; })} />
-            <NumberField path={`${p}.required.everyDays`} label="Period" suffix={R.required.everyDays === 1 ? 'day (24 h from the lock start)' : 'days'} min={1} max={365} value={R.required.everyDays} onChange={(v) => set((r) => { r.required.everyDays = v ?? 1; })} />
-            <label class="field">
-              Repeat
-              <select value={R.required.repeat ? 'repeat' : 'once'} onChange={(e) => set((r) => { r.required.repeat = (e.target as HTMLSelectElement).value === 'repeat'; })}>
-                <option value="repeat">every period</option>
-                <option value="once">only once – within the first period</option>
-              </select>
-            </label>
+            <LimitField kind="km" path={`${p}.required`} label="At least" min={0.1} max={10_000} value={{ km: R.required.km, per: R.required.per }} hint={R.required.per === 'lock' ? 'Unlocking is blocked until it is reached.' : 'Hour / day / week by the calendar; the first, partial one is not checked.'} onChange={(v) => v && set((r) => { r.required.km = v.km; r.required.per = v.per; })} />
           </div>
           <label class="check">
             <input type="checkbox" checked={R.required.perMissingKm} onChange={(e) => set((r) => { r.required.perMissingKm = checked(e); })} />
@@ -100,7 +92,7 @@ function ModeCard({ config, mode, title, on, edit, commands }: { config: Lockati
               <div class="grid2">
                 <NumberField path={`${p}.forbidden.graceMinutes`} label="Warning first, penalty after" suffix="0 = at once" duration="min" min={0} max={60} value={R.forbidden.graceMinutes} hint="The wearer gets a push and can get off – also against a misdetection." onChange={(v) => set((r) => { r.forbidden.graceMinutes = v ?? 0; })} />
                 <NumberField path={`${p}.forbidden.repeatEveryMinutes`} label="Again every" suffix="while it lasts" duration="min" min={5} max={1440} value={R.forbidden.repeatEveryMinutes} hint={`≈ ${fmtMinutes(R.forbidden.repeatEveryMinutes)}`} onChange={(v) => set((r) => { r.forbidden.repeatEveryMinutes = v ?? 15; })} />
-                <NumberField path={`${p}.forbidden.allowanceKmPerDay`} label="Allowed per day" suffix="empty = none" distance="km" optional min={0.1} value={R.forbidden.allowanceKmPerDay} onChange={(v) => set((r) => { r.forbidden.allowanceKmPerDay = v; })} />
+                <LimitField kind="km" path={`${p}.forbidden.allowance`} label="Allowed up to" optional min={0.1} max={10_000} value={R.forbidden.allowance} hint="Empty = none." onChange={(v) => set((r) => { r.forbidden.allowance = v; })} />
               </div>
               <span class="small">Allowed at these times (e.g. the commute) – none = never allowed:</span>
               <WindowsEditor value={R.forbidden.allowedWindows} onChange={(v) => set((r) => { r.forbidden.allowedWindows = v; })} addLabel="Add allowed time" />

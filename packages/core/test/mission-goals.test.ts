@@ -20,15 +20,20 @@ describe('mission goals', () => {
   it('validates: minimum ≤ maximum, day vs week, a way to get missions', () => {
     const base = { version: 2, timezone: 'Europe/Zurich', zones: [zones.home, zones.gym] };
     const ok = (goals: Record<string, unknown>, extra: Record<string, unknown> = {}) => parseConfig({ ...base, rules: { mission: { enabled: true, goals, ...extra } } }).ok;
-    expect(ok({ perDay: { min: 1, max: 3 }, perSession: { min: 5 } })).toBe(true);
-    expect(ok({ perDay: { min: 3, max: 2 } })).toBe(false);
-    expect(ok({ perDay: { min: 2 }, perWeek: { max: 10 } })).toBe(false); // 2 × 7 > 10
-    expect(ok({ perDay: { max: 1 }, perWeek: { min: 8 } })).toBe(false); // 1 × 7 < 8
-    expect(ok({ perSession: { min: 2 }, wearerCanRequest: false }, { random: { enabled: false }, keyholderCanSend: false })).toBe(false);
+    const L = (count: number, per: string) => ({ count, per });
+    expect(ok({ atLeast: L(1, 'day'), atMost: L(3, 'day') })).toBe(true);
+    expect(ok({ atLeast: L(3, 'day'), atMost: L(2, 'day') })).toBe(false);
+    expect(ok({ atLeast: L(2, 'day'), atMost: L(10, 'week') })).toBe(false); // 2 × 7 > 10
+    expect(ok({ atLeast: L(8, 'week'), atMost: L(1, 'day') })).toBe(false); // 1 × 7 < 8
+    expect(ok({ atLeast: L(1, 'hour'), atMost: L(30, 'day') })).toBe(true); // 24 ≤ 30
+    expect(ok({ atLeast: L(2, 'lock') }, { random: { enabled: false }, keyholderCanSend: false, goals: { atLeast: L(2, 'lock'), wearerCanRequest: false } })).toBe(false);
+    // older settings: the rows per day / week / lock become one "at least" and one "at most" row
+    const old = parseConfig({ ...base, rules: { mission: { enabled: true, goals: { perDay: { max: 1 }, perWeek: { min: 3 } } } } });
+    expect(old.ok && old.config.rules.mission.goals).toMatchObject({ atLeast: L(3, 'week'), atMost: L(1, 'day') });
   });
 
   it('a day below its minimum: the penalty per missing mission (not on the first, partial day)', () => {
-    const c = gcfg({ perDay: { min: 2 }, onShortfall: [{ type: 'add_time', seconds: 3600 }] });
+    const c = gcfg({ atLeast: { count: 2, per: 'day' }, onShortfall: [{ type: 'add_time', seconds: 3600 }] });
     const s = new Sim(c);
     s.tick(T0); // day 1 (partial)
     expect(s.tick(minutes(T0, DAY)).consequences).toEqual([]); // day 1 is not checked
@@ -37,11 +42,11 @@ describe('mission goals', () => {
     s.state = r.state;
     s.checkin(GYM, minutes(T0, DAY + 90));
     expect(s.state.mission.succeeded).toBe(1);
-    expect(missionGoalStatus(c, s.state, minutes(T0, DAY + 90)).day).toEqual({ done: 1, min: 2 });
+    expect(missionGoalStatus(c, s.state, minutes(T0, DAY + 90)).atLeast).toEqual({ count: 2, per: 'day', done: 1 });
     const end = s.tick(minutes(T0, 2 * DAY));
     expect(end.consequences.map((x) => x.consequence)).toEqual([{ type: 'add_time', seconds: 3600 }]);
     expect(end.events.join(' ')).toContain('1 of at least 2 missions');
-    expect(missionGoalStatus(c, s.state, minutes(T0, 2 * DAY)).day).toEqual({ done: 0, min: 2 });
+    expect(missionGoalStatus(c, s.state, minutes(T0, 2 * DAY)).atLeast).toEqual({ count: 2, per: 'day', done: 0 });
     // nothing at all on day 3 → 2 × penalty
     const end2 = s.tick(minutes(T0, 3 * DAY));
     expect(end2.consequences).toHaveLength(1);
@@ -49,7 +54,7 @@ describe('mission goals', () => {
   });
 
   it('the wearer asks for a mission while a minimum is open; a maximum stops requests; the minimum per lock blocks unlocking', () => {
-    const c = gcfg({ perDay: { max: 1 }, perSession: { min: 2 } });
+    const c = gcfg({ atMost: { count: 1, per: 'day' }, atLeast: { count: 2, per: 'lock' } });
     const s = new Sim(c);
     s.checkin(HOME, T0);
     expect(computeMetadata(c, s.state, T0).reasonsPreventingUnlocking).toEqual(['2 more surprise missions must be accomplished (at least 2 per lock).']);
@@ -59,7 +64,7 @@ describe('mission goals', () => {
     s.state = r.state;
     s.checkin(GYM, minutes(T0, 20));
     const st = missionGoalStatus(c, s.state, minutes(T0, 20));
-    expect(st).toMatchObject({ day: { done: 1, max: 1 }, session: { done: 1, min: 2 }, capped: 'day', needed: 1 });
+    expect(st).toMatchObject({ atMost: { count: 1, per: 'day', done: 1 }, atLeast: { count: 2, per: 'lock', done: 1 }, capped: true, needed: 1 });
     expect(() => applyMissionAction(c, s.state, { type: 'request' }, 'wearer', ctx(minutes(T0, 30)))).toThrow(MissionActionError);
     expect(computeMetadata(c, s.state, minutes(T0, 30)).reasonsPreventingUnlocking).toEqual(['1 more surprise mission must be accomplished (at least 2 per lock).']);
     // the next day: allowed again
@@ -72,7 +77,7 @@ describe('mission goals', () => {
   });
 
   it('a maximum stops random missions for the rest of the period', () => {
-    const c = gcfg({ perDay: { max: 1 } }, { random: { enabled: true, everyMinutes: 5, activeHours: { start: '00:00', end: '00:00' } } });
+    const c = gcfg({ atMost: { count: 1, per: 'day' } }, { random: { enabled: true, everyMinutes: 5, activeHours: { start: '00:00', end: '00:00' } } });
     const s = new Sim(c);
     s.checkin(HOME, T0);
     let t = T0;

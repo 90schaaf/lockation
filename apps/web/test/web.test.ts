@@ -218,7 +218,7 @@ describe('travel in the demo (F5)', () => {
     expect(v.travel?.modes[1]).toMatchObject({ forbidden: { active: false, graceMinutes: 5 } });
     const rules = v.rules.find((r) => r.rule === 'travel')!.lines.join(' ');
     expect(rules).toMatch(/Travelling by vehicle is not allowed/);
-    expect(rules).toMatch(/At least 2 km on foot every day/);
+    expect(rules).toMatch(/At least 2 km on foot per day/);
   });
 });
 
