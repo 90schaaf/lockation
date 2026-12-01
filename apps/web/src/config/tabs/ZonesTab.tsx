@@ -1,3 +1,4 @@
+import { DISTANCE_UNITS, SplitInput } from '../inputs.js';
 import { useState } from 'preact/hooks';
 import { MAX_RADIUS_M, MIN_RADIUS_M, SMALL_RADIUS_HINT_M, TOY_SHAPES, zonesWithRole, type Zone } from '@lockation/core';
 import { ConsequenceEditor, NumberField, WindowsEditor } from '../editors.js';
@@ -47,8 +48,7 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
           <li key={z.id} class={z.id === selected ? 'selected' : ''} onClick={() => setSelected(z.id)} data-testid="zone-item">
             <span class="dot" style={{ background: zoneColor(z) }} />
             <input value={z.name} maxLength={60} aria-label="zone name" onInput={(e) => edit((d) => { d.zones[i]!.name = val(e); })} />
-            <input type="number" style={{ width: '90px' }} min={MIN_RADIUS_M} max={MAX_RADIUS_M} value={z.radiusM} aria-label="radius" onInput={(e) => edit((d) => { d.zones[i]!.radiusM = Number(val(e)); })} />
-            <span class="small muted">m</span>
+            <SplitInput label="radius" units={DISTANCE_UNITS.m} min={MIN_RADIUS_M} max={MAX_RADIUS_M} value={z.radiusM} onChange={(v) => v !== undefined && edit((d) => { d.zones[i]!.radiusM = v; })} />
             <button class="link danger" aria-label="delete zone" onClick={(e) => { e.stopPropagation(); edit((d) => { d.zones.splice(i, 1); }); }}>✕</button>
             <div class="chips full" role="group" aria-label="zone role">
               {ROLE_CHIPS.map((c) => {
@@ -92,8 +92,8 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
                 <ConsequenceEditor label="When entering" toyKeep={['leave']} value={z.actions.onEnter} commands={commands} onChange={(v) => edit((d) => { d.zones[i]!.actions.onEnter = v; })} />
                 <ConsequenceEditor label="When leaving" toyKeep={['return']} value={z.actions.onLeave} commands={commands} onChange={(v) => edit((d) => { d.zones[i]!.actions.onLeave = v; })} />
                 <div class="grid2">
-                  <NumberField path={`zones.${i}.actions.minStayMinutes`} label="Leaving counts only after at least" suffix="minutes inside" min={0} value={z.actions.minStayMinutes} hint="E.g. 45 min at the gym before 'unfreeze'." onChange={(v) => edit((d) => { d.zones[i]!.actions.minStayMinutes = v ?? 0; })} />
-                  <NumberField path={`zones.${i}.actions.cooldownMinutes`} label="Cooldown" suffix="minutes" min={0} value={z.actions.cooldownMinutes} hint="Minimum time between two runs of the same action." onChange={(v) => edit((d) => { d.zones[i]!.actions.cooldownMinutes = v ?? 0; })} />
+                  <NumberField path={`zones.${i}.actions.minStayMinutes`} label="Leaving counts only after at least" suffix="inside" duration="min" min={0} value={z.actions.minStayMinutes} hint="E.g. 45 min at the gym before 'unfreeze'." onChange={(v) => edit((d) => { d.zones[i]!.actions.minStayMinutes = v ?? 0; })} />
+                  <NumberField path={`zones.${i}.actions.cooldownMinutes`} label="Cooldown" duration="min" min={0} value={z.actions.cooldownMinutes} hint="Minimum time between two runs of the same action." onChange={(v) => edit((d) => { d.zones[i]!.actions.cooldownMinutes = v ?? 0; })} />
                 </div>
               </div>
             </details>
@@ -137,8 +137,8 @@ function LeashEditor({ zone: z, i, edit }: { zone: Zone; i: number; edit: Edit }
         {L.enabled && (
           <>
             <div class="grid2">
-              <NumberField path={`zones.${i}.leash.startM`} label="Starts at" suffix="m from the edge" min={0} value={L.startM} onChange={(v) => set((l) => { l.startM = v ?? 0; })} />
-              <NumberField path={`zones.${i}.leash.maxM`} label="Maximum from" suffix="m" min={10} value={L.maxM} onChange={(v) => set((l) => { l.maxM = v ?? 2000; })} />
+              <NumberField path={`zones.${i}.leash.startM`} label="Starts at" suffix="from the edge" distance="m" min={0} value={L.startM} onChange={(v) => set((l) => { l.startM = v ?? 0; })} />
+              <NumberField path={`zones.${i}.leash.maxM`} label="Maximum from" distance="m" min={10} value={L.maxM} onChange={(v) => set((l) => { l.maxM = v ?? 2000; })} />
               <NumberField path={`zones.${i}.leash.intensity.min`} label="Intensity from" suffix="%" min={0} max={100} value={L.intensity.min} onChange={(v) => set((l) => { l.intensity.min = v ?? 0; })} />
               <NumberField path={`zones.${i}.leash.intensity.max`} label="to" suffix="%" min={0} max={100} value={L.intensity.max} onChange={(v) => set((l) => { l.intensity.max = v ?? 0; })} />
             </div>

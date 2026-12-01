@@ -9,9 +9,9 @@ export function RewardTab({ config, edit, editZone, commands, selected, setTab }
   return (
     <Section title="Reward zones" enabled={R.reward.enabled} onToggle={(v) => edit((d) => { d.rules.reward.enabled = v; })} help="Checking in at a goal location (gym, work, …) gives a reward.">
       <div class="grid2">
-        <NumberField label="Cooldown per zone (default)" suffix="minutes" min={0} value={R.reward.cooldownMinutes} onChange={(v) => edit((d) => { d.rules.reward.cooldownMinutes = v ?? 0; })} />
+        <NumberField label="Cooldown per zone (default)" duration="min" min={0} value={R.reward.cooldownMinutes} onChange={(v) => edit((d) => { d.rules.reward.cooldownMinutes = v ?? 0; })} />
         <NumberField label="Max rewards per day – all zones" min={1} value={R.reward.maxPerDay} onChange={(v) => edit((d) => { d.rules.reward.maxPerDay = v ?? 1; })} />
-        <NumberField label="Minimum stay (default)" suffix="minutes, 0 = immediately" min={0} value={R.reward.dwellMinutes} onChange={(v) => edit((d) => { d.rules.reward.dwellMinutes = v ?? 0; })} />
+        <NumberField label="Minimum stay (default)" suffix="0 = immediately" duration="min" min={0} value={R.reward.dwellMinutes} onChange={(v) => edit((d) => { d.rules.reward.dwellMinutes = v ?? 0; })} />
       </div>
       <ConsequenceEditor label="Reward (all reward zones)" toyKeep={['leave']} value={R.reward.onEnter} commands={commands} onChange={(v) => edit((d) => { d.rules.reward.onEnter = v; })} />
       <h3>Reward zones</h3>
@@ -24,9 +24,9 @@ export function RewardTab({ config, edit, editZone, commands, selected, setTab }
           </summary>
           <div class="stack">
             <div class="grid2">
-              <OverrideField label="Cooldown" suffix="minutes" min={0} value={z.reward.cooldownMinutes} inherited={R.reward.cooldownMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.reward.cooldownMinutes = v; })} />
+              <OverrideField label="Cooldown" duration="min" min={0} value={z.reward.cooldownMinutes} inherited={R.reward.cooldownMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.reward.cooldownMinutes = v; })} />
               <OverrideField label="Max per day" min={1} value={z.reward.maxPerDay} inherited={R.reward.maxPerDay} onChange={(v) => editZone(z.id, (x) => { x.reward.maxPerDay = v; })} />
-              <OverrideField label="Minimum stay" suffix="minutes" min={0} value={z.reward.dwellMinutes} inherited={R.reward.dwellMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.reward.dwellMinutes = v; })} />
+              <OverrideField label="Minimum stay" duration="min" min={0} value={z.reward.dwellMinutes} inherited={R.reward.dwellMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.reward.dwellMinutes = v; })} />
             </div>
             <ConsequenceEditor label={`Extra reward in ${z.name}`} toyKeep={['leave']} value={z.reward.onEnter} commands={commands} onChange={(v) => editZone(z.id, (x) => { x.reward.onEnter = v; })} />
           </div>

@@ -1,3 +1,4 @@
+import { NumInput } from '../config/inputs.js';
 /**
  * F27 – toy test page: the wearer sets up their toys, downloads the Lockation XToys script and tries every action
  * before a lock. Talks to XToys directly from the browser; nothing is stored on the Lockation server.
@@ -314,7 +315,7 @@ function ToyTester({ toy, disabled, onSend }: { toy: Toy; disabled: boolean; onS
         </label>
         <label class="field">
           Duration (seconds)
-          <input type="number" min={1} max={3600} value={seconds} onInput={(e) => setSeconds(Number((e.target as HTMLInputElement).value) || 1)} />
+          <NumInput min={1} max={3600} value={seconds} aria-label="seconds" onChange={(v) => v !== undefined && setSeconds(Math.max(1, Math.round(v)))} />
         </label>
       </div>
       <div class="row">

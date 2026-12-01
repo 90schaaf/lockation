@@ -2,6 +2,7 @@ import { BODY_PARTS, ConsequenceSchema, MAX_WINDOWS, PLANNED_EXTENSIONS, TOY_SHA
 import { useState } from 'preact/hooks';
 import type { CommandInfo } from '../lib/backend.js';
 import { useFieldIssues } from './issues.js';
+import { DISTANCE_UNITS, DURATION_UNITS, NumInput, SplitInput } from './inputs.js';
 
 /** Inline validation messages of one field. */
 export function FieldErrors({ messages }: { messages: string[] }) {
@@ -27,27 +28,24 @@ export function NumberField(props: {
   disabled?: boolean;
   /** Config path (e.g. "tracking.warnBeforeMinutes") – shows validation errors of this field inline. */
   path?: string;
+  /** A duration stored in minutes / hours: shown as split boxes d · h · min. */
+  duration?: 'min' | 'h';
+  /** A distance stored in metres / kilometres: shown as split boxes km · m. */
+  distance?: 'm' | 'km';
 }) {
   const errors = useFieldIssues(props.path);
+  const units = props.duration ? DURATION_UNITS[props.duration] : props.distance ? DISTANCE_UNITS[props.distance] : undefined;
   return (
-    <label class={errors.length ? "field invalid" : "field"}>
+    <label class={errors.length ? 'field invalid' : 'field'}>
       {props.label}
       {props.suffix ? ` (${props.suffix})` : ''}
-      <input
-        type="number"
-        inputMode="decimal"
-        value={props.value ?? ''}
-        min={props.min}
-        max={props.max}
-        step={props.step ?? 1}
-        disabled={props.disabled}
-        placeholder={props.placeholder ?? (props.optional ? 'off' : undefined)}
-        onInput={(e) => {
-          const raw = (e.target as HTMLInputElement).value;
-          props.onChange(raw === '' ? (props.optional ? undefined : 0) : Number(raw));
-        }}
-      />
+      {units ? (
+        <SplitInput label={props.label} units={units} value={props.value} min={props.min} max={props.max} optional={props.optional} disabled={props.disabled} onChange={props.onChange} />
+      ) : (
+        <NumInput class="" value={props.value} min={props.min} max={props.max} step={props.step} optional={props.optional} disabled={props.disabled} placeholder={props.placeholder} aria-label={props.label} onChange={props.onChange} />
+      )}
       {props.hint && <span class="small muted">{props.hint}</span>}
+      {units && props.placeholder && props.value === undefined && <span class="small muted">{props.placeholder}</span>}
       <FieldErrors messages={errors} />
     </label>
   );
@@ -64,6 +62,8 @@ export function OverrideField(props: {
   suffix?: string;
   format?: (n: number) => string;
   path?: string;
+  duration?: 'min' | 'h';
+  distance?: 'm' | 'km';
 }) {
   return (
     <NumberField
@@ -74,6 +74,8 @@ export function OverrideField(props: {
       min={props.min}
       max={props.max}
       value={props.value}
+      duration={props.duration}
+      distance={props.distance}
       placeholder={`default: ${props.format ? props.format(props.inherited) : props.inherited}`}
       onChange={props.onChange}
     />
@@ -110,22 +112,10 @@ export function NullableMinutesField(props: {
         >
           {props.inherited && <option value="inherit">Default ({props.inherited.format(props.inherited.value)})</option>}
           <option value="off">Off</option>
-          <option value="value">After … minutes</option>
+          <option value="value">After …</option>
         </select>
         {mode === 'value' && (
-          <input
-            type="number"
-            class="num"
-            inputMode="decimal"
-            aria-label={`${props.label} (minutes)`}
-            min={props.min}
-            max={props.max}
-            value={props.value ?? props.fallback}
-            onInput={(e) => {
-              const raw = (e.target as HTMLInputElement).value;
-              props.onChange(raw === '' ? props.fallback : Number(raw));
-            }}
-          />
+          <SplitInput label={props.label} units={DURATION_UNITS.min} min={props.min} max={props.max} value={props.value ?? props.fallback} onChange={(v) => props.onChange(v ?? props.fallback)} />
         )}
       </span>
       <FieldErrors messages={errors} />
@@ -320,16 +310,15 @@ export function WhenSelect({ value, onChange, noun }: { value: When | undefined;
         <option value="nth">only at the n-th {noun}</option>
       </select>
       {mode !== 'every' && (
-        <input
-          type="number"
-          class="num"
+        <NumInput
           aria-label="n"
           min={mode === 'everyNth' ? 2 : 1}
           max={1000}
           value={n}
-          onInput={(e) => {
-            const v = Math.round(Number((e.target as HTMLInputElement).value) || 0);
-            onChange(mode === 'everyNth' ? { everyNth: Math.min(1000, Math.max(2, v)) } : { nth: Math.min(1000, Math.max(1, v)) });
+          onChange={(v) => {
+            if (v === undefined) return;
+            const k = Math.round(v);
+            onChange(mode === 'everyNth' ? { everyNth: k } : { nth: k });
           }}
         />
       )}
@@ -384,7 +373,7 @@ function ConsequenceFields({ c, onChange, commands, toyKeep }: { c: Consequence;
       {c.type === 'command' && <CommandFields c={c} onChange={onChange} commands={commands} />}
       {c.type === 'dare' && (
         <div class="stack">
-          <NumberField label="Time to get there" suffix="min, empty = mission default" optional min={5} max={720} value={c.minutes} onChange={(v) => onChange({ ...c, minutes: v })} />
+          <NumberField label="Time to get there" suffix="empty = mission default" duration="min" optional min={5} max={720} value={c.minutes} onChange={(v) => onChange({ ...c, minutes: v })} />
           <span class="small muted">Sends the wearer to a random map place (or mission zone) – needs surprise missions; skipped while a mission is running.</span>
         </div>
       )}

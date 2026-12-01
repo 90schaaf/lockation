@@ -30,7 +30,7 @@ export function TravelTab({ config, edit, commands }: TabProps) {
         <summary>Advanced: detection</summary>
         <div class="grid2">
           <NumberField path="rules.travel.vehicleKmh" label="Vehicle above" suffix="km/h" min={8} max={60} value={T.vehicleKmh} hint="Faster than this = vehicle (bikes included). Very fast runners may count as vehicle." onChange={(v) => edit((d) => { d.rules.travel.vehicleKmh = v ?? 15; })} />
-          <NumberField path="rules.travel.backOnFootMinutes" label="On foot again after" suffix="minutes slow" min={1} max={30} value={T.backOnFootMinutes} hint="Bus stops, traffic jams and stations stay “vehicle” until this long slow." onChange={(v) => edit((d) => { d.rules.travel.backOnFootMinutes = v ?? 3; })} />
+          <NumberField path="rules.travel.backOnFootMinutes" label="On foot again after" suffix="slow" duration="min" min={1} max={30} value={T.backOnFootMinutes} hint="Bus stops, traffic jams and stations stay “vehicle” until this long slow." onChange={(v) => edit((d) => { d.rules.travel.backOnFootMinutes = v ?? 3; })} />
         </div>
         <p class="muted" style={{ margin: 0 }}>
           A location counts once it is at least 50 m from the last counted point (more with poor accuracy); locations worse than ±50 m and stretches after 15 min without a location
@@ -56,8 +56,8 @@ function ModeCard({ config, mode, title, on, edit, commands }: { config: Lockati
       {R.goals.enabled && (
         <div class="stack">
           <div class="grid2">
-            <NumberField path={`${p}.goals.stepKm`} label="Every" suffix="km" min={0.1} step={0.1} value={R.goals.stepKm} hint="Leftover distance carries over. Time consequences are multiplied by the number of goals reached at once." onChange={(v) => set((r) => { r.goals.stepKm = v ?? 1; })} />
-            <NumberField path={`${p}.goals.dailyCapKm`} label="At most per day" suffix="km, empty = no limit" optional min={0.1} step={0.1} value={R.goals.dailyCapKm} onChange={(v) => set((r) => { r.goals.dailyCapKm = v; })} />
+            <NumberField path={`${p}.goals.stepKm`} label="Every" distance="km" min={0.1} value={R.goals.stepKm} hint="Leftover distance carries over. Time consequences are multiplied by the number of goals reached at once." onChange={(v) => set((r) => { r.goals.stepKm = v ?? 1; })} />
+            <NumberField path={`${p}.goals.dailyCapKm`} label="At most per day" suffix="empty = no limit" distance="km" optional min={0.1} value={R.goals.dailyCapKm} onChange={(v) => set((r) => { r.goals.dailyCapKm = v; })} />
           </div>
           <ConsequenceEditor label={`For every ${R.goals.stepKm} km ${on}`} value={R.goals.onStep} commands={commands} onChange={(v) => set((r) => { r.goals.onStep = v; })} />
         </div>
@@ -70,7 +70,7 @@ function ModeCard({ config, mode, title, on, edit, commands }: { config: Lockati
       {R.required.enabled && (
         <div class="stack">
           <div class="grid2">
-            <NumberField path={`${p}.required.km`} label="At least" suffix="km" min={0.1} step={0.1} value={R.required.km} onChange={(v) => set((r) => { r.required.km = v ?? 5; })} />
+            <NumberField path={`${p}.required.km`} label="At least" distance="km" min={0.1} value={R.required.km} onChange={(v) => set((r) => { r.required.km = v ?? 5; })} />
             <NumberField path={`${p}.required.everyDays`} label="Period" suffix={R.required.everyDays === 1 ? 'day (24 h from the lock start)' : 'days'} min={1} max={365} value={R.required.everyDays} onChange={(v) => set((r) => { r.required.everyDays = v ?? 1; })} />
             <label class="field">
               Repeat
@@ -98,9 +98,9 @@ function ModeCard({ config, mode, title, on, edit, commands }: { config: Lockati
           {R.forbidden.enabled && (
             <div class="stack">
               <div class="grid2">
-                <NumberField path={`${p}.forbidden.graceMinutes`} label="Warning first, penalty after" suffix="minutes, 0 = at once" min={0} max={60} value={R.forbidden.graceMinutes} hint="The wearer gets a push and can get off – also against a misdetection." onChange={(v) => set((r) => { r.forbidden.graceMinutes = v ?? 0; })} />
-                <NumberField path={`${p}.forbidden.repeatEveryMinutes`} label="Again every" suffix="minutes while it lasts" min={5} max={1440} value={R.forbidden.repeatEveryMinutes} hint={`≈ ${fmtMinutes(R.forbidden.repeatEveryMinutes)}`} onChange={(v) => set((r) => { r.forbidden.repeatEveryMinutes = v ?? 15; })} />
-                <NumberField path={`${p}.forbidden.allowanceKmPerDay`} label="Allowed per day" suffix="km, empty = none" optional min={0.1} step={0.1} value={R.forbidden.allowanceKmPerDay} onChange={(v) => set((r) => { r.forbidden.allowanceKmPerDay = v; })} />
+                <NumberField path={`${p}.forbidden.graceMinutes`} label="Warning first, penalty after" suffix="0 = at once" duration="min" min={0} max={60} value={R.forbidden.graceMinutes} hint="The wearer gets a push and can get off – also against a misdetection." onChange={(v) => set((r) => { r.forbidden.graceMinutes = v ?? 0; })} />
+                <NumberField path={`${p}.forbidden.repeatEveryMinutes`} label="Again every" suffix="while it lasts" duration="min" min={5} max={1440} value={R.forbidden.repeatEveryMinutes} hint={`≈ ${fmtMinutes(R.forbidden.repeatEveryMinutes)}`} onChange={(v) => set((r) => { r.forbidden.repeatEveryMinutes = v ?? 15; })} />
+                <NumberField path={`${p}.forbidden.allowanceKmPerDay`} label="Allowed per day" suffix="empty = none" distance="km" optional min={0.1} value={R.forbidden.allowanceKmPerDay} onChange={(v) => set((r) => { r.forbidden.allowanceKmPerDay = v; })} />
               </div>
               <span class="small">Allowed at these times (e.g. the commute) – none = never allowed:</span>
               <WindowsEditor value={R.forbidden.allowedWindows} onChange={(v) => set((r) => { r.forbidden.allowedWindows = v; })} addLabel="Add allowed time" />

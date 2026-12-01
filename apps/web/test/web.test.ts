@@ -539,7 +539,7 @@ describe('UI smoke tests (jsdom)', () => {
     name.dispatchEvent(new Event('input', { bubbles: true }));
     (([...el.querySelectorAll('.tabs button')].find((x) => x.textContent?.includes('Forbidden'))) as HTMLButtonElement).click();
     await vi.advanceTimersByTimeAsync(100);
-    const warn = el.querySelector('input[aria-label="First warning (minutes)"]') as HTMLInputElement;
+    const warn = el.querySelector('input[aria-label="First warning (min)"]') as HTMLInputElement;
     warn.value = '30';
     warn.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.advanceTimersByTimeAsync(100);

@@ -115,7 +115,7 @@ export function ScenariosTab({ config, edit, commands, scenarios, demo }: TabPro
                 <input type="time" value={T.schedule.time} onInput={(e) => { const v = val(e); if (v) edit((d) => { d.scenarios.triggers.schedule.time = v; }); }} />
               </label>
             ) : (
-              <NumberField path="scenarios.triggers.schedule.everyHours" label="Every" suffix="hours" min={1} max={720} value={T.schedule.everyHours} onChange={(v) => edit((d) => { d.scenarios.triggers.schedule.everyHours = v ?? 24; })} />
+              <NumberField path="scenarios.triggers.schedule.everyHours" label="Every" duration="h" min={1} max={720} value={T.schedule.everyHours} onChange={(v) => edit((d) => { d.scenarios.triggers.schedule.everyHours = v ?? 24; })} />
             )}
           </div>
         )}
@@ -124,7 +124,7 @@ export function ScenariosTab({ config, edit, commands, scenarios, demo }: TabPro
           At random times
         </label>
         {T.random.enabled && (
-          <NumberField path="scenarios.triggers.random.everyMinutes" label="On average every" suffix="minutes (±50 %)" min={15} max={10080} value={T.random.everyMinutes} onChange={(v) => edit((d) => { d.scenarios.triggers.random.everyMinutes = v ?? 480; })} />
+          <NumberField path="scenarios.triggers.random.everyMinutes" label="On average every" suffix="(±50 %)" duration="min" min={15} max={10080} value={T.random.everyMinutes} onChange={(v) => edit((d) => { d.scenarios.triggers.random.everyMinutes = v ?? 480; })} />
         )}
         <label class="check">
           <input type="checkbox" checked={T.keyholder} onChange={(e) => edit((d) => { d.scenarios.triggers.keyholder = checked(e); })} />
@@ -182,7 +182,7 @@ function ScenarioRow({ s, commands, update, remove, replace }: { s: Scenario; co
       <textarea rows={2} maxLength={500} placeholder="Description shown to the wearer (optional)" value={s.description ?? ''} onInput={(e) => update((x) => { x.description = val(e) || undefined; })} />
       <div class="grid2">
         <NumberField label="Weight" suffix="higher = more likely" min={1} max={100} value={s.weight} onChange={(v) => update((x) => { x.weight = v ?? 1; })} />
-        <NumberField label="Timer" suffix="minutes, empty = until the next draw" optional min={5} max={43200} value={s.timerMinutes} onChange={(v) => update((x) => { x.timerMinutes = v; })} />
+        <NumberField label="Timer" suffix="empty = until the next draw" duration="min" optional min={5} max={43200} value={s.timerMinutes} onChange={(v) => update((x) => { x.timerMinutes = v; })} />
       </div>
       <label class="check">
         <input type="checkbox" checked={s.showRules} disabled={s.mystery} onChange={(e) => update((x) => { x.showRules = checked(e); })} />

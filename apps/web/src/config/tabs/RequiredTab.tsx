@@ -63,9 +63,9 @@ export function RequiredTab({ config, edit, editZone, commands, selected, setTab
             never do. Zones with an own rule use these values as defaults.
           </p>
           <div class="grid2">
-            <NumberField path="rules.required.intervalMinutes" label="Every" suffix="minutes" min={MIN_MANUAL_INTERVAL} value={R.intervalMinutes} hint={fmtMinutes(R.intervalMinutes)} onChange={(v) => edit((d) => { d.rules.required.intervalMinutes = v ?? 240; })} />
-            <NumberField label="Grace period" suffix="minutes" min={0} value={R.graceMinutes} onChange={(v) => edit((d) => { d.rules.required.graceMinutes = v ?? 0; })} />
-            <NumberField path="rules.required.warnBeforeMinutes" label="Warn before a deadline" suffix="minutes, empty = off" optional min={5} value={R.warnBeforeMinutes} hint="Sent to the wearer's notifications (ntfy) if set up." onChange={(v) => edit((d) => { d.rules.required.warnBeforeMinutes = v; })} />
+            <NumberField path="rules.required.intervalMinutes" label="Every" duration="min" min={MIN_MANUAL_INTERVAL} value={R.intervalMinutes} hint={fmtMinutes(R.intervalMinutes)} onChange={(v) => edit((d) => { d.rules.required.intervalMinutes = v ?? 240; })} />
+            <NumberField label="Grace period" duration="min" min={0} value={R.graceMinutes} onChange={(v) => edit((d) => { d.rules.required.graceMinutes = v ?? 0; })} />
+            <NumberField path="rules.required.warnBeforeMinutes" label="Warn before a deadline" suffix="empty = off" duration="min" optional min={5} value={R.warnBeforeMinutes} hint="Sent to the wearer's notifications (ntfy) if set up." onChange={(v) => edit((d) => { d.rules.required.warnBeforeMinutes = v; })} />
           </div>
           <div class="small"><strong>Active hours</strong> <span class="muted">– the deadline clock only runs inside them (no window = around the clock)</span></div>
           <WindowsEditor value={R.hours} addLabel="Add active hours" onChange={(v) => edit((d) => { d.rules.required.hours = v; })} />
@@ -104,9 +104,9 @@ export function RequiredTab({ config, edit, editZone, commands, selected, setTab
       {stay && (
         <div class="stack" data-testid="required-stay">
           <div class="grid2">
-            <NumberField path="rules.required.arriveWithinMinutes" label="Time to arrive after a window starts" suffix="minutes, empty = none" optional min={1} max={240} value={R.arriveWithinMinutes} onChange={(v) => edit((d) => { d.rules.required.arriveWithinMinutes = v; })} />
-            <NumberField path="rules.required.remindBeforeMinutes" label="Remind before a window starts" suffix="minutes, empty = off" optional min={1} max={240} value={R.remindBeforeMinutes} hint="A push to the wearer (if notifications are set up) – not when already inside." onChange={(v) => edit((d) => { d.rules.required.remindBeforeMinutes = v; })} />
-            <NumberField label="At most once every" suffix="minutes" min={0} value={R.windowCooldownMinutes} onChange={(v) => edit((d) => { d.rules.required.windowCooldownMinutes = v ?? 10; })} />
+            <NumberField path="rules.required.arriveWithinMinutes" label="Time to arrive after a window starts" suffix="empty = none" duration="min" optional min={1} max={240} value={R.arriveWithinMinutes} onChange={(v) => edit((d) => { d.rules.required.arriveWithinMinutes = v; })} />
+            <NumberField path="rules.required.remindBeforeMinutes" label="Remind before a window starts" suffix="empty = off" duration="min" optional min={1} max={240} value={R.remindBeforeMinutes} hint="A push to the wearer (if notifications are set up) – not when already inside." onChange={(v) => edit((d) => { d.rules.required.remindBeforeMinutes = v; })} />
+            <NumberField label="At most once every" duration="min" min={0} value={R.windowCooldownMinutes} onChange={(v) => edit((d) => { d.rules.required.windowCooldownMinutes = v ?? 10; })} />
           </div>
           <ConsequenceEditor label="When outside during a stay-inside window" toyKeep={['return']} value={R.onOutsideDuringWindow} commands={commands} onChange={(v) => edit((d) => { d.rules.required.onOutsideDuringWindow = v; })} />
           {!T.enabled && <p class="small warn-text" style={{ margin: 0 }}>Stay-inside windows need background tracking – it is switched on with the first window.</p>}
@@ -149,9 +149,9 @@ export function RequiredTab({ config, edit, editZone, commands, selected, setTab
                   {q.manual === 'own' && (
                     <div class="stack" data-testid="required-own">
                       <div class="grid2">
-                        <OverrideField path={`zones.${idx}.required.intervalMinutes`} label="Every" suffix="minutes" min={MIN_MANUAL_INTERVAL} value={q.intervalMinutes} inherited={R.intervalMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.required.intervalMinutes = v; })} />
-                        <OverrideField label="Grace period" suffix="minutes" min={0} value={q.graceMinutes} inherited={R.graceMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.required.graceMinutes = v; })} />
-                        <OverrideField path={`zones.${idx}.required.warnBeforeMinutes`} label="Warn before" suffix="minutes" min={5} value={q.warnBeforeMinutes} inherited={R.warnBeforeMinutes ?? 0} format={(n) => (n ? fmtMinutes(n) : 'off')} onChange={(v) => editZone(z.id, (x) => { x.required.warnBeforeMinutes = v; })} />
+                        <OverrideField path={`zones.${idx}.required.intervalMinutes`} label="Every" duration="min" min={MIN_MANUAL_INTERVAL} value={q.intervalMinutes} inherited={R.intervalMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.required.intervalMinutes = v; })} />
+                        <OverrideField label="Grace period" duration="min" min={0} value={q.graceMinutes} inherited={R.graceMinutes} format={fmtMinutes} onChange={(v) => editZone(z.id, (x) => { x.required.graceMinutes = v; })} />
+                        <OverrideField path={`zones.${idx}.required.warnBeforeMinutes`} label="Warn before" duration="min" min={5} value={q.warnBeforeMinutes} inherited={R.warnBeforeMinutes ?? 0} format={(n) => (n ? fmtMinutes(n) : 'off')} onChange={(v) => editZone(z.id, (x) => { x.required.warnBeforeMinutes = v; })} />
                       </div>
                       <label class="check">
                         <input type="checkbox" checked={q.hours !== undefined} onChange={(e) => editZone(z.id, (x) => { x.required.hours = checked(e) ? [...R.hours] : undefined; })} />
@@ -186,8 +186,8 @@ export function RequiredTab({ config, edit, editZone, commands, selected, setTab
                   {q.stayWindows.length > 0 && (
                     <>
                       <div class="grid2">
-                        <OverrideField label="Time to arrive after a window starts" suffix="minutes" min={0} value={q.arriveWithinMinutes} inherited={R.arriveWithinMinutes ?? 0} format={(n) => (n ? fmtMinutes(n) : 'none')} onChange={(v) => editZone(z.id, (x) => { x.required.arriveWithinMinutes = v; })} />
-                        <OverrideField label="Remind before a window starts" suffix="minutes" min={0} value={q.remindBeforeMinutes} inherited={R.remindBeforeMinutes ?? 0} format={(n) => (n ? fmtMinutes(n) : 'off')} onChange={(v) => editZone(z.id, (x) => { x.required.remindBeforeMinutes = v; })} />
+                        <OverrideField label="Time to arrive after a window starts" duration="min" min={0} value={q.arriveWithinMinutes} inherited={R.arriveWithinMinutes ?? 0} format={(n) => (n ? fmtMinutes(n) : 'none')} onChange={(v) => editZone(z.id, (x) => { x.required.arriveWithinMinutes = v; })} />
+                        <OverrideField label="Remind before a window starts" duration="min" min={0} value={q.remindBeforeMinutes} inherited={R.remindBeforeMinutes ?? 0} format={(n) => (n ? fmtMinutes(n) : 'off')} onChange={(v) => editZone(z.id, (x) => { x.required.remindBeforeMinutes = v; })} />
                       </div>
                       <ConsequenceEditor label={`Extra when outside ${z.name} during a window`} toyKeep={['return']} value={q.onOutsideDuringWindow} commands={commands} onChange={(v) => editZone(z.id, (x) => { x.required.onOutsideDuringWindow = v; })} />
                     </>

@@ -48,8 +48,8 @@ export function ToyGuideEditor({ value: g, onChange, path }: { value: ToyGuide; 
             <option value="metres">In metres</option>
           </select>
         </label>
-        <NumberField path={`${path}.startM`} label="Starts at" suffix="m from the target" min={20} value={g.startM} onChange={(v) => set({ startM: v ?? 2000 })} />
-        <NumberField path={`${path}.maxM`} label="Maximum within" suffix="m" min={0} value={g.maxM} onChange={(v) => set({ maxM: v ?? 50 })} />
+        <NumberField path={`${path}.startM`} label="Starts at" suffix="from the target" distance="m" min={20} value={g.startM} onChange={(v) => set({ startM: v ?? 2000 })} />
+        <NumberField path={`${path}.maxM`} label="Maximum within" distance="m" min={0} value={g.maxM} onChange={(v) => set({ maxM: v ?? 50 })} />
         <NumberField path={`${path}.intensity.min`} label="Intensity from" suffix="%" min={0} max={100} value={g.intensity.min} onChange={(v) => set({ intensity: { ...g.intensity, min: v ?? 0 } })} />
         <NumberField path={`${path}.intensity.max`} label="to" suffix="%" min={0} max={100} value={g.intensity.max} onChange={(v) => set({ intensity: { ...g.intensity, max: v ?? 0 } })} />
       </div>

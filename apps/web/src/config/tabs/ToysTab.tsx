@@ -54,7 +54,7 @@ function TeaseSettings({ config, edit }: { config: LockationConfig; edit: Edit }
       {T.enabled && (
         <>
           <div class="row">
-            <NumberField label="On average every" suffix="min, ± 50 %" min={15} value={T.everyMinutes} path="rules.toy.tease.everyMinutes" onChange={(v) => set((t) => { t.everyMinutes = v ?? 180; })} />
+            <NumberField label="On average every" suffix="± 50 %" duration="min" min={15} value={T.everyMinutes} path="rules.toy.tease.everyMinutes" onChange={(v) => set((t) => { t.everyMinutes = v ?? 180; })} />
             <NumberField label="At most per day" min={1} max={50} value={T.maxPerDay} path="rules.toy.tease.maxPerDay" onChange={(v) => set((t) => { t.maxPerDay = v ?? 4; })} />
           </div>
           <div class="row nowrap">
@@ -64,8 +64,8 @@ function TeaseSettings({ config, edit }: { config: LockationConfig; edit: Edit }
             <input type="time" aria-label="active until" value={T.activeHours.end} onInput={(e) => set((t) => { t.activeHours.end = (e.target as HTMLInputElement).value; })} />
           </div>
           <div class="row">
-            <NumberField label="Shortest session" suffix="min" min={1} max={120} value={T.minMinutes} path="rules.toy.tease.minMinutes" onChange={(v) => set((t) => { t.minMinutes = v ?? 5; })} />
-            <NumberField label="Longest session" suffix="min" min={1} max={120} value={T.maxMinutes} path="rules.toy.tease.maxMinutes" onChange={(v) => set((t) => { t.maxMinutes = v ?? 15; })} />
+            <NumberField label="Shortest session" duration="min" min={1} max={120} value={T.minMinutes} path="rules.toy.tease.minMinutes" onChange={(v) => set((t) => { t.minMinutes = v ?? 5; })} />
+            <NumberField label="Longest session" duration="min" min={1} max={120} value={T.maxMinutes} path="rules.toy.tease.maxMinutes" onChange={(v) => set((t) => { t.maxMinutes = v ?? 15; })} />
           </div>
           <div class="row">
             <NumberField label="Intensity from" suffix="%" min={0} max={100} value={T.intensity.min} path="rules.toy.tease.intensity.min" onChange={(v) => set((t) => { t.intensity.min = v ?? 0; })} />
@@ -82,7 +82,7 @@ function TeaseSettings({ config, edit }: { config: LockationConfig; edit: Edit }
             </label>
             <ToyTargetFields value={T.target} onChange={(v) => set((t) => { t.target = v; })} />
           </div>
-          <NumberField label="Warn the wearer before" suffix="min, 0 = surprise" min={0} max={60} value={T.warnMinutes} path="rules.toy.tease.warnMinutes" onChange={(v) => set((t) => { t.warnMinutes = v ?? 0; })} />
+          <NumberField label="Warn the wearer before" suffix="0 = surprise" duration="min" min={0} max={60} value={T.warnMinutes} path="rules.toy.tease.warnMinutes" onChange={(v) => set((t) => { t.warnMinutes = v ?? 0; })} />
           {config.zones.length > 0 && (
             <div class="stack">
               <span class="small">Never while the wearer is in:</span>

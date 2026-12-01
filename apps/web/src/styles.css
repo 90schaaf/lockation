@@ -152,3 +152,8 @@ details.zone-details[open] > summary { margin-bottom: 8px; }
 .card.mission-active { border: 2px solid var(--warn); }
 .danger-big { background: #d64545; color: #fff; font-size: 1.2em; font-weight: 700; padding: 14px; border: 0; border-radius: 10px; width: 100%; }
 .danger-big:disabled { opacity: 0.5; }
+/* Split inputs: one labelled box per unit (2 km 300 m, 1 d 2 h 30 min) */
+.split-input { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.split-input .split-part { display: inline-flex; align-items: center; gap: 3px; margin: 0; }
+.split-input input.num { width: 4.2em; text-align: right; }
+.split-input .unit { font-size: 0.85em; color: var(--muted, inherit); }
