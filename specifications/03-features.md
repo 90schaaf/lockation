@@ -907,7 +907,10 @@ the device.
 ### F22 – Notifications (ntfy)
 
 - Delivery via **ntfy** (free app). *Set up warnings* (wearer) / *Set up notifications* (keyholder) creates a random secret
-  topic per session and audience, shows `ntfy://` subscribe link + QR code and sends "✅ Lockation test notification";
+  topic per session and audience and sends "✅ Lockation test notification". The topic is shown with **Copy topic**;
+  `ntfy://` links are understood only by the Android app, so the *Open in ntfy* button (`ntfy://host/topic`) shows on
+  Android and the QR code (same `ntfy://` link) on Android and desktops; on iPhone the steps say "ntfy → ＋ → paste"
+  (`detectPlatform`, iPadOS counts as iPhone);
   *Send test* (`/api/notify/test`) sends another; *Stop* deletes the topic; the delete webhook removes it with the session.
 - The worker posts with the `NTFY_TOKEN` account token (`Authorization: Bearer`); base URL `NTFY_BASE` (default
   `https://ntfy.sh`). Without the token, notifications are off and the UI hides the setup.

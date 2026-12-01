@@ -15,6 +15,8 @@
 - Required zones, stay inside: *inside for N minutes* during a window → consequences (e.g. unfreeze), global and per
   zone, once per window.
 - Missions: *Guide by toy* is always selectable – ticking it switches on toy control; switching toys off unticks it.
+- ntfy setup: *Copy topic*; on iPhone no *Open in ntfy* button / QR code (`ntfy://` links are Android-only) but "＋ →
+  paste" steps; the QR code now holds the `ntfy://` link (opens the Android app).
 - Durations: placeholder `d hh:mm`.
 - Missions: the geo-dare places are listed under the target zones ("Targets – zones and places"); loading whole
   categories from OpenStreetMap (Overpass) removed.

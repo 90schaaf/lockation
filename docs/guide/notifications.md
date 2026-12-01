@@ -8,8 +8,13 @@ Both the wearer and the keyholder can set them up – each gets their own privat
 
 1. Install **ntfy**.
 2. Open Lockation on the lock and tap **🔔 Set up notifications**.
-3. Tap **Open in ntfy** (or scan the QR code) – ntfy subscribes to your private channel. A **"✅ Lockation test notification"**
-   is sent right away; **Send test notification** sends another one at any time to check that everything works.
+3. Subscribe to your private channel (the "topic"):
+   - **iPhone:** tap **📋 Copy topic**, open ntfy, tap **＋**, paste the topic and tap *Subscribe* (server `ntfy.sh`, the
+     default). The iPhone app can't be opened on a topic by a link or QR code – that only works on Android.
+   - **Android:** tap **Open in ntfy** – or scan the QR code with the phone when Lockation is open on a computer.
+
+   A **"✅ Lockation test notification"** is sent right away; **Send test notification** sends another one at any time to
+   check that everything works.
 
 **Stop notifications** removes the channel at any time. It is also removed automatically when the lock ends.
 
