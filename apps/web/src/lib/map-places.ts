@@ -3,7 +3,7 @@
  * Only the chosen area (a zone's centre + radius) is sent – never a live position. Schools, kindergartens, childcare,
  * playgrounds and similar are excluded in the query and again here.
  */
-import { OVERPASS_URL } from './reachability.js';
+import { overpassQuery, type OverpassOptions } from './overpass.js';
 
 export const PLACE_CATEGORIES = {
   park: { label: '🌳 Parks', tags: [['leisure', 'park']] },
@@ -47,9 +47,11 @@ export function buildPlacesQuery(area: { lat: number; lng: number; radiusKm: num
   for (const c of categories) {
     const def = PLACE_CATEGORIES[c as PlaceCategory];
     if (!def) continue;
-    for (const [k, v] of def.tags) parts.push(`nwr["${k}"="${v}"]["name"]["amenity"!~"school|kindergarten|childcare"]["leisure"!~"playground|schoolyard"]${around};`);
+    // light: schools / playgrounds are dropped when parsing (no regex filters on the busy public server)
+    for (const [k, v] of def.tags) parts.push(`nwr["${k}"="${v}"]["name"]${around};`);
   }
-  return `[out:json][timeout:25];(${parts.join('')});out center 400;`;
+  // a small declared size gets a slot faster on a busy server
+  return `[out:json][timeout:25][maxsize:33554432];(${parts.join('')});out center 400;`;
 }
 
 interface OsmElement {
@@ -94,8 +96,7 @@ export function parsePlaces(json: unknown, area: { lat: number; lng: number }, c
     .map(({ d: _d, ...p }) => p);
 }
 
-export async function loadMapPlaces(area: { lat: number; lng: number; radiusKm: number }, categories: string[], doFetch: typeof fetch = (...a) => fetch(...a)): Promise<MapPlace[]> {
-  const r = await doFetch(OVERPASS_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `data=${encodeURIComponent(buildPlacesQuery(area, categories))}` });
-  if (!r.ok) throw new Error(`OpenStreetMap (Overpass) answered ${r.status} – try again in a minute.`);
-  return parsePlaces(await r.json(), area, categories);
+/** Load the places (retries a busy OpenStreetMap server, then a second one – see overpass.ts). */
+export async function loadMapPlaces(area: { lat: number; lng: number; radiusKm: number }, categories: string[], opts: OverpassOptions = {}): Promise<MapPlace[]> {
+  return parsePlaces(await overpassQuery(buildPlacesQuery(area, categories), opts), area, categories);
 }

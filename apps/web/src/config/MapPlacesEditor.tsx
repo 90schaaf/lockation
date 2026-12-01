@@ -19,7 +19,9 @@ export function MapPlacesEditor({ config, edit }: { config: LockationConfig; edi
     setMsg('');
     try {
       const area = { lat: centre.lat, lng: centre.lng, radiusKm };
-      const places = await loadMapPlaces(area, P.categories);
+      const places = await loadMapPlaces(area, P.categories, {
+        onRetry: (i) => setMsg(`OpenStreetMap is busy – trying again in ${Math.round(i.waitMs / 1000)} s${i.servers > 1 ? ` (server ${i.server} of ${i.servers})` : ''}…`),
+      });
       set((p) => {
         p.area = area;
         p.places = places;

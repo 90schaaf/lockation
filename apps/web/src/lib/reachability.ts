@@ -6,6 +6,7 @@
  * Data sources (free, no key): OpenStreetMap Overpass (one combined query per place) and Nominatim reverse (offshore).
  * Only keyholder-chosen zone/checkpoint coordinates are sent, never wearer locations. No elevation check (decided).
  */
+import { overpassQuery as runOverpass } from './overpass.js';
 
 export interface Place {
   lat: number;
@@ -246,15 +247,8 @@ export function createReachabilityChecker(deps: CheckerDeps = {}) {
     return p;
   }
 
-  async function overpass(query: string): Promise<unknown> {
-    const r = await doFetch(deps.overpassUrl ?? OVERPASS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `data=${encodeURIComponent(query)}`,
-    });
-    if (!r.ok) throw new Error(`Overpass ${r.status}`);
-    return r.json();
-  }
+  // a busy server is retried (twice), then the second public server – see overpass.ts
+  const overpass = (query: string) => runOverpass(query, { fetch: doFetch, sleep, waits: [2000, 4000], ...(deps.overpassUrl ? { urls: [deps.overpassUrl] } : {}) });
 
   return async function check(p: Place): Promise<ReachStatus> {
     const key = cacheKey(p);
