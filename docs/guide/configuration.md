@@ -128,8 +128,10 @@ materially, you are asked again.
   `4 5` → 0:45, `1 3 0` → 1:30, `1 0 2 3 0` → 1d 02:30. Backspace removes the last digit.
 - **Distances** are one box: shown in metres below 1 km (`150 m`) and in km above (`2.3 km`). While typing, the number is
   in the unit written next to it (m for a radius, km for longer distances) – `2300` in a radius becomes `2.3 km`.
-- **On the map:** tap a zone (or checkpoint) to select it; drag ● to move it and ◇ on its edge to change its size (mouse
-  or finger, the radius is shown while dragging). Below the map the selected one is shown with **🗑 Delete**.
+- **On the map:** every zone (or checkpoint) has a ● in the middle – drag it to move – and a ◇ on its edge – drag it to
+  change the size (mouse or finger, the radius is shown while dragging; on a circle that is small on screen the ◇ sits a
+  bit outside it). Tap a zone or its ● to select it: below the map it is shown with its size and **🗑 Delete**.
+- **Durations** are typed like a timer: the placeholder `d hh:mm` shows the format; above 24 h it reads `1d 02:30`.
 - **How many / how far per time** always reads the same: *at least / at most [N] per [hour · day · week · lock]* – by
   the calendar in the lock's time zone.
 - **A zone can have several types:** required, reward and surprise combine freely; forbidden only with required – and

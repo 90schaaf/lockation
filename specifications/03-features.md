@@ -734,7 +734,8 @@ categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
 
 - **Places** (≤ 100, stored with the settings) – three ways, all from the browser, no live position ever sent:
   1. **Tap the map** – on the Missions tab (geo dares on) the map shows the dare places; a tap or an address found adds
-     an own place (`category: custom`, renamable).
+     an own place (`category: custom`, renamable). Places are moved, resized (own `radiusM` 20–300 m, else the shared
+     arrival radius) and deleted on the map like zones; the zones are hidden there (optionally shown, not editable).
   2. **Search by name / word** around a zone (Photon, `photon.komoot.io` – OpenStreetMap data, fast; it matches names,
      so it can't list "all cafés"): results without streets, stops, utilities (`isDarePlace`) and the usual exclusions,
      within the radius, nearest first; added one by one or all.
@@ -809,8 +810,11 @@ average every …", scenario draws) and the hunt's random route size stay as the
   time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
 - **Distances in one box** – shown in m below 1 km and in km with decimals above; while typing, the number is in the
   field's own unit (shown next to it), afterwards shown in the right one (`DistanceBox`; no unit switch).
+- **Every zone / checkpoint has ● (move) and ◇ (size)**; the ◇ keeps ≥ 28 px from the ● on small circles (the radius
+  then changes by the dragged distance). Tapping a zone or its ● selects it.
 - **Selected zone / checkpoint under the map** – name, size, "drag ◇ to change the size" and **🗑 Delete** (confirm; a
   rule left without zones switches off).
+- **Duration placeholder** `d hh:mm` (hours fields `d hh`).
 - **Log only** starts empty with a placeholder (the message is required).
 - **Zone size on the map** – the selected zone / checkpoint has a ◇ handle on its edge: dragging it (mouse or touch)
   changes the radius, shown live, in steps of 5 m (10 m above 1 km), within 20 m – 50 km.

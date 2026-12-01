@@ -154,7 +154,7 @@ export function DurationBox(p: DurationBoxProps) {
         class="num timer"
         disabled={p.disabled}
         aria-label={p.label ?? 'duration'}
-        placeholder={p.optional ? 'off' : base === 'h' ? '0 h' : '0:00'}
+        placeholder={`${p.optional ? 'off – ' : ''}${base === 'h' ? 'd hh' : 'd hh:mm'}`}
         value={durationText(shown, base)}
         onFocus={() => setDigits(shown)}
         onInput={(e) => {

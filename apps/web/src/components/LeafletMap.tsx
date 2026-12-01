@@ -34,6 +34,18 @@ function edgePoint(centre: L.LatLng, radiusM: number): L.LatLng {
   return L.latLng(centre.lat, centre.lng + radiusM / (111_320 * Math.cos((centre.lat * Math.PI) / 180)));
 }
 
+/** The ◇ keeps at least this many pixels from the ● (small circles on screen), so both can be grabbed. */
+const EDGE_MIN_PX = 28;
+
+/** Where the ◇ sits: on the east edge, or EDGE_MIN_PX east of the centre when the circle is small on screen. */
+function edgeHandlePoint(m: L.Map | undefined, centre: L.LatLng, radiusM: number): L.LatLng {
+  const edge = edgePoint(centre, radiusM);
+  if (!m) return edge;
+  const c = m.latLngToLayerPoint(centre);
+  const e = m.latLngToLayerPoint(edge);
+  return e.x - c.x >= EDGE_MIN_PX ? edge : m.layerPointToLatLng(L.point(c.x + EDGE_MIN_PX, c.y));
+}
+
 const radiusText = (m: number) => (m >= 1000 ? `${Math.round(m / 10) / 100} km` : `${Math.round(m)} m`);
 
 export interface LeafletMapProps {
@@ -56,6 +68,8 @@ export function LeafletMap(props: LeafletMapProps) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map>();
   const layer = useRef<L.LayerGroup>();
+  /** Puts every ◇ back in place (after zooming). */
+  const placeEdges = useRef<(() => void)[]>([]);
   const handlers = useRef(props);
   handlers.current = props;
 
@@ -68,6 +82,7 @@ export function LeafletMap(props: LeafletMapProps) {
     L.tileLayer(OSM, { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(m);
     m.on('click', (e: L.LeafletMouseEvent) => handlers.current.onClick?.({ lat: e.latlng.lat, lng: e.latlng.lng }));
     layer.current = L.layerGroup().addTo(m);
+    m.on('zoomend', () => placeEdges.current.forEach((f) => f()));
     map.current = m;
     const ro = new ResizeObserver(() => m.invalidateSize());
     ro.observe(el.current);
@@ -82,6 +97,7 @@ export function LeafletMap(props: LeafletMapProps) {
     const g = layer.current;
     if (!g) return;
     g.clearLayers();
+    placeEdges.current = [];
     for (const c of props.circles ?? []) {
       const circle = L.circle([c.lat, c.lng], {
         radius: c.radiusM,
@@ -100,16 +116,23 @@ export function LeafletMap(props: LeafletMapProps) {
       });
       let edge: L.Marker | undefined;
       if (c.draggable && c.resizable) {
-        // ◇ on the east edge: drag it to change the radius (shown live)
-        edge = L.marker(edgePoint(L.latLng(c.lat, c.lng), c.radiusM), {
+        // ◇ on the east edge: drag it to change the radius (shown live). On a circle that is small on screen it sits a bit
+        // further out – the radius then changes by how far it is dragged.
+        edge = L.marker(edgeHandlePoint(map.current, L.latLng(c.lat, c.lng), c.radiusM), {
           draggable: true,
           icon: L.divIcon({ className: 'map-resize', html: `<span style="border-color:${c.color}"></span>`, iconSize: [26, 26] }),
         }).addTo(g);
         edge.bindTooltip(radiusText(c.radiusM), { direction: 'right', offset: [12, 0] });
+        const place = () => edge!.setLatLng(edgeHandlePoint(map.current, circle.getLatLng(), circle.getRadius()));
+        placeEdges.current.push(place);
+        let start = { r: c.radiusM, d: 0 };
         const radiusAt = (p: L.LatLng) => {
-          const r = Math.round(circle.getLatLng().distanceTo(p));
+          const r = Math.round(start.r + circle.getLatLng().distanceTo(p) - start.d);
           return Math.min(c.maxRadiusM ?? Infinity, Math.max(c.minRadiusM ?? 1, r < 1000 ? Math.round(r / 5) * 5 : Math.round(r / 10) * 10));
         };
+        edge.on('dragstart', () => {
+          start = { r: circle.getRadius(), d: circle.getLatLng().distanceTo(edge!.getLatLng()) };
+        });
         edge.on('drag', (e) => {
           const r = radiusAt((e.target as L.Marker).getLatLng());
           circle.setRadius(r);
@@ -118,7 +141,8 @@ export function LeafletMap(props: LeafletMapProps) {
         });
         edge.on('dragend', (e) => {
           const r = radiusAt((e.target as L.Marker).getLatLng());
-          edge!.setLatLng(edgePoint(circle.getLatLng(), r));
+          circle.setRadius(r);
+          place();
           handlers.current.onCircleResize?.(c.id, r);
         });
       }
@@ -127,10 +151,11 @@ export function LeafletMap(props: LeafletMapProps) {
           draggable: true,
           icon: L.divIcon({ className: 'map-handle', html: `<span style="background:${c.color}"></span>`, iconSize: [22, 22] }),
         }).addTo(g);
+        handle.on('click', () => handlers.current.onCircleClick?.(c.id)); // the ● selects too
         handle.on('drag', (e) => {
           const p = (e.target as L.Marker).getLatLng();
           circle.setLatLng(p);
-          edge?.setLatLng(edgePoint(p, circle.getRadius()));
+          edge?.setLatLng(edgeHandlePoint(map.current, p, circle.getRadius()));
         });
         handle.on('dragend', (e) => {
           const p = (e.target as L.Marker).getLatLng();

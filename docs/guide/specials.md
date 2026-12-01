@@ -80,7 +80,8 @@ Settings page → **🎯 Missions → 🗺️ Geo dares** (needs surprise missio
 
 - **Add places** (up to 100, stored with the settings – nothing is looked up during the lock), three ways:
   - **Tap the map** on the Missions tab (or use the address search above it): each tap adds a place right there. You
-    can rename it in the list. Always works.
+    can rename it in the list. Always works. On the map each place can be moved (●), resized (◇ – its own arrival
+    radius) and deleted like a zone. The zones are hidden there ("Show the zones too" shows them, not editable).
   - **Search** by name or word around one of your zones (e.g. "café", "museum", "Belvoirpark") and add the results one
     by one or all at once. Streets, stops, taxi stands and the like are left out.
   - **Load whole categories** from OpenStreetMap (parks, cafés, …) – this server is often busy, so it can be slow.

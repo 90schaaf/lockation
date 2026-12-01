@@ -123,6 +123,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       return d;
     });
   });
+  const [showZones, setShowZones] = useState(false);
   const reachRef = useRef(reach);
   reachRef.current = reach;
 
@@ -216,16 +217,22 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   const isHunt = tab === 'hunt';
   const flagged = (id: string) => reach[id]?.state === 'out_of_reach';
   const circles: MapCircle[] = isHunt
-    ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, resizable: c.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: c.id === selected }))
-    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, resizable: z.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: z.id === selected }));
+    ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, resizable: true, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: c.id === selected }))
+    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, resizable: true, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: z.id === selected }));
 
   // F34 – geo dares: on the Missions tab the map shows the dare places; a tap adds one
   const placePick = tab === 'mission' && R.mission.mapPlaces.enabled;
-  const placeCircles: MapCircle[] =
-    tab === 'mission' && R.mission.mapPlaces.enabled
-      ? R.mission.mapPlaces.places.map((p) => ({ id: `place:${p.id}`, lat: p.lat, lng: p.lng, radiusM: R.mission.mapPlaces.radiusM, color: ZONE_COLORS.hunt, label: `🗺️ ${p.name}`, dashed: true }))
-      : [];
-  const selectedPlace = isHunt ? R.hunt.checkpoints.find((c) => c.id === selected) : config.zones.find((z) => z.id === selected);
+  const placeCircles: MapCircle[] = placePick
+    ? R.mission.mapPlaces.places.map((p) => ({ id: `place:${p.id}`, lat: p.lat, lng: p.lng, radiusM: p.radiusM ?? R.mission.mapPlaces.radiusM, color: ZONE_COLORS.hunt, label: `🗺️ ${p.name}`, draggable: true, resizable: true, minRadiusM: 20, maxRadiusM: 300, selected: `place:${p.id}` === selected }))
+    : [];
+  // on the Missions tab the zones are hidden – optionally shown, but not editable there
+  const shownCircles: MapCircle[] = placePick ? [...(showZones ? circles.map((c) => ({ ...c, draggable: false, resizable: false, selected: false, dashed: true })) : []), ...placeCircles] : circles;
+  const dare = placePick && selected?.startsWith('place:') ? R.mission.mapPlaces.places.find((p) => `place:${p.id}` === selected) : undefined;
+  const selectedPlace = placePick
+    ? dare && { name: dare.name, radiusM: dare.radiusM ?? R.mission.mapPlaces.radiusM }
+    : isHunt
+      ? R.hunt.checkpoints.find((c) => c.id === selected)
+      : config.zones.find((z) => z.id === selected);
   const accepted = disclaimerAccepted(config);
   const tabIssues = issuesForTab(issues, tab, config);
   const placesFull = placesLimitReached(config);
@@ -237,10 +244,12 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     }
     // F34 – picking geo-dare places on the Missions tab
     if (tab === 'mission' && placePick && config!.rules.mission.mapPlaces.enabled) {
+      const place = ownPlace(p, name, config!.rules.mission.mapPlaces.places.length + 1);
       edit((d) => {
         const list = d.rules.mission.mapPlaces.places;
-        if (list.length < MAX_MAP_PLACES) list.push(ownPlace(p, name, list.length + 1));
+        if (list.length < MAX_MAP_PLACES) list.push(place);
       });
+      setSelected(`place:${place.id}`);
       return;
     }
     if (placesFull) {
@@ -263,9 +272,12 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     }
   }
 
+  /** A dare place on the map (`place:<id>`). */
+  const darePlace = (d: LockationConfig, id: string) => (id.startsWith('place:') ? d.rules.mission.mapPlaces.places.find((x) => `place:${x.id}` === id) : undefined);
+
   function move(id: string, p: { lat: number; lng: number }) {
     edit((d) => {
-      const z = d.zones.find((x) => x.id === id) ?? d.rules.hunt.checkpoints.find((x) => x.id === id);
+      const z = darePlace(d, id) ?? d.zones.find((x) => x.id === id) ?? d.rules.hunt.checkpoints.find((x) => x.id === id);
       if (z) {
         z.lat = p.lat;
         z.lng = p.lng;
@@ -275,6 +287,12 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
 
   /** Delete the selected zone / checkpoint from the map (rules left without zones switch off). */
   function removeSelected() {
+    const place = selected ? darePlace(config!, selected) : undefined;
+    if (place) {
+      if (!confirm(`Delete the place "${place.name}"?`)) return;
+      edit((d) => { d.rules.mission.mapPlaces.places = d.rules.mission.mapPlaces.places.filter((x) => x.id !== place.id); });
+      return;
+    }
     const z = config!.zones.find((x) => x.id === selected);
     const c = config!.rules.hunt.checkpoints.find((x) => x.id === selected);
     if (!z && !c) return;
@@ -290,6 +308,11 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   /** The edge handle on the map changed a radius. */
   function resize(id: string, radiusM: number) {
     edit((d) => {
+      const place = darePlace(d, id);
+      if (place) {
+        place.radiusM = Math.min(300, Math.max(20, Math.round(radiusM)));
+        return;
+      }
       const z = d.zones.find((x) => x.id === id) ?? d.rules.hunt.checkpoints.find((x) => x.id === id);
       if (z) z.radiusM = Math.min(MAX_RADIUS_M, Math.max(MIN_RADIUS_M, Math.round(radiusM)));
     });
@@ -401,7 +424,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
         <>
           {accepted && <AddressSearch onPick={(p, name) => { addAt(p, name); setFitKey(newId('f')); }} />}
           <LeafletMap
-            circles={[...circles, ...placeCircles]}
+            circles={shownCircles}
             fitKey={`${fitKey}-${tab}`}
             height="360px"
             onClick={accepted ? addAt : undefined}
@@ -411,7 +434,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
           />
           {selectedPlace && (
             <div class="row map-selected" data-testid="map-selected">
-              <span class="dot" style={{ background: isHunt ? ZONE_COLORS.hunt : zoneColor(selectedPlace as Zone) }} />
+              <span class="dot" style={{ background: isHunt || placePick ? ZONE_COLORS.hunt : zoneColor(selectedPlace as Zone) }} />
               <strong>{selectedPlace.name}</strong>
               <span class="small muted">{selectedPlace.radiusM >= 1000 ? `${Math.round(selectedPlace.radiusM / 10) / 100} km` : `${Math.round(selectedPlace.radiusM)} m`} – drag ◇ on its edge to change the size</span>
               <span class="grow" />
@@ -420,9 +443,15 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
               </button>
             </div>
           )}
+          {placePick && (
+            <label class="check small" data-testid="show-zones">
+              <input type="checkbox" checked={showZones} onChange={(e) => setShowZones(checked(e))} />
+              Show the zones too (they are edited on the 🗺️ Zones tab)
+            </label>
+          )}
           <p class="small muted" style={{ margin: 0 }}>
             {tab === 'mission' && placePick
-              ? 'Tap the map to add a dare place. '
+              ? 'Tap the map to add a dare place; tap one to select it. '
               : accepted
                 ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; tap a ${isHunt ? 'checkpoint' : 'zone'} to select it. `
                 : ''}

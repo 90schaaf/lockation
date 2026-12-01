@@ -7,6 +7,9 @@
 - Map: the selected zone / checkpoint is shown under the map with its size and 🗑 Delete.
 - Log only: starts empty with a placeholder.
 - Geo dares: places by tapping the map or by a fast name search (Photon); loading whole categories stays optional.
+- Map: every zone has its size handle (◇ kept clear of the ● on small circles; tapping ● selects).
+- Missions tab map: zones hidden (optionally shown, not editable); dare places move, resize (own radius) and delete.
+- Durations: placeholder `d hh:mm`.
 
 ## 2026-12-01 (inputs, map, data removal)
 
