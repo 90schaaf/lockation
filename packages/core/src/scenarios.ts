@@ -84,7 +84,7 @@ function withSetupTracking(c: LockationConfig, scenarios: Scenario[]): Lockation
   const src = scenarios.find(scenarioNeedsTracking);
   if (!src) return c;
   const { warnBeforeMinutes: _w, ...t } = src.config.tracking;
-  return { ...c, tracking: { ...t, enabled: true, checkins: 'both', onHeartbeatMissed: [] } };
+  return { ...c, tracking: { ...t, enabled: true, onHeartbeatMissed: [] } };
 }
 
 /** Weighted draw; never the previous / active scenario again when there is another one. */

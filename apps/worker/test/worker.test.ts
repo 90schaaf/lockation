@@ -13,11 +13,12 @@ const config = {
   tracking: { enabled: false },
   zones: [
     { id: 'home', name: 'Home', ...HOME, radiusM: 100, roles: ['required'] },
-    { id: 'bar', name: 'Bar', ...BAR, radiusM: 100, roles: ['forbidden'] },
+    // since 2026-12-01 forbidden zones need background tracking – these manual check-in tests use a reward zone instead
+    { id: 'bar', name: 'Bar', ...BAR, radiusM: 100, roles: ['reward'] },
   ],
   rules: {
-    required: { enabled: true, intervalMinutes: 240, graceMinutes: 0, onMissed: [{ type: 'add_time', seconds: 3600 }] },
-    forbidden: {
+    required: { enabled: true, manual: true, intervalMinutes: 240, graceMinutes: 0, onMissed: [{ type: 'add_time', seconds: 3600 }] },
+    reward: {
       enabled: true,
       onEnter: [
         { type: 'pillory', durationMinutes: 30, reason: 'Bar!' },
@@ -102,7 +103,7 @@ describe('F10 session + check-in flow', () => {
     expect(body.view.history[0].lat).toBe(HOME.lat);
   });
 
-  it('F7 forbidden zone triggers all consequence types with correct requests; failures are isolated', async () => {
+  it('F7 a zone triggers all consequence types with correct requests; failures are isolated', async () => {
     fake.failActions.add('pillory');
     const r = await post('/api/checkin', { mainToken: 'wearer-token', fix: fix(BAR) });
     const body: any = await r.json();
@@ -110,7 +111,7 @@ describe('F10 session + check-in flow', () => {
     expect(calls.map((c) => [c.path.replace('/api/extensions/sessions/s1', ''), c.body])).toEqual([
       ['/action', { action: { name: 'pillory', params: { duration: 1800, reason: 'Bar!' } } }],
       ['/tasks/assign', { task: { task: 'Write an apology', points: 0, verificationRequired: false }, actor: 'extension' }],
-      ['/actions/penalty.increment', { actor: 'extension', input: { habit: 'bar' }, idempotencyKey: expect.stringContaining('s1:forbidden:bar:') }],
+      ['/actions/penalty.increment', { actor: 'extension', input: { habit: 'bar' }, idempotencyKey: expect.stringContaining(':r:bar:') }],
       ['/action', { action: { name: 'freeze' } }],
     ]);
     expect(body.record.consequences.map((c: any) => c.ok)).toEqual([false, true, true, true]);

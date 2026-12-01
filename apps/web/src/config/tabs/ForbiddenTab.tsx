@@ -14,7 +14,7 @@ export function ForbiddenTab({ config, edit, editZone, commands, selected, setTa
     repeatWarning: R.forbidden.repeatWarningAfterMinutes,
   };
   return (
-    <Section title="Forbidden zones" enabled={R.forbidden.enabled} onToggle={(v) => edit((d) => { d.rules.forbidden.enabled = v; })}
+    <Section title="Forbidden zones" enabled={R.forbidden.enabled} onToggle={(v) => edit((d) => { d.rules.forbidden.enabled = v; if (v) d.tracking.enabled = true; })}
       help="Staying inside a forbidden zone escalates: a warning, then a first penalty, then a penalty at regular intervals until the wearer has left. The timeline needs background tracking – a manual check-in inside is penalised immediately.">
       {!T.enabled && <p class="small notice" style={{ margin: 0 }}>Without background tracking only manual check-ins inside are penalised (at most once per repeat interval).</p>}
       <div class="grid2">
@@ -26,6 +26,12 @@ export function ForbiddenTab({ config, edit, editZone, commands, selected, setTa
       <p class="small muted" data-testid="forbidden-timeline" style={{ margin: 0 }}>Default timeline: {forbiddenTimeline(ruleTimings)}</p>
       <ConsequenceEditor label="Penalty (all forbidden zones)" repeating="penalty" toyKeep={['leave']} value={R.forbidden.onEnter} commands={commands} onChange={(v) => edit((d) => { d.rules.forbidden.onEnter = v; })} />
 
+      {!config.tracking.enabled && (
+        <div class="notice small" data-testid="forbidden-needs-tracking">
+          Forbidden zones need background tracking – only it notices entering a zone.{' '}
+          <button onClick={() => edit((d) => { d.tracking.enabled = true; })}>Turn on background tracking</button>
+        </div>
+      )}
       <h3>Forbidden zones</h3>
       {zones.length === 0 && <NoZonesHint role="forbidden" setTab={setTab} />}
       {zones.map((z) => {

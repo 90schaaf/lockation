@@ -47,16 +47,33 @@ export const ReachabilityAckSchema = z.object({
   at: z.string().max(40),
 });
 
+/** ✋ How a required zone takes part in manual check-ins (see `requiredSlots`). */
+export const ZONE_MANUAL = ['global', 'own', 'none'] as const;
+export type ZoneManual = (typeof ZONE_MANUAL)[number];
+
 const ZoneRequiredSchema = z
   .object({
-    /** Interval check-ins for this zone (false = only stay windows, e.g. a migrated curfew zone). */
-    intervalCheckins: z.boolean().default(true),
+    /**
+     * ✋ Manual check-ins (the wearer taps "Check in" here): `global` = one of the places of the global rule (one shared
+     * deadline), `own` = an own rule with its own deadline, `none` = no manual check-ins here.
+     */
+    manual: z.enum(ZONE_MANUAL).default('global'),
+    /** Own rule (`manual: own`) – unset values come from the global rule. */
     intervalMinutes: z.number().int().min(1).max(43_200).optional(),
     graceMinutes: minutes(1440).optional(),
-    /** "Must stay inside" windows (former curfew). Needs background tracking. */
-    stayWindows: z.array(WindowSchema).max(MAX_WINDOWS).default([]),
+    warnBeforeMinutes: z.number().int().min(5).max(1440).optional(),
+    /** Own rule: active hours (the deadline clock only runs inside; empty = around the clock; unset = the global ones). */
+    hours: z.array(WindowSchema).max(MAX_WINDOWS).optional(),
+    blockUnlock: z.boolean().optional(),
+    /** Own rule: its consequences (the global rule's don't apply to it). */
     onMissed: ConsequenceListSchema,
     onSuccess: ConsequenceListSchema,
+    /** 📡 "Must stay inside" windows – checked automatically on every location (needs background tracking). */
+    stayWindows: z.array(WindowSchema).max(MAX_WINDOWS).default([]),
+    /** Arrive within N minutes after a window starts (0 = no time to arrive; unset = the global value). */
+    arriveWithinMinutes: z.number().int().min(0).max(240).optional(),
+    /** Push N minutes before a window starts (0 = none; unset = the global value). */
+    remindBeforeMinutes: z.number().int().min(0).max(240).optional(),
     onOutsideDuringWindow: ConsequenceListSchema,
   })
   .default({});
@@ -179,16 +196,25 @@ export type Checkpoint = z.infer<typeof CheckpointSchema>;
 const RequiredRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
-    /** Also require a check-in anywhere (no zone) every interval. */
-    anywhere: z.boolean().default(false),
-    intervalMinutes: z.number().int().min(1).max(43_200).default(80),
+    // ✋ The global manual check-in rule: one deadline, met by a tap in any zone that follows it (`manual: global`).
+    manual: z.boolean().default(false),
+    intervalMinutes: z.number().int().min(1).max(43_200).default(240),
     graceMinutes: minutes(1440).default(5),
-    quietHours: z.object({ start: hhmm, end: hhmm }).optional(),
-    /** Optional warning N minutes before a required deadline. */
+    /** Optional warning N minutes before a deadline. */
     warnBeforeMinutes: z.number().int().min(5).max(1440).optional(),
+    /** Active hours: the deadline clock only runs inside (empty = around the clock). */
+    hours: z.array(WindowSchema).max(MAX_WINDOWS).default([]),
+    /** While a check-in of this rule is overdue, the wearer cannot unlock. */
+    blockUnlock: z.boolean().default(false),
     onSuccess: ConsequenceListSchema,
+    /** A manual check-in outside every zone that takes part in manual check-ins. */
     onOutside: ConsequenceListSchema,
     onMissed: ConsequenceListSchema,
+    // 📡 "Must stay inside" windows (automatic) – defaults for all zones.
+    /** Arrive within N minutes after a window starts (unset = none). */
+    arriveWithinMinutes: z.number().int().min(1).max(240).optional(),
+    /** Push N minutes before a window starts (unset = none). */
+    remindBeforeMinutes: z.number().int().min(1).max(240).optional(),
     onOutsideDuringWindow: ConsequenceListSchema,
     windowCooldownMinutes: minutes(10_080).default(10),
   })
@@ -223,11 +249,6 @@ export const TrackingSchema = z
     heartbeatMinutes: z.number().int().min(15).max(10_080).default(20),
     onHeartbeatMissed: ConsequenceListSchema,
     maxDelayMinutes: z.number().int().min(1).max(10_080).default(120),
-    /**
-     * How check-ins happen when tracking is on: `both` = manual check-ins and background locations count (default),
-     * `auto` = background locations only (manual check-ins disabled). Manual check-ins only = tracking disabled.
-     */
-    checkins: z.enum(['both', 'auto']).default('both'),
     /** OwnTracks monitoring mode provisioned on pairing. `auto` → move if heartbeat < 60 min or forbidden zones exist. */
     owntracksMode: z.enum(['auto', 'move', 'significant']).default('auto'),
     /** No missing-signal penalties or warnings during these hours. */
@@ -587,7 +608,7 @@ export const ScenarioSchema = z.object({
   /** When the wearer gives it up (instead of `onEnd`). */
   onGiveUp: ConsequenceListSchema,
   /** The settings file (validated like a configuration). */
-  config: z.lazy((): z.ZodType<LockationConfig, z.ZodTypeDef, unknown> => LockationConfigSchema),
+  config: z.lazy((): z.ZodType<LockationConfig, z.ZodTypeDef, unknown> => z.preprocess(migrateConfig, LockationConfigSchema)),
 });
 export type Scenario = z.infer<typeof ScenarioSchema>;
 export type ScenarioInput = z.input<typeof ScenarioSchema>;
@@ -715,14 +736,21 @@ export const LockationConfigSchema = z
       if (z.roles.includes('required') && z.required.stayWindows.length && !cfg.tracking.enabled) {
         issue(['zones', i, 'required', 'stayWindows'], '"must stay inside" windows need background tracking to be enabled');
       }
+      if (z.roles.includes('required') && z.required.manual === 'own') {
+        const iv = z.required.intervalMinutes ?? cfg.rules.required.intervalMinutes;
+        if (iv < MIN_MANUAL_INTERVAL) issue(['zones', i, 'required', 'intervalMinutes'], `at least ${MIN_MANUAL_INTERVAL} min`);
+        const warn = z.required.warnBeforeMinutes ?? cfg.rules.required.warnBeforeMinutes;
+        if (warn !== undefined && warn >= iv) issue(['zones', i, 'required', 'warnBeforeMinutes'], 'the warning must be shorter than the check-in interval');
+      }
     });
 
     const R = cfg.rules;
     const withRole = (r: ZoneRole) => cfg.zones.filter((z) => z.roles.includes(r));
-    if (R.required.enabled && !R.required.anywhere && withRole('required').length === 0) {
-      issue(['rules', 'required', 'enabled'], 'mark at least one zone as required, or require check-ins anywhere');
-    }
+    if (R.required.enabled && withRole('required').length === 0) issue(['rules', 'required', 'enabled'], 'mark at least one zone as required');
     if (R.forbidden.enabled && withRole('forbidden').length === 0) issue(['rules', 'forbidden', 'enabled'], 'mark at least one zone as forbidden');
+    if (R.forbidden.enabled && withRole('forbidden').length && !cfg.tracking.enabled) {
+      issue(['rules', 'forbidden', 'enabled'], 'forbidden zones need background tracking (only it notices entering a zone)');
+    }
     if (R.reward.enabled && withRole('reward').length === 0) issue(['rules', 'reward', 'enabled'], 'mark at least one zone as reward zone');
     if (R.surprise.enabled && withRole('surprise').length === 0) issue(['rules', 'surprise', 'enabled'], 'mark at least one zone as surprise zone');
     if (R.forbidden.firstWarningAfterMinutes !== null && R.forbidden.firstWarningAfterMinutes >= R.forbidden.firstPenaltyAfterMinutes) {
@@ -731,15 +759,8 @@ export const LockationConfigSchema = z
     if (R.forbidden.repeatWarningAfterMinutes !== null && R.forbidden.repeatWarningAfterMinutes >= R.forbidden.repeatEveryMinutes) {
       issue(['rules', 'forbidden', 'repeatWarningAfterMinutes'], 'the repeat warning must come before the next penalty');
     }
-    // Interval minimum: 1 min when background locations count as check-ins (automatic), else 5 min (manual check-ins).
-    const minInterval = minRequiredInterval(cfg);
-    if (R.required.intervalMinutes < minInterval) {
-      issue(['rules', 'required', 'intervalMinutes'], `at least ${minInterval} min${minInterval === 3 ? '' : ' (3 min when background locations count as check-ins)'}`);
-    }
-    cfg.zones.forEach((z, i) => {
-      const v = z.required.intervalMinutes;
-      if (z.roles.includes('required') && v !== undefined && v < minInterval) issue(['zones', i, 'required', 'intervalMinutes'], `at least ${minInterval} min`);
-    });
+    // Manual check-ins: at least 15 min apart.
+    if (R.required.intervalMinutes < MIN_MANUAL_INTERVAL) issue(['rules', 'required', 'intervalMinutes'], `at least ${MIN_MANUAL_INTERVAL} min`);
     if (R.required.warnBeforeMinutes !== undefined && R.required.warnBeforeMinutes >= R.required.intervalMinutes) {
       issue(['rules', 'required', 'warnBeforeMinutes'], 'the warning must be shorter than the check-in interval');
     }
@@ -747,8 +768,8 @@ export const LockationConfigSchema = z
     if (tr.warnBeforeMinutes !== undefined && tr.warnBeforeMinutes >= tr.heartbeatMinutes) {
       issue(['tracking', 'warnBeforeMinutes'], 'the warning must come before the missing-signal penalty');
     }
-    if (cfg.antiCheat.liveVerificationEveryHours !== undefined && !(tr.enabled && tr.checkins === 'auto')) {
-      issue(['antiCheat', 'liveVerificationEveryHours'], 'random verification pictures need "live tracking only"');
+    if (cfg.antiCheat.liveVerificationEveryHours !== undefined && !tr.enabled) {
+      issue(['antiCheat', 'liveVerificationEveryHours'], 'random verification pictures need background tracking');
     }
     if (R.hunt.enabled && R.hunt.checkpoints.length === 0) issue(['rules', 'hunt', 'checkpoints'], 'add at least one checkpoint');
     if (R.travel.enabled) {
@@ -847,7 +868,7 @@ export type ParseConfigResult = { ok: true; config: LockationConfig } | { ok: fa
 
 /** Parse unknown input (from Chaster or the config page) into a full config. */
 export function parseConfig(input: unknown): ParseConfigResult {
-  const res = LockationConfigSchema.safeParse(input ?? {});
+  const res = LockationConfigSchema.safeParse(migrateConfig(input ?? {}));
   if (res.success) return { ok: true, config: res.data };
   return {
     ok: false,
@@ -861,6 +882,52 @@ export function importableConfig(raw: unknown): unknown {
   // The scenario's own name / description (`meta`) become the scenario's – they are not part of its rules.
   const { disclaimer: _d, scenarios: _s, meta: _m, ...rest } = raw as Record<string, unknown>;
   return rest;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Settings saved before the redesign of required zones (2026-12-01) load with the new meaning:
+ * - "check in anywhere" is dropped; required "quiet hours" become the global rule's active hours (the opposite window);
+ * - a zone's interval check-ins become an *own* manual rule (with the global + the zone's consequences), switched-off
+ *   interval check-ins become "none";
+ * - the tracking mode "background only" becomes "manual + background" (the field is gone).
+ */
+export function migrateConfig(raw: unknown): unknown {
+  if (!isObj(raw)) return raw;
+  const rules = isObj(raw.rules) ? raw.rules : undefined;
+  const req = rules && isObj(rules.required) ? rules.required : undefined;
+  const zones = Array.isArray(raw.zones) ? raw.zones : undefined;
+  const tracking = isObj(raw.tracking) ? raw.tracking : undefined;
+  const legacyZone = zones?.some((z) => isObj(z) && isObj(z.required) && 'intervalCheckins' in z.required);
+  if (!(req && ('anywhere' in req || 'quietHours' in req)) && !legacyZone && !(tracking && 'checkins' in tracking)) return raw;
+  const out: Record<string, unknown> = { ...raw };
+  if (req) {
+    const { anywhere: _a, quietHours, ...rest } = req;
+    const q = isObj(quietHours) ? quietHours : undefined;
+    out.rules = { ...rules, required: { ...rest, ...(q && !('hours' in rest) ? { hours: [{ start: q.end, end: q.start }] } : {}) } };
+  }
+  if (zones) {
+    const list = (v: unknown) => (Array.isArray(v) ? v : []);
+    out.zones = zones.map((z) => {
+      if (!isObj(z) || !isObj(z.required) || !('intervalCheckins' in z.required)) return z;
+      const { intervalCheckins, ...r } = z.required;
+      const own = intervalCheckins !== false;
+      return {
+        ...z,
+        required: {
+          ...r,
+          manual: 'manual' in r ? r.manual : own ? 'own' : 'none',
+          ...(own ? { onMissed: [...list(req?.onMissed), ...list(r.onMissed)], onSuccess: [...list(req?.onSuccess), ...list(r.onSuccess)] } : {}),
+        },
+      };
+    });
+  }
+  if (tracking) {
+    const { checkins: _c, ...t } = tracking;
+    out.tracking = t;
+  }
+  return out;
 }
 
 /** Lenient variant for stored configs: falls back to defaults instead of failing hard. */
@@ -879,13 +946,10 @@ export function enabledRules(cfg: LockationConfig): string[] {
 // ---------- helpers used by engine, view and UI ----------
 
 /** Background locations count as required check-ins (whenever tracking is on). */
-export function backgroundCounts(cfg: Pick<LockationConfig, 'tracking'>): boolean {
-  return cfg.tracking.enabled;
-}
-
-/** Smallest allowed required interval: 3 min if background locations count as check-ins, otherwise 5 min (manual check-ins). */
-export function minRequiredInterval(cfg: Pick<LockationConfig, 'tracking'>): number {
-  return backgroundCounts(cfg) ? 3 : 5;
+/** Smallest interval of a manual check-in rule (minutes). */
+export const MIN_MANUAL_INTERVAL = 15;
+export function minRequiredInterval(_cfg?: unknown): number {
+  return MIN_MANUAL_INTERVAL;
 }
 
 /** Visit every toy consequence anywhere in the configuration (with its path). */
@@ -932,16 +996,10 @@ export function forbiddenTimings(cfg: LockationConfig, z: Zone): ForbiddenTiming
  * OwnTracks report interval (seconds, move mode): half the shortest required interval when background locations count as
  * check-ins, between 120 s (every 2 min – e.g. for a 3-minute interval) and 300 s.
  */
-export function owntracksLocatorInterval(cfg: LockationConfig): number {
-  if (!backgroundCounts(cfg) || !cfg.rules.required.enabled) return 300;
-  const intervals = [
-    ...(cfg.rules.required.anywhere ? [cfg.rules.required.intervalMinutes] : []),
-    ...zonesWithRole(cfg, 'required')
-      .filter((z) => z.required.intervalCheckins)
-      .map((z) => z.required.intervalMinutes ?? cfg.rules.required.intervalMinutes),
-  ];
-  if (!intervals.length) return 300;
-  return Math.max(120, Math.min(300, Math.floor((Math.min(...intervals) * 60) / 2)));
+export function owntracksLocatorInterval(_cfg: LockationConfig): number {
+  // Manual check-ins don't depend on background locations any more – stay windows and forbidden zones are noticed on
+  // movement (OwnTracks "move" mode) and by the regular reports.
+  return 300;
 }
 
 /** Effective OwnTracks monitoring: 2 = move (frequent), 1 = significant (battery saving). */

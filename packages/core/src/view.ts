@@ -4,6 +4,7 @@ import { leashLines } from './leash.js';
 import { guideStatus, missionTargetPlace } from './guide.js';
 import { allowedKeyHuntActions, keyCircle, keyHuntBlocks, type KeyHuntAction } from './keyhunt.js';
 import { missionGoalsActive, missionGoalsBlock, missionGoalStatus, missionGoalsText, type MissionGoalStatus } from './mission-goals.js';
+import { requiredRuleLines } from './required-text.js';
 import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
@@ -39,6 +40,8 @@ export interface RuleSummary {
 export interface RequiredSlotView {
   key: string;
   name: string;
+  /** While overdue, unlocking is blocked. */
+  blocksUnlock: boolean;
   nextDeadline?: string;
   overdue: boolean;
   missedCount: number;
@@ -64,8 +67,6 @@ export interface SessionView {
   privacyLocked: boolean;
   matchMode: 'lenient' | 'strict';
   maxAccuracyM: number;
-  /** F16 – manual check-ins are disabled; location only via live tracking. */
-  liveOnly: boolean;
   zones: ZoneView[];
   rules: RuleSummary[];
   /** Earliest required deadline (summary); details per zone in `requiredSlots`. */
@@ -242,31 +243,7 @@ const list = (cs: Consequence[]) => (cs.length ? cs.map((c) => describeConsequen
 export function summarizeRules(config: LockationConfig): RuleSummary[] {
   const out: RuleSummary[] = [];
   const { required, forbidden, reward, travel, hunt } = config.rules;
-  if (required.enabled) {
-    const lines: string[] = [];
-    if (required.anywhere) lines.push(`Check in anywhere at least every ${fmtMinutes(required.intervalMinutes)} (grace ${fmtMinutes(required.graceMinutes)}).`);
-    const zones = zonesWithRole(config, 'required');
-    const interval = zones.filter((z) => z.required.intervalCheckins);
-    if (interval.length) {
-      {
-        for (const z of interval) {
-          lines.push(
-            `Check in inside ${z.name} at least every ${fmtMinutes(z.required.intervalMinutes ?? required.intervalMinutes)} (grace ${fmtMinutes(z.required.graceMinutes ?? required.graceMinutes)})${z.required.onMissed.length ? `; missed there additionally: ${list(z.required.onMissed)}` : ''}.`,
-          );
-        }
-      }
-    }
-    for (const z of zones.filter((x) => x.required.stayWindows.length)) {
-      lines.push(`Stay inside ${z.name} during ${z.required.stayWindows.map(formatWindow).join(', ')}.`);
-    }
-    if (zones.some((z) => z.required.stayWindows.length)) lines.push(`Outside during a stay window: ${list(required.onOutsideDuringWindow)} (at most every ${fmtMinutes(required.windowCooldownMinutes)}).`);
-    if (required.quietHours) lines.push(`No check-ins required between ${required.quietHours.start} and ${required.quietHours.end}.`);
-    if (required.anywhere || interval.length) lines.push(`Missed: ${list(required.onMissed)}.`);
-    if (required.onOutside.length) lines.push(`Checked in outside the required zones: ${list(required.onOutside)}.`);
-    if (required.onSuccess.length) lines.push(`Successful check-in: ${list(required.onSuccess)}.`);
-    if (required.warnBeforeMinutes) lines.push(`You get a warning ${fmtMinutes(required.warnBeforeMinutes)} before a deadline (if notifications are set up).`);
-    out.push({ rule: 'required', title: 'Required zones', lines });
-  }
+  if (required.enabled) out.push({ rule: 'required', title: 'Required zones', lines: requiredRuleLines(config) });
   if (forbidden.enabled) {
     const lines: string[] = [];
     for (const z of zonesWithRole(config, 'forbidden')) {
@@ -380,14 +357,13 @@ export function summarizeRules(config: LockationConfig): RuleSummary[] {
   if (tr.enabled) {
     out.push({
       rule: 'tracking',
-      title: tr.checkins === 'auto' ? 'Live tracking (required)' : 'Background tracking',
+      title: 'Background tracking',
       lines: [
-        'Your phone reports its location in the background with the OwnTracks app.',
-        ...(tr.checkins === 'auto' ? ['Manual check-ins are disabled – only live tracking counts.'] : []),
+        'Your phone reports its location in the background with the OwnTracks app. Manual check-ins still work.',
         `If no location arrives for ${fmtMinutes(tr.heartbeatMinutes)}: ${list(tr.onHeartbeatMissed)}.`,
         ...(tr.quietHours ? [`No missing-signal penalties between ${tr.quietHours.start} and ${tr.quietHours.end}.`] : []),
         ...(tr.warnBeforeMinutes ? [`You get a warning ${fmtMinutes(tr.warnBeforeMinutes)} before a missing-signal penalty (if notifications are set up).`] : []),
-        ...(required.enabled ? ['Background locations inside a required zone count as check-ins.'] : []),
+        ...(required.enabled && requiredSlots(config).length ? ['Background locations never count as check-ins – tap "Check in" for those.'] : []),
         ...(config.antiCheat.liveVerificationEveryHours ? [`Random verification pictures, on average every ${config.antiCheat.liveVerificationEveryHours} h.`] : []),
       ],
     });
@@ -492,7 +468,6 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
     privacyLocked: state.privacyOverride === 'zone_only',
     matchMode: config.matchMode,
     maxAccuracyM: config.antiCheat.maxAccuracyM,
-    liveOnly: config.tracking.enabled && config.tracking.checkins === 'auto',
     zones,
     rules: summarizeRules(config),
     freezeUntil: state.freezeUntil,
@@ -655,6 +630,7 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
       return {
         key: s.key,
         name: s.name,
+        blocksUnlock: s.blockUnlock,
         nextDeadline: st?.nextDeadline,
         overdue: !!st?.nextDeadline && now.getTime() > Date.parse(st.nextDeadline),
         missedCount: st?.missedCount ?? 0,
@@ -843,26 +819,27 @@ export function computeMetadata(config: LockationConfig, state: LockationState, 
   const r = config.rules.required;
   const first = r.enabled ? earliestDeadline(state) : undefined;
   const deadline = first?.deadline;
-  const overdue = r.enabled && Object.values(state.required.slots).some((s) => s.nextDeadline && now > new Date(s.nextDeadline));
-  if (overdue) reasons.push('A required GPS check-in is overdue.');
-
-  const live = config.tracking.enabled && config.tracking.checkins === 'auto';
+  const slots = r.enabled ? requiredSlots(config) : [];
+  const overdueSlots = slots.filter((s) => {
+    const st = state.required.slots[s.key];
+    return !!st?.nextDeadline && now > new Date(st.nextDeadline);
+  });
+  const overdue = overdueSlots.length > 0;
+  // An overdue check-in only blocks unlocking where its rule says so (off by default).
+  const blocking = overdueSlots.filter((s) => s.blockUnlock);
+  if (blocking.length) reasons.push(`A required check-in is overdue (${blocking.map((s) => s.name).join(', ')}).`);
   let description = 'Prove your location';
   const holdZone = config.rules.surprise.enabled ? config.zones.find((z) => state.surprise.zones[z.id]?.active) : undefined;
   const hold = holdZone ? state.surprise.zones[holdZone.id]!.active : undefined;
   const activeMission = config.rules.mission.enabled ? state.mission.active : undefined;
   const missionZone = activeMission ? missionTargetPlace(config, state) : undefined;
-  if (live && !state.tracking.deviceUser) {
-    description = 'Set up live tracking!';
-  } else if (holdZone && hold) {
+  if (holdZone && hold) {
     description = hold.mode === 'stay' ? `Stay in "${holdZone.name}" until ${formatLocalTime(new Date(hold.until), config.timezone)}` : `Wait in "${holdZone.name}" for the keyholder`;
   } else if (activeMission && missionZone) {
     description = `Mission: be at ${activeMission.point && !activeMission.point.name ? 'the secret spot' : `"${missionZone.name}"`} by ${formatLocalTime(new Date(activeMission.dueAt), config.timezone)}`;
   } else if (deadline) {
     const due = formatLocalTime(deadline, config.timezone);
-    description = overdue ? (live ? 'Required location overdue!' : 'Check-in overdue!') : live ? `Be in a required zone by ${due}` : `Next check-in due ${due}`;
-  } else if (live) {
-    description = 'Live tracking active';
+    description = overdue ? 'Check-in overdue!' : `Next check-in due ${due}`;
   } else if (config.tracking.enabled) {
     description = state.tracking.deviceUser ? 'Background tracking active' : 'Set up background tracking!';
   } else if (h.enabled && state.hunt.status === 'not_started') {
@@ -875,7 +852,7 @@ export function computeMetadata(config: LockationConfig, state: LockationState, 
   return {
     reasonsPreventingUnlocking: reasons,
     homeActions: [
-      { slug: 'checkin', title: live ? 'GPS live tracking' : 'GPS check-in', description, icon: 'map-marker-alt', ...(overdue || (live && !state.tracking.deviceUser) || missionZone || holdZone ? { badge: '!' } : {}) },
+      { slug: 'checkin', title: 'GPS check-in', description, icon: 'map-marker-alt', ...(overdue || missionZone || holdZone ? { badge: '!' } : {}) },
     ],
   };
 }

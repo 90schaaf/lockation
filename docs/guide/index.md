@@ -27,7 +27,7 @@ A web page cannot follow you in the background. Lockation only sees your positio
 
 | Rule | What it means for the wearer |
 |------|------------------------------|
-| [Required check-in](./rules#required-check-in) | Check in every *N* hours, at a specific place or anywhere. |
+| [Required zones](./rules#required-zones) | ✋ Tap *Check in* at a place every *N* hours, and / or 📡 stay inside at set times (checked automatically). |
 | [Forbidden zones](./rules#forbidden-zones) | Checking in inside such a zone is penalised. |
 | [Reward zones](./rules#reward-zones) | Checking in there gives a reward (limited per day). |
 | [Travel](./rules#travel) | On foot or by vehicle: goals every *X* km, a required distance, or vehicles forbidden. |

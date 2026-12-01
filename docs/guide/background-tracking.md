@@ -81,17 +81,18 @@ phone is simply not moving.
 GPS edge cases: Lockation only treats you as having left a zone once you are clearly outside (accuracy taken into account),
 so a jumpy GPS at the edge of a zone doesn't trigger anything.
 
-## Background tracking only
+## Manual check-ins and background tracking
 
-The keyholder chooses the **check-in mode** (Tracking tab): *manual check-ins only*, *manual check-ins + background tracking*
-(both count) or *background tracking only*. With **background tracking only** tracking is **mandatory**: manual check-ins are then switched off and the check-in button disappears.
-Everything is decided by the locations OwnTracks sends:
+The keyholder chooses one of two modes (Tracking tab): **manual check-ins** (no OwnTracks) or **manual check-ins +
+background tracking**. With background tracking the wearer can always tap *Check in* too.
 
-- Being in a required zone (as reported in the background) counts as the check-in. After a missed deadline, the first location
-  back inside the zone also applies the *successful check-in* consequences once (e.g. unfreeze).
-- Scavenger hunt checkpoints are found by walking into them – there are no guesses.
-- Without a connected phone the lock page shows **Set up live tracking!** and every missing signal is penalised.
-  So connect OwnTracks right after the lock starts.
+- **Forbidden zones** and **"stay inside" windows** only work with background tracking – turning them on switches it on.
+- **Manual check-in deadlines** (⏱ Required) are only met by **tapping** *Check in* – background locations never count
+  for them. So "check in at home every 4 h" stays a deliberate act, even when OwnTracks runs.
+- Random **verification pictures** (🛡️ Anti-cheat) can be requested in any lock with background tracking.
+
+(The former mode *background tracking only*, without a check-in button, was removed on 2026-12-01; old settings load as
+*manual check-ins + background tracking*.)
 
 ## Stopping
 

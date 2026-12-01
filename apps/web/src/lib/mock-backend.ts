@@ -132,7 +132,10 @@ export function demoConfig(center = { lat: 47.3769, lng: 8.5417 }): LockationCon
     rules: {
       required: {
         enabled: true,
+        // ✋ check in at home every 4 h during the day; 📡 stay home at night (the zone's window)
+        manual: true,
         intervalMinutes: 240,
+        hours: [{ start: '08:00', end: '22:00' }],
         graceMinutes: 15,
         onMissed: [{ type: 'add_time', seconds: 3600 }],
         onSuccess: [],

@@ -75,7 +75,8 @@ describe('F14 pairing', () => {
   });
 
   it('pairing needs tracking enabled', async () => {
-    fake.sessions.get('s1')!.config = { ...config, tracking: { enabled: false } };
+    // (forbidden zones need tracking – so this lock has none)
+    fake.sessions.get('s1')!.config = { ...config, zones: config.zones.filter((z) => z.id !== 'bar'), rules: { ...config.rules, forbidden: { enabled: false } }, tracking: { enabled: false } };
     expect((await post('/api/tracking/pair', { mainToken: 'wearer-token' })).status).toBe(409);
   });
 });
@@ -144,23 +145,19 @@ describe('F14 ingest', () => {
   });
 });
 
-describe('F16 live tracking only', () => {
-  it('rejects manual check-ins with 403 and records nothing; tracking still works', async () => {
+describe('F16 "background only" (removed 2026-12-01)', () => {
+  it('old settings with "background only": manual check-ins work again, tracking too', async () => {
     fake.addSession('s2', { ...config, tracking: { ...config.tracking, checkins: 'auto' } });
     fake.mainTokens.set('live-token', { role: 'wearer', sessionId: 's2' });
-    const fix = { lat: BAR.lat, lng: BAR.lng, accuracy: 10, timestamp: now.getTime() };
+    const fix = { lat: HOME.lat, lng: HOME.lng, accuracy: 10, timestamp: now.getTime() };
     const r = await post('/api/checkin', { mainToken: 'live-token', fix, purpose: 'general' });
-    expect(r.status).toBe(403);
-    expect(((await r.json()) as any).error.code).toBe('manual_disabled');
-    expect(fake.actionCalls().length).toBe(0);
-    const view = (await (await post('/api/session', { mainToken: 'live-token' })).json()) as any;
-    expect(view.liveOnly).toBe(true);
-    expect(view.history).toEqual([]);
-
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as any).record.outcome).toBe('accepted');
     const p = (await (await post('/api/tracking/pair', { mainToken: 'live-token' })).json()) as any;
+    now = new Date(now.getTime() + 2 * 60_000);
     const t = await post('/track/owntracks', loc(BAR, now), basic(p.username, p.password));
     expect(t.status).toBe(200);
-    expect(fake.actionCalls().map((c) => c.body.action)).toEqual([{ name: "add_time", params: 3600 }]);
+    expect(fake.actionCalls().map((c) => c.body.action)).toEqual([{ name: 'add_time', params: 3600 }]);
   });
 });
 

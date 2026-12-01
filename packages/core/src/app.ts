@@ -36,7 +36,6 @@ import {
   type Fix,
   type HuntAction,
   HuntActionError,
-  isLiveOnly,
   type Notice,
   type PlannedConsequence,
   tickIsNoop,
@@ -241,7 +240,6 @@ export class LockationApp<S extends LockSession = LockSession> {
   async checkin(s: S, role: Role, fix: Fix, purpose: CheckinPurpose): Promise<{ record: CheckinRecord; view: SessionView }> {
     if (role !== 'wearer') throw new AppError(403, 'not_wearer', 'Only the wearer can check in.');
     this.requireLocked(s);
-    if (isLiveOnly(s.config)) throw new AppError(403, 'manual_disabled', 'Manual check-ins are disabled for this lock – only background tracking (OwnTracks) counts.');
     const result = evaluateCheckin(s.config, s.state, fix, this.ctx(s), purpose);
     await this.finish(s, result, 'checkin');
     return { record: result.record, view: await this.view(s, role) };

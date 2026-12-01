@@ -33,9 +33,11 @@ Problems are shown where they occur: a tab with problems is marked **⚠ n**, th
 Each tab has an **enabled** switch and lists its zones; open a zone to override the rule values for it. See
 [Rules explained](./rules) for the exact behaviour.
 
-- ⏱ **Required** – check-in anywhere (optional), interval, grace period (default 5 min), quiet hours, warning before deadlines,
-  consequences. Per zone: interval check-ins on/off, own interval/grace, **"must stay inside" windows** (former curfew; needs
-  background tracking) and extra consequences.
+- ⏱ **Required** – an overview and one sentence per zone saying what is required there, plus a settings check.
+  ✋ **Manual check-ins:** the global rule (on / off, every …, grace, warning, active hours, *blocks unlocking while
+  overdue*, consequences, *checking in outside every check-in zone*). Per zone: **follow the global rule / own rule / no
+  manual check-ins here**. 📡 **Stay inside:** per zone the windows (needs background tracking – switched on
+  automatically), optional *time to arrive* and *reminder before a window* (globally or per zone) and consequences.
 - ⛔ **Forbidden** – the timeline (first warning, first penalty, repeat every, repeat warning) and the penalty. Per zone: time
   windows ("only during"), own timings and an **extra punishment**; each consequence can be scheduled *every time / every n-th /
   only the n-th*. The tab shows what a 1-hour stay would cost.
@@ -55,8 +57,8 @@ Each tab has an **enabled** switch and lists its zones; open a zone to override 
 - 🎲 **Scenarios** – import up to 30 settings files (or a pack) as scenarios that Lockation draws (at the start, on a
   schedule, at random, by the keyholder or the wearer), with weights, timers and a mystery mode. The wearer confirms the
   places first. See [Random scenarios](./scenarios).
-- 📡 **Tracking** – **How is the location collected?** *Manual check-ins only*, *manual check-ins + background tracking*
-  (default with tracking; both count) or *background tracking only* (no check-in button). With [background tracking](./background-tracking): missing-signal time and consequences, optional
+- 📡 **Tracking** – **How is the location collected?** *Manual check-ins* or *manual check-ins + background tracking*
+  (default). Required check-ins are always taps. With [background tracking](./background-tracking): missing-signal time and consequences, optional
   **quiet hours** (no missing-signal penalties at night) and a **warning** before the penalty, **OwnTracks mode** (*Auto* /
   *Move* / *Significant*).
 - 🔔 **Notifications** – which events the keyholder gets as push notifications (see [Notifications](./notifications)).
@@ -120,16 +122,16 @@ materially, you are asked again.
 ## Example setups
 
 **"Stay home tonight"** – Zone *Home* (150 m, required). With background tracking: *must stay inside* 22:00–06:00, outside
-during the window: add 2 h (cooldown 1 h). Without tracking: required check-in in *Home* every 2 h, grace 10 min, quiet hours
-00:00–07:00; missed: add 2 h + freeze, success: unfreeze.
+during the window: add 2 h (cooldown 1 h), reminder 15 min before. Without tracking: the global check-in rule every 2 h,
+active hours 07:00–24:00, grace 10 min; missed: add 2 h + freeze, success: unfreeze.
 
 **"Gym motivation"** – Zone *Gym*. Reward zone, max 1 per day: remove 3 h.
 
 **"Stay away from the bar"** – Background tracking + forbidden zone *Bar* (strict) only 20:00–02:00: warning after 2 min,
 add 1 h after 10 min and every 5 min, extra punishment pillory 30 min *every 3rd time*.
 
-**"Always tracked"** – Background tracking with *Live tracking only*, missing signal after 2 h: add 2 h + freeze.
-Required zone *Home* every 6 h (missed: add 1 h + freeze, success: unfreeze). Forbidden zone *Bar*.
+**"Always tracked"** – Background tracking, missing signal after 2 h: add 2 h + freeze. Required zone *Home*: tap
+*Check in* there every 6 h (missed: add 1 h + freeze, success: unfreeze). Forbidden zone *Bar*.
 
 **"City hunt"** – 5 checkpoints with hints, *any order*, reveal *pin all*, block unlocking until completed, each checkpoint
 removes 30 min, time limit 6 h (timeout: add 1 day).

@@ -1,3 +1,4 @@
+import { useState } from 'preact/hooks';
 import { MAX_RADIUS_M, MIN_RADIUS_M, SMALL_RADIUS_HINT_M, TOY_SHAPES, zonesWithRole, type Zone } from '@lockation/core';
 import { ConsequenceEditor, NumberField, WindowsEditor } from '../editors.js';
 import { applyRoles, droppedRolesWithSettings, toggleRole, type RoleChoice } from '../helpers.js';
@@ -13,6 +14,7 @@ const ROLE_CHIPS: { id: RoleChoice; label: string }[] = [
 ];
 
 export function ZonesTab({ config, edit, commands, reach, selected, setSelected }: TabProps) {
+  const [trackingNote, setTrackingNote] = useState(false);
   function changeRole(z: Zone, choice: RoleChoice) {
     const next = toggleRole(z.roles, choice);
     const lost = droppedRolesWithSettings(z, next);
@@ -23,6 +25,11 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
       d.zones[i] = applyRoles(d.zones[i]!, next);
       // Marking the first zone with a role switches the matching rule on.
       for (const r of next) if (!z.roles.includes(r) && !d.rules[r].enabled && zonesWithRole(d, r).length === 1) d.rules[r].enabled = true;
+      // Forbidden zones only work with background tracking (only it notices entering a zone).
+      if (next.includes('forbidden') && !d.tracking.enabled) {
+        d.tracking.enabled = true;
+        setTrackingNote(true);
+      }
     });
   }
 
@@ -30,6 +37,11 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
     <div class="card">
       <h2>Zones</h2>
       <PlacesInfo config={config} />
+      {trackingNote && (
+        <div class="notice small" data-testid="tracking-turned-on">
+          📡 Background tracking was turned on – forbidden zones need it (only it notices entering a zone). The wearer has to set up OwnTracks.
+        </div>
+      )}
       <ul class="plain zone-list">
         {config.zones.map((z, i) => (
           <li key={z.id} class={z.id === selected ? 'selected' : ''} onClick={() => setSelected(z.id)} data-testid="zone-item">

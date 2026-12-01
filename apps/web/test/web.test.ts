@@ -182,24 +182,27 @@ describe('F14 tracking in the demo backend and UI helpers', () => {
   });
 });
 
-describe('F16 live tracking only in the demo backend', () => {
+describe('required zones in the demo backend (2026-12-01)', () => {
   const mem = () => {
     const m = new Map<string, string>();
     return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
   };
 
-  it('blocks manual check-ins but still accepts background updates', async () => {
-    const now = new Date('2026-06-01T10:00:00Z');
+  it('a manual check-in meets the deadline, a background location does not', async () => {
+    let now = new Date('2026-06-01T10:00:00Z');
     const b = new MockBackend(mem(), () => now);
     const { config } = await b.configGet();
-    await b.configSave({ ...config, disclaimer: { version: 1, acceptedAt: '2026-06-01T00:00:00.000Z' }, tracking: { ...config.tracking, checkins: 'auto' } });
-    const v = await b.session();
-    expect(v.liveOnly).toBe(true);
+    await b.configSave({ ...config, timezone: 'UTC', disclaimer: { version: 1, acceptedAt: '2026-06-01T00:00:00.000Z' } });
+    const v0 = await b.session();
+    const due = v0.required!.nextDeadline;
     const home = config.zones[0]!;
-    await expect(b.checkin({ lat: home.lat, lng: home.lng, accuracy: 5, timestamp: now.getTime() }, 'general')).rejects.toMatchObject({ status: 403, code: 'manual_disabled' });
     await b.pairTracking();
-    const r = await b.track({ lat: home.lat, lng: home.lng, accuracy: 10, timestamp: now.getTime() });
+    await b.track({ lat: home.lat, lng: home.lng, accuracy: 10, timestamp: now.getTime() });
+    expect((await b.session()).required!.nextDeadline).toBe(due);
+    now = new Date('2026-06-01T10:05:00Z');
+    const r = await b.checkin({ lat: home.lat, lng: home.lng, accuracy: 5, timestamp: now.getTime() }, 'general');
     expect(r.record.outcome).toBe('accepted');
+    expect(r.view.required!.nextDeadline).not.toBe(due);
   });
 });
 
@@ -660,16 +663,18 @@ describe('hunt control, test notification, setup confirmation, settings file (de
 });
 
 describe('check-in mode selector', () => {
-  it('maps tracking on/off and checkins to one mode and back', async () => {
+  it('maps tracking on/off to the two modes and back', async () => {
     const { checkinMode, setCheckinMode } = await import('../src/config/ConfigApp.js');
     const c = demoConfig();
     setCheckinMode(c, 'manual');
     expect([c.tracking.enabled, checkinMode(c.tracking)]).toEqual([false, 'manual']);
-    setCheckinMode(c, 'auto');
-    expect([c.tracking.enabled, c.tracking.checkins, checkinMode(c.tracking)]).toEqual([true, 'auto', 'auto']);
+    setCheckinMode(c, 'both');
+    expect([c.tracking.enabled, checkinMode(c.tracking)]).toEqual([true, 'both']);
     c.antiCheat.liveVerificationEveryHours = 4;
     setCheckinMode(c, 'both');
-    expect([c.tracking.checkins, c.antiCheat.liveVerificationEveryHours]).toEqual(['both', undefined]);
+    expect(c.antiCheat.liveVerificationEveryHours).toBe(4); // random pictures work with any tracking
+    setCheckinMode(c, 'manual');
+    expect(c.antiCheat.liveVerificationEveryHours).toBeUndefined();
   });
 });
 

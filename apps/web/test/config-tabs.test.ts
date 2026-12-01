@@ -396,3 +396,40 @@ describe('sealed rules in the demo (F29)', () => {
     expect(v.zones.some((z) => z.kinds.length > 0)).toBe(true);
   });
 });
+
+describe('required zones tab (2026-12-01)', () => {
+  it('shows the overview and one plain sentence per zone; the per-zone choice changes the deadlines', async () => {
+    const { el, b, tick, openTab, unmount } = await mount();
+    await openTab('Required');
+    // demo: the global rule (every 4 h, 08:00–22:00) – Home follows it and stays home at night
+    expect(el.querySelector('[data-testid="required-overview"]')?.textContent).toContain('1 check-in deadline: Home every 4h');
+    const summary = el.querySelector('[data-testid="required-zone"] summary')!.textContent!;
+    expect(summary).toContain('✋ Tap "Check in" here at least every 4h (08:00–22:00)');
+    expect(summary).toContain('📡 Stay inside 23:00–06:00 – checked automatically, no tapping');
+    // switch Home to "no manual check-ins"
+    (el.querySelector('[data-testid="required-zone"]') as HTMLDetailsElement).open = true;
+    (el.querySelector('[data-testid="required-manual-none"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="required-overview"]')?.textContent).toContain('No manual check-ins.');
+    expect(el.querySelector('[data-testid="required-warnings"]')?.textContent).toContain('The global check-in rule is on, but no zone follows it');
+    (el.querySelector('[data-testid="required-manual-own"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="required-own"]')).not.toBeNull();
+    expect(b).toBeDefined();
+    unmount();
+  });
+
+  it('adding a stay-inside window turns background tracking on (with a notice)', async () => {
+    const { el, tick, openTab, unmount } = await mount((c) => ({ ...c, tracking: { ...c.tracking, enabled: false }, zones: c.zones.filter((z) => !z.roles.includes('forbidden')).map((z) => ({ ...z, required: { ...z.required, stayWindows: [] } })), rules: { ...c.rules, forbidden: { ...c.rules.forbidden, enabled: false }, travel: { ...c.rules.travel, enabled: false } }, antiCheat: { ...c.antiCheat, liveVerificationEveryHours: undefined } }));
+    await openTab('Required');
+    const zone = el.querySelector('[data-testid="required-zone"]') as HTMLDetailsElement;
+    zone.open = true;
+    await tick();
+    const add = [...zone.querySelectorAll('button')].find((x) => x.textContent?.includes('Add stay-inside window')) as HTMLButtonElement;
+    expect(add).toBeDefined();
+    add.click();
+    await tick();
+    expect(el.querySelector('[data-testid="tracking-turned-on"]')).not.toBeNull();
+    unmount();
+  });
+});

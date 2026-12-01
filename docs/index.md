@@ -18,7 +18,7 @@ hero:
 features:
   - icon: ⏱
     title: Required check-ins
-    details: The wearer proves every few hours that they are home – or anywhere. If they miss one, the server applies the penalty automatically.
+    details: The wearer proves every few hours that they are home – by tapping Check in – or has to stay inside at set times, checked automatically. If they miss one, the server applies the penalty.
   - icon: ⛔
     title: Forbidden & reward zones
     details: Draw circles on a map. Checking in at the bar adds time; checking in at the gym removes some.

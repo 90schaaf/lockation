@@ -1,7 +1,7 @@
 # Lockation – a GPS based Chaster extension (beta)
 
 Lockation changes a [Chaster](https://chaster.app) lock based on the wearer's location:
-**required check-ins, forbidden zones, reward zones, travel goals, scavenger hunts, curfews and optional background tracking (OwnTracks) – optionally as live tracking only, without manual check-ins**, with
+**required check-ins, "stay inside" times, forbidden zones, reward zones, travel goals, scavenger hunts and optional background tracking (OwnTracks)**, with
 consequences such as add/remove time, freeze, pillory, tasks, verification pictures and commands
 of other extensions. It works on iPhone and Android in the browser (no app needed).
 

@@ -36,7 +36,7 @@ import {
   syncSlots,
   type VisitState,
 } from './state.js';
-import { activeWindowStart, adjustForQuietHours, dayKey, formatLocalTime, isInQuietHours, MINUTE } from './time.js';
+import { activeWindowStart, adjustForQuietHours, dayKey, formatLocalTime, isInQuietHours, MINUTE, nextWindowStart } from './time.js';
 
 export interface Fix {
   lat: number;
@@ -270,10 +270,6 @@ function storeLastAccepted(config: LockationConfig, state: LockationState, fix: 
   updateGuide(config, state, fix, now); // F32
 }
 
-/** F16 – manual check-ins disabled, location only via background tracking. */
-export function isLiveOnly(config: LockationConfig): boolean {
-  return config.tracking.enabled && config.tracking.checkins === 'auto';
-}
 
 export function evaluateCheckin(
   config: LockationConfig,
@@ -298,10 +294,6 @@ export function evaluateCheckin(
     finalizeRecord(record, plan.list);
     return { state, consequences: plan.list, events: plan.events, notices: plan.finish(), record };
   };
-
-  if (isLiveOnly(config)) {
-    return reject('manual_disabled', 'Manual check-ins are disabled for this lock – your location comes from live tracking (OwnTracks).');
-  }
 
   const pre = preCheck(config, state, fix, now);
   if (pre === 'rate_limited') return reject(pre, `Too many check-ins – wait ${config.antiCheat.minIntervalSeconds}s between check-ins.`);
@@ -638,7 +630,7 @@ function evalHunt(config: LockationConfig, state: LockationState, fix: Fix | und
 // ---------- F2 required ----------
 
 function slotValid(slot: RequiredSlot, inside: Set<string>): boolean {
-  return slot.zoneIds === null || slot.zoneIds.some((id) => inside.has(id));
+  return slot.zoneIds.some((id) => inside.has(id));
 }
 
 function evalRequired(config: LockationConfig, state: LockationState, inside: Set<string>, ctx: EvalContext, plan: Planner, source: ObservationSource) {
@@ -646,33 +638,25 @@ function evalRequired(config: LockationConfig, state: LockationState, inside: Se
   if (!r.enabled) return;
   const slots = requiredSlots(config);
   if (!slots.length) return;
+  // ✋ Only manual check-ins count – background locations never meet a check-in deadline.
+  if (source !== 'manual') return;
   const done: string[] = [];
   for (const slot of slots) {
     const s = state.required.slots[slot.key];
     if (!s || !slotValid(slot, inside)) continue;
-    // Background updates only reset the deadline; onSuccess consequences would fire far too often –
-    // except for the first valid background update after a missed deadline (e.g. "unfreeze when back").
-    const recovered = source === 'tracked' && !!s.missedSinceValid;
     s.lastValidAt = ctx.now.toISOString();
     s.nextDeadline = computeDeadline(config, ctx.now, slot).toISOString();
     s.missedSinceValid = undefined;
-    if (recovered) {
-      plan.add('required.onSuccess', slot.onSuccess, 1, `:req:${slot.key}`);
-      plan.event(slot.zoneIds ? `Back in "${slot.name}" – check-in counted.` : 'Location received – check-in counted.');
-    } else if (source === 'manual') {
-      plan.add('required.onSuccess', slot.onSuccess, 1, `:req:${slot.key}`);
-      done.push(slot.name);
-    }
+    plan.add('required.onSuccess', slot.onSuccess, 1, `:req:${slot.key}`);
+    done.push(slot.name);
   }
-  if (source !== 'manual') return;
   if (done.length) {
     plan.event(`Required check-in done (${done.join(', ')}).`);
     plan.notify({ audience: 'keyholder', kind: 'requiredDone', title: 'Lockation: check-in done', message: `Required check-in done (${done.join(', ')}).`, key: `required:done:${ctx.evalId}` });
   }
-  const zoneSlots = slots.filter((s) => s.zoneIds !== null);
-  if (zoneSlots.length && !zoneSlots.some((s) => slotValid(s, inside))) {
-    plan.add('required.onOutside', r.onOutside, 1, '', { kind: 'leave', zoneIds: zoneSlots.flatMap((s) => s.zoneIds ?? []) });
-    plan.event(`Not inside a required zone (${zoneSlots.map((s) => s.name).join(', ')}).`);
+  if (!slots.some((s) => slotValid(s, inside))) {
+    plan.add('required.onOutside', r.onOutside, 1, '', { kind: 'leave', zoneIds: slots.flatMap((s) => s.zoneIds) });
+    plan.event(`Checked in outside the check-in zones (${slots.map((s) => s.name).join(', ')}).`);
   }
 }
 
@@ -680,7 +664,11 @@ function evalRequired(config: LockationConfig, state: LockationState, inside: Se
 function evalStayWindows(config: LockationConfig, state: LockationState, inside: Set<string>, ctx: EvalContext, plan: Planner) {
   const r = config.rules.required;
   if (!r.enabled) return;
-  const active = zonesWithRole(config, 'required').filter((z) => z.required.stayWindows.length && activeWindowStart(z.required.stayWindows, ctx.now, config.timezone));
+  // A window counts once its time to arrive is over (zone value, else the global one).
+  const active = zonesWithRole(config, 'required').filter((z) => {
+    const start = z.required.stayWindows.length ? activeWindowStart(z.required.stayWindows, ctx.now, config.timezone) : undefined;
+    return !!start && ctx.now.getTime() >= start.getTime() + (z.required.arriveWithinMinutes ?? r.arriveWithinMinutes ?? 0) * MINUTE;
+  });
   if (!active.length) return;
   // Hysteresis: a zone the wearer is still "present" in counts as inside.
   if (active.some((z) => inside.has(z.id) || state.presence[z.id])) return;
@@ -757,7 +745,6 @@ function evalForbidden(config: LockationConfig, state: LockationState, inside: S
   const f = config.rules.forbidden;
   if (!f.enabled) return;
   const at = ctx.now.getTime();
-  const tracking = config.tracking.enabled;
   for (const z of zonesWithRole(config, 'forbidden')) {
     const T = forbiddenTimings(config, z);
     const ws = forbiddenWindowStart(config, z, ctx.now);
@@ -769,32 +756,7 @@ function evalForbidden(config: LockationConfig, state: LockationState, inside: S
     }
     const windowStart = ws === 'always' ? undefined : ws.getTime();
 
-    if (!tracking) {
-      // Manual check-ins only: immediate penalty, repeated at most every `repeatEvery`.
-      if (source !== 'manual') continue;
-      if (inside.has(z.id)) {
-        if (!visit) visit = state.forbidden.visits[z.id] = { since: ctx.now.toISOString(), lastInside: ctx.now.toISOString(), penalties: 0, warnedStep: -1 };
-        visit.leftAt = undefined;
-        visit.lastInside = ctx.now.toISOString();
-        if (visit.lastPenaltyAt && at - Date.parse(visit.lastPenaltyAt) < T.repeatEvery * MINUTE) {
-          plan.event(`Inside forbidden zone "${z.name}" (already penalised recently).`);
-          continue;
-        }
-        const n = visit.penalties + 1;
-        const consequences = [...f.onEnter, ...z.forbidden.onEnter].filter((c) => appliesAt(c, n));
-        plan.addStable('forbidden.onEnter', consequences, `forbidden:${z.id}:${visit.since}:${n}`, { kind: 'enter', zoneIds: [z.id] });
-        visit.penalties = n;
-        visit.lastPenaltyAt = ctx.now.toISOString();
-        plan.event(`Inside forbidden zone "${z.name}"!`);
-        plan.notify({ audience: 'keyholder', kind: 'forbiddenEntered', title: 'Lockation: forbidden zone', message: `The wearer checked in inside the forbidden zone "${z.name}".`, key: `forbidden:${z.id}:${visit.since}:entered:${n}`, zoneId: z.id });
-      } else if (visit) {
-        visit.leftAt ??= ctx.now.toISOString();
-        if (at - Date.parse(visit.leftAt) >= T.repeatEvery * MINUTE) delete state.forbidden.visits[z.id];
-      }
-      continue;
-    }
-
-    // With background tracking: escalation timeline based on presence.
+    // Forbidden zones always run with background tracking (validated): escalation timeline based on presence.
     const p = state.presence[z.id];
     const l = left.find((x) => x.id === z.id);
     if (p) {
@@ -1205,17 +1167,17 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
     const s = state.required.slots[slot.key];
     if (!s?.nextDeadline) continue;
     const dl = Date.parse(s.nextDeadline);
-    if (r.warnBeforeMinutes && now.getTime() >= dl - r.warnBeforeMinutes * MINUTE && now.getTime() < dl && s.warnedFor !== s.nextDeadline) {
+    if (slot.warnBeforeMinutes && now.getTime() >= dl - slot.warnBeforeMinutes * MINUTE && now.getTime() < dl && s.warnedFor !== s.nextDeadline) {
       s.warnedFor = s.nextDeadline;
       const left = Math.max(1, Math.round((dl - now.getTime()) / MINUTE));
       plan.notify({
         audience: 'wearer',
         title: 'Check-in due soon',
-        message: `Required check-in ${slot.zoneIds ? `at "${slot.name}"` : ''} due in ${left} min (${formatLocalTime(new Date(dl), config.timezone)}). Missed: ${list(slot.onMissed)}.`.replace('  ', ' '),
+        message: `Check in at "${slot.name}" within ${left} min (by ${formatLocalTime(new Date(dl), config.timezone)}). Missed: ${list(slot.onMissed)}.`,
         priority: 'high',
         key: `required:${slot.key}:warn:${s.nextDeadline}`,
       });
-      plan.event(`Warning: required check-in${slot.zoneIds ? ` at "${slot.name}"` : ''} due in ${left} min.`);
+      plan.event(`Warning: check-in at "${slot.name}" due in ${left} min.`);
     }
     let n = 0;
     while (n < MAX_MISSED_PER_TICK) {
@@ -1225,10 +1187,30 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
       s.missedCount += 1;
       plan.addStable('required.onMissed', slot.onMissed.filter((c) => appliesAt(c, s.missedCount)), `missed:${slot.key}:${deadline.toISOString()}`);
       s.missedSinceValid = true;
-      plan.event(`Required check-in${slot.zoneIds ? ` at "${slot.name}"` : ''} missed (due ${formatLocalTime(deadline, config.timezone)}).`);
-      plan.notify({ audience: 'keyholder', kind: 'requiredMissed', title: 'Lockation: check-in missed', message: `Required check-in${slot.zoneIds ? ` at "${slot.name}"` : ''} missed.`, key: `missed:${slot.key}:${deadline.toISOString()}` });
+      plan.event(`Check-in at "${slot.name}" missed (due ${formatLocalTime(deadline, config.timezone)}).`);
+      plan.notify({ audience: 'keyholder', kind: 'requiredMissed', title: 'Lockation: check-in missed', message: `Check-in at "${slot.name}" missed.`, key: `missed:${slot.key}:${deadline.toISOString()}` });
       s.nextDeadline = computeDeadline(config, deadline, slot).toISOString();
       n += 1;
+    }
+  }
+
+  // 📡 Stay windows: remind the wearer before a window starts (zone value, else the global one; skipped when inside)
+  if (r.enabled) {
+    for (const z of zonesWithRole(config, 'required')) {
+      const remind = z.required.remindBeforeMinutes ?? r.remindBeforeMinutes ?? 0;
+      if (!remind || !z.required.stayWindows.length) continue;
+      const start = nextWindowStart(z.required.stayWindows, now, config.timezone);
+      if (!start || now.getTime() < start.getTime() - remind * MINUTE || state.required.windowReminders[z.id] === start.toISOString()) continue;
+      state.required.windowReminders[z.id] = start.toISOString();
+      if (state.presence[z.id]) continue;
+      const arrive = z.required.arriveWithinMinutes ?? r.arriveWithinMinutes ?? 0;
+      plan.notify({
+        audience: 'wearer',
+        title: `Be in "${z.name}" soon`,
+        message: `From ${formatLocalTime(start, config.timezone)} you must stay inside "${z.name}"${arrive ? ` (be there within ${arrive} min)` : ''}.`,
+        priority: 'high',
+        key: `required:${z.id}:remind:${start.toISOString()}`,
+      });
     }
   }
 
@@ -1310,9 +1292,9 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
   tickMission(config, state, ctx, plan);
   evalKeyHuntTick(config, state, ctx, plan, ctx.lock ?? { selfLock: false }); // F35
 
-  // Live-only: random verification pictures
+  // Background tracking: random verification pictures
   const every = config.antiCheat.liveVerificationEveryHours;
-  if (isLiveOnly(config) && every) {
+  if (config.tracking.enabled && every) {
     const rng = ctx.rng ?? Math.random;
     const schedule = (from: number) => new Date(from + every * 60 * MINUTE * (0.5 + rng())).toISOString();
     if (!state.nextLiveVerification) state.nextLiveVerification = schedule(now.getTime());
@@ -1352,7 +1334,15 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
     if (!s?.nextDeadline) continue;
     const dl = Date.parse(s.nextDeadline);
     push(dl + slot.graceMinutes * MINUTE);
-    if (r.warnBeforeMinutes && s.warnedFor !== s.nextDeadline) push(dl - r.warnBeforeMinutes * MINUTE);
+    if (slot.warnBeforeMinutes && s.warnedFor !== s.nextDeadline) push(dl - slot.warnBeforeMinutes * MINUTE);
+  }
+  if (r.enabled) {
+    for (const z of zonesWithRole(config, 'required')) {
+      const remind = z.required.remindBeforeMinutes ?? r.remindBeforeMinutes ?? 0;
+      if (!remind || !z.required.stayWindows.length) continue;
+      const start = nextWindowStart(z.required.stayWindows, now, config.timezone);
+      if (start && state.required.windowReminders[z.id] !== start.toISOString()) push(start.getTime() - remind * MINUTE);
+    }
   }
   const tr = config.tracking;
   if (tr.enabled && state.tracking.nextHeartbeat) {

@@ -34,6 +34,8 @@ export function fromCompactFixture(input: Obj): Obj {
       if (rewIds.has(zid)) roles.push('reward');
     }
     const z: Obj = { ...raw, roles };
+    // Old interval check-ins (each zone its own deadline) → an own rule (see migrateConfig).
+    if (roles.includes('required') && !curIds.has(zid)) z.required = { intervalCheckins: true };
     if (roles.includes('required') && curIds.has(zid)) {
       z.required = {
         intervalCheckins: reqIds.has(zid) && req.enabled !== false,
@@ -44,10 +46,13 @@ export function fromCompactFixture(input: Obj): Obj {
   });
   const reqEnabled = req.enabled === true;
   const { zoneIds: _rz, ...reqRest } = req;
+  // "Check in anywhere" (gone since 2026-12-01) → a 50 km required zone around Zürich that follows the global rule.
+  const anywhere = reqEnabled && reqIds.size === 0;
+  if (anywhere) zones.push({ id: 'anywhere', name: 'anywhere', lat: 47.3769, lng: 8.5417, radiusM: 50_000, roles: ['required'], required: { manual: 'global' } });
   const required: Obj = {
     ...reqRest,
     enabled: reqEnabled || curfewOn,
-    anywhere: reqEnabled && reqIds.size === 0,
+    ...(anywhere ? { manual: true } : {}),
     graceMinutes: req.graceMinutes ?? 15,
   };
   if (curfewOn) {

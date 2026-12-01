@@ -33,7 +33,11 @@ export function diffConfig(before: LockationConfig, after: LockationConfig): str
       const rg = (c: LockationConfig, x: Zone) => x.required.graceMinutes ?? c.rules.required.graceMinutes;
       if (ri(before, o) !== ri(after, z)) out.push(`"${z.name}" check-in interval ${fmtMinutes(ri(before, o))} → ${fmtMinutes(ri(after, z))}.`);
       if (rg(before, o) !== rg(after, z)) out.push(`"${z.name}" grace period ${fmtMinutes(rg(before, o))} → ${fmtMinutes(rg(after, z))}.`);
-      if (o.required.intervalCheckins !== z.required.intervalCheckins) out.push(`"${z.name}": interval check-ins ${z.required.intervalCheckins ? 'on' : 'off'}.`);
+      const MANUAL = { global: 'follows the global check-in rule', own: 'own check-in rule', none: 'no manual check-ins' };
+      if (o.required.manual !== z.required.manual) out.push(`"${z.name}": ${MANUAL[z.required.manual]}.`);
+      if (!same(o.required.hours, z.required.hours)) out.push(`"${z.name}" check-in hours: ${z.required.hours ? (z.required.hours.length ? z.required.hours.map(formatWindow).join(', ') : 'around the clock') : 'like the global rule'}.`);
+      if (o.required.blockUnlock !== z.required.blockUnlock) out.push(`"${z.name}": an overdue check-in ${z.required.blockUnlock ? 'blocks' : z.required.blockUnlock === false ? 'no longer blocks' : 'blocks like the global rule'} unlocking.`);
+      if (o.required.arriveWithinMinutes !== z.required.arriveWithinMinutes) out.push(`"${z.name}" time to arrive in a stay-inside window: ${z.required.arriveWithinMinutes === undefined ? 'like the global value' : fmtMinutes(z.required.arriveWithinMinutes)}.`);
       if (!same(o.required.stayWindows, z.required.stayWindows)) {
         out.push(`"${z.name}" stay-inside windows: ${z.required.stayWindows.length ? z.required.stayWindows.map(formatWindow).join(', ') : 'none'}.`);
       }
@@ -64,10 +68,12 @@ export function diffConfig(before: LockationConfig, after: LockationConfig): str
   const rq0 = R0.required;
   const rq1 = R1.required;
   if (rq1.enabled) {
-    if (rq0.intervalMinutes !== rq1.intervalMinutes) out.push(`Default check-in interval ${fmtMinutes(rq0.intervalMinutes)} → ${fmtMinutes(rq1.intervalMinutes)}.`);
-    if (rq0.graceMinutes !== rq1.graceMinutes) out.push(`Default grace period ${fmtMinutes(rq0.graceMinutes)} → ${fmtMinutes(rq1.graceMinutes)}.`);
-    if (rq0.anywhere !== rq1.anywhere) out.push(`Check-ins anywhere ${rq1.anywhere ? 'required' : 'no longer required'}.`);
-    if (!same(rq0.quietHours, rq1.quietHours)) out.push(`Quiet hours: ${rq1.quietHours ? `${rq1.quietHours.start}–${rq1.quietHours.end}` : 'none'}.`);
+    if (rq0.manual !== rq1.manual) out.push(`Global check-in rule ${rq1.manual ? 'on' : 'off'}.`);
+    if (rq0.intervalMinutes !== rq1.intervalMinutes) out.push(`Check-in interval ${fmtMinutes(rq0.intervalMinutes)} → ${fmtMinutes(rq1.intervalMinutes)}.`);
+    if (rq0.graceMinutes !== rq1.graceMinutes) out.push(`Check-in grace period ${fmtMinutes(rq0.graceMinutes)} → ${fmtMinutes(rq1.graceMinutes)}.`);
+    if (!same(rq0.hours, rq1.hours)) out.push(`Check-in hours: ${rq1.hours.length ? rq1.hours.map(formatWindow).join(', ') : 'around the clock'}.`);
+    if (rq0.blockUnlock !== rq1.blockUnlock) out.push(`An overdue check-in ${rq1.blockUnlock ? 'blocks' : 'no longer blocks'} unlocking.`);
+    if (rq0.arriveWithinMinutes !== rq1.arriveWithinMinutes) out.push(`Time to arrive in a stay-inside window: ${rq1.arriveWithinMinutes ? fmtMinutes(rq1.arriveWithinMinutes) : 'none'}.`);
     if (!same(rq0.onMissed, rq1.onMissed)) out.push(`Missed check-in: ${cons(rq1.onMissed)}.`);
     if (!same(rq0.onSuccess, rq1.onSuccess)) out.push(`Successful check-in: ${cons(rq1.onSuccess)}.`);
     if (!same(rq0.onOutside, rq1.onOutside)) out.push(`Check-in outside the required zones: ${cons(rq1.onOutside)}.`);
@@ -94,7 +100,6 @@ export function diffConfig(before: LockationConfig, after: LockationConfig): str
   if (t1.enabled) {
     if (t0.heartbeatMinutes !== t1.heartbeatMinutes) out.push(`Missing signal after ${fmtMinutes(t0.heartbeatMinutes)} → ${fmtMinutes(t1.heartbeatMinutes)}.`);
     if (!same(t0.onHeartbeatMissed, t1.onHeartbeatMissed)) out.push(`Missing signal: ${cons(t1.onHeartbeatMissed)}.`);
-    if (t0.checkins !== t1.checkins) out.push(t1.checkins === 'auto' ? 'Manual check-ins disabled (background tracking only).' : 'Manual check-ins and background locations count.');
     if (!same(t0.quietHours, t1.quietHours)) out.push(`Missing-signal quiet hours: ${t1.quietHours ? `${t1.quietHours.start}–${t1.quietHours.end}` : 'none'}.`);
     if (t0.owntracksMode !== t1.owntracksMode) out.push(`OwnTracks mode: ${t1.owntracksMode}.`);
   }
