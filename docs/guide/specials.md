@@ -76,19 +76,18 @@ Settings page → **📈 Curve**.
 
 ## 🗺️ Geo dares
 
-Settings page → **🎯 Missions → 🗺️ Geo dares** (needs surprise missions).
+Settings page → **🎯 Missions → Targets → 🗺️ Also places (geo dares)** (needs surprise missions). The places are listed
+right under the target zones.
 
-- **Add places** (up to 100, stored with the settings – nothing is looked up during the lock), three ways:
+- **Add places** (up to 100, stored with the settings – nothing is looked up during the lock), two ways:
   - **Tap the map** on the Missions tab (or use the address search above it): each tap adds a place right there. You
     can rename it in the list. Always works. On the map each place can be moved (●), resized (◇ – its own arrival
     radius) and deleted like a zone. The zones are hidden there ("Show the zones too" shows them, not editable).
   - **Search** by name or word around one of your zones (e.g. "café", "museum", "Belvoirpark") and add the results one
     by one or all at once. Streets, stops, taxi stands and the like are left out.
-  - **Load whole categories** from OpenStreetMap (parks, cafés, …) – this server is often busy, so it can be slow.
 
   Only a zone's position and the search word are sent, never a position of the wearer. Remove places you don't want.
-- **Never offered:** schools, kindergartens, childcare, playgrounds and similar – excluded in the search and again when
-  the list is read.
+- **Never offered by the search:** schools, kindergartens, childcare, playgrounds and similar.
 - Random missions go to a map place for the share you set; the keyholder can also send the wearer to one.
 - At the place: arrive in time – optionally **stay** N minutes (leaving resets the stay) and send a **verification
   picture**. A toy pulse: add it to "Arrived in time".

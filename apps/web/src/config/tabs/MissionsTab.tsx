@@ -53,7 +53,7 @@ export function MissionsTab({ config, edit, commands, setTab, placePick }: TabPr
       onToggle={(v) => edit((d) => { d.rules.mission.enabled = v; })}
       help='"Be at the café by 14:30!" – at a random time (or sent by the keyholder) the wearer has to reach one of the zones below in time. Forbidden zones are never mission targets.'
     >
-      <h3>Target zones</h3>
+      <h3>Targets – zones and places</h3>
       {eligible.length === 0 ? (
         <p class="small muted">
           No zone can be a target yet – missions only go to zones that are not forbidden.{' '}
@@ -72,6 +72,7 @@ export function MissionsTab({ config, edit, commands, setTab, placePick }: TabPr
           </span>
         </div>
       )}
+      <MapPlacesEditor config={config} edit={edit} placePick={placePick} />
       <div class="grid2">
         <NumberField path="rules.mission.leadMinutes" label="Time to get there" duration="min" min={5} max={720} value={M.leadMinutes} onChange={(v) => edit((d) => { d.rules.mission.leadMinutes = v ?? 45; })} />
         <NumberField path="rules.mission.warnBeforeMinutes" label="Reminder before the end" suffix="0 = none" duration="min" min={0} max={120} value={M.warnBeforeMinutes} onChange={(v) => edit((d) => { d.rules.mission.warnBeforeMinutes = v ?? 0; })} />
@@ -108,7 +109,6 @@ export function MissionsTab({ config, edit, commands, setTab, placePick }: TabPr
         Arrival counts by check-in or background location. With background tracking a location taken in time counts even if it arrives up to 5 minutes late.
       </p>
       <MissionGoalsEditor config={config} edit={edit} commands={commands} />
-      <MapPlacesEditor config={config} edit={edit} placePick={placePick} />
       <label class="check">
         <input type="checkbox" checked={M.randomPoint.enabled} onChange={(e) => edit((d) => { d.rules.mission.randomPoint.enabled = checked(e); })} />
         <span>

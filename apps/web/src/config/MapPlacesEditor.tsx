@@ -1,14 +1,14 @@
 import type { LockationConfig } from '@lockation/core';
 import { useState } from 'preact/hooks';
-import { loadMapPlaces, MAX_MAP_PLACES, PLACE_CATEGORIES, searchPlaces, type MapPlace, type PlaceCategory } from '../lib/map-places.js';
+import { MAX_MAP_PLACES, PLACE_CATEGORIES, searchPlaces, type MapPlace, type PlaceCategory } from '../lib/map-places.js';
 import { NumberField } from './editors.js';
 import { checked, newId, type Edit, type TabProps } from './shared.js';
 
 const categoryLabel = (c: string) => (c === 'custom' ? '📍 own place' : (PLACE_CATEGORIES[c as PlaceCategory]?.label ?? c));
 
 /**
- * F34 – geo dares: the places a dare / mission can go to. Three ways to get them: tap the map, search by name or word
- * (Photon), or load whole categories from OpenStreetMap (Overpass – can be slow when the public server is busy).
+ * F34 – geo dares: further mission targets besides the zones – places tapped on the map or found by name (Photon).
+ * Shown under the target zones on the Missions tab.
  */
 export function MapPlacesEditor({ config, edit, placePick }: { config: LockationConfig; edit: Edit; placePick?: TabProps['placePick'] }) {
   const P = config.rules.mission.mapPlaces;
@@ -28,23 +28,6 @@ export function MapPlacesEditor({ config, edit, placePick }: { config: Lockation
       p.places = [...p.places, ...list.filter((x) => !have.has(x.id))].slice(0, MAX_MAP_PLACES);
       if (area) p.area = area;
     });
-
-  const load = async () => {
-    if (!area) return;
-    setBusy(true);
-    setMsg('');
-    try {
-      const places = await loadMapPlaces(area, P.categories, {
-        onRetry: (i) => setMsg(`OpenStreetMap is busy – trying again in ${Math.round(i.waitMs / 1000)} s${i.servers > 1 ? ` (server ${i.server} of ${i.servers})` : ''}…`),
-      });
-      add(places);
-      setMsg(places.length ? `${places.length} places loaded.` : 'No places found – try more categories or a larger area.');
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const search = async () => {
     if (!area || !query.trim()) return;
@@ -66,22 +49,43 @@ export function MapPlacesEditor({ config, edit, placePick }: { config: Lockation
       <label class="check">
         <input type="checkbox" checked={P.enabled} onChange={(e) => set((p) => { p.enabled = checked(e); })} />
         <span>
-          <strong>🗺️ Geo dares</strong> – missions may also go to places you pick (parks, cafés, viewpoints, …). Schools, kindergartens, childcare and
-          playgrounds are never offered by the search.
+          <strong>🗺️ Also places (geo dares)</strong> – missions may also go to places you pick (parks, cafés, viewpoints, …), not only to zones.
         </span>
       </label>
       {P.enabled && (
-        <>
-          <h3 style={{ margin: 0 }}>Add places</h3>
-          <div class="row">
-            <button data-testid="map-places-pick" disabled={full} onClick={() => placePick?.set(true)}>
-              📍 Tap the map above to add places
-            </button>
-            <span class="small muted">Each tap (or an address found above the map) adds a place – exactly where you want, always works.</span>
-          </div>
-          {config.zones.length === 0 ? (
-            <p class="small muted" style={{ margin: 0 }}>Add a zone first to search around it.</p>
+        <div class="stack" style={{ paddingLeft: '26px' }}>
+          {P.places.length === 0 ? (
+            <p class="small muted" style={{ margin: 0 }}>No places yet – tap the map above or search below.</p>
           ) : (
+            <ul class="plain small stack" style={{ margin: 0 }} data-testid="map-places-list">
+              {P.places.map((pl, i) => (
+                <li key={pl.id} class="row nowrap">
+                  <span aria-hidden="true">🗺️</span>
+                  <input
+                    class="grow"
+                    value={pl.name}
+                    maxLength={80}
+                    aria-label="place name"
+                    onInput={(e) => set((p) => { p.places[i]!.name = (e.target as HTMLInputElement).value || pl.name; })}
+                  />
+                  <span class="muted">{categoryLabel(pl.category)}</span>
+                  <button class="link danger" aria-label={`remove ${pl.name}`} onClick={() => set((p) => { p.places = p.places.filter((x) => x.id !== pl.id); })}>
+                    ✕
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <span class="small muted">
+            {P.places.length} of at most {MAX_MAP_PLACES} places. Tap the map above to add one (or use the address search above it); on the map a place is moved
+            (●), resized (◇) and deleted like a zone.
+          </span>
+          {placePick && !full && (
+            <button class="small" style={{ alignSelf: 'flex-start' }} data-testid="map-places-pick" onClick={() => placePick.set(true)}>
+              📍 Go to the map
+            </button>
+          )}
+          {config.zones.length > 0 && (
             <>
               <div class="row">
                 <label class="field">
@@ -129,56 +133,16 @@ export function MapPlacesEditor({ config, edit, placePick }: { config: Lockation
                   </ul>
                 </div>
               )}
-              <details>
-                <summary class="small">Load whole categories from OpenStreetMap (can be slow)</summary>
-                <div class="stack">
-                  <div class="row">
-                    {(Object.keys(PLACE_CATEGORIES) as PlaceCategory[]).map((c) => (
-                      <label key={c} class="check">
-                        <input type="checkbox" checked={P.categories.includes(c)} onChange={(e) => set((p) => { p.categories = checked(e) ? [...p.categories, c] : p.categories.filter((x) => x !== c); })} />
-                        {PLACE_CATEGORIES[c].label}
-                      </label>
-                    ))}
-                  </div>
-                  <button disabled={busy || !P.categories.length || full} data-testid="map-places-load" onClick={load}>
-                    {busy ? 'Loading …' : '⬇ Load places'}
-                  </button>
-                </div>
-              </details>
             </>
           )}
           {msg && <p class="small" style={{ margin: 0 }}>{msg}</p>}
           <p class="small muted" style={{ margin: 0 }}>
-            Searches send only the chosen zone's position and your search word. The places are stored with the settings; nothing is looked up during the lock.
+            The search sends only the chosen zone's position and your search word; schools, kindergartens, childcare and playgrounds are never offered. The places are
+            stored with the settings – nothing is looked up during the lock.
           </p>
-          {P.places.length > 0 && (
-            <details open={P.places.length <= 12}>
-              <summary class="small">
-                {P.places.length} place{P.places.length === 1 ? '' : 's'}
-                {full ? ` (the maximum of ${MAX_MAP_PLACES})` : ''}
-              </summary>
-              <ul class="plain small stack" style={{ margin: 0 }} data-testid="map-places-list">
-                {P.places.map((pl, i) => (
-                  <li key={pl.id} class="row nowrap">
-                    <input
-                      class="grow"
-                      value={pl.name}
-                      maxLength={80}
-                      aria-label="place name"
-                      onInput={(e) => set((p) => { p.places[i]!.name = (e.target as HTMLInputElement).value || pl.name; })}
-                    />
-                    <span class="muted">{categoryLabel(pl.category)}</span>
-                    <button class="link danger" aria-label={`remove ${pl.name}`} onClick={() => set((p) => { p.places = p.places.filter((x) => x.id !== pl.id); })}>
-                      ✕
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
           <div class="grid2">
             <NumberField path="rules.mission.mapPlaces.chancePercent" label="Share of random missions" suffix="%" min={0} max={100} value={P.chancePercent} onChange={(v) => set((p) => { p.chancePercent = v ?? 50; })} />
-            <NumberField path="rules.mission.mapPlaces.radiusM" label="Arrival radius" distance="m" min={20} max={300} value={P.radiusM} onChange={(v) => set((p) => { p.radiusM = v ?? 60; })} />
+            <NumberField path="rules.mission.mapPlaces.radiusM" label="Arrival radius" suffix="unless resized on the map" distance="m" min={20} max={300} value={P.radiusM} onChange={(v) => set((p) => { p.radiusM = v ?? 60; })} />
             <NumberField path="rules.mission.mapPlaces.stayMinutes" label="Stay there" suffix="0 = arriving is enough" duration="min" min={0} max={120} value={P.stayMinutes} onChange={(v) => set((p) => { p.stayMinutes = v ?? 0; })} />
           </div>
           <label class="check">
@@ -189,7 +153,7 @@ export function MapPlacesEditor({ config, edit, placePick }: { config: Lockation
             Also as a consequence anywhere: 🎯 Dare. A toy pulse at the place: add it to "Arrived in time". Opening hours are not checked – the mission's active hours
             cover it.
           </p>
-        </>
+        </div>
       )}
     </div>
   );

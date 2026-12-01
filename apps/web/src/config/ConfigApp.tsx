@@ -217,13 +217,13 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   const isHunt = tab === 'hunt';
   const flagged = (id: string) => reach[id]?.state === 'out_of_reach';
   const circles: MapCircle[] = isHunt
-    ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, resizable: true, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: c.id === selected }))
-    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, resizable: true, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: z.id === selected }));
+    ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, resizable: c.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: c.id === selected }))
+    : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, resizable: z.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: z.id === selected }));
 
   // F34 – geo dares: on the Missions tab the map shows the dare places; a tap adds one
   const placePick = tab === 'mission' && R.mission.mapPlaces.enabled;
   const placeCircles: MapCircle[] = placePick
-    ? R.mission.mapPlaces.places.map((p) => ({ id: `place:${p.id}`, lat: p.lat, lng: p.lng, radiusM: p.radiusM ?? R.mission.mapPlaces.radiusM, color: ZONE_COLORS.hunt, label: `🗺️ ${p.name}`, draggable: true, resizable: true, minRadiusM: 20, maxRadiusM: 300, selected: `place:${p.id}` === selected }))
+    ? R.mission.mapPlaces.places.map((p) => ({ id: `place:${p.id}`, lat: p.lat, lng: p.lng, radiusM: p.radiusM ?? R.mission.mapPlaces.radiusM, color: ZONE_COLORS.hunt, label: `🗺️ ${p.name}`, draggable: true, resizable: `place:${p.id}` === selected, minRadiusM: 20, maxRadiusM: 300, selected: `place:${p.id}` === selected }))
     : [];
   // on the Missions tab the zones are hidden – optionally shown, but not editable there
   const shownCircles: MapCircle[] = placePick ? [...(showZones ? circles.map((c) => ({ ...c, draggable: false, resizable: false, selected: false, dashed: true })) : []), ...placeCircles] : circles;
@@ -451,11 +451,12 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
           )}
           <p class="small muted" style={{ margin: 0 }}>
             {tab === 'mission' && placePick
-              ? 'Tap the map to add a dare place; tap one to select it. '
+              ? 'Tap the map to add a dare place; tap a place (or its ●) to select it. '
               : accepted
-                ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; tap a ${isHunt ? 'checkpoint' : 'zone'} to select it. `
+                ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; tap a ${isHunt ? 'checkpoint' : 'zone'} (or its ●) to select it. `
                 : ''}
-            Drag ● to move; drag ◇ on the edge of the selected one to change its size. Radius {MIN_RADIUS_M} m – {MAX_RADIUS_M / 1000} km.
+            Drag ● to move; the selected one gets a ◇ on its edge – drag it to change the size.{' '}
+            {placePick ? 'Arrival radius 20 – 300 m.' : `Radius ${MIN_RADIUS_M} m – ${MAX_RADIUS_M / 1000} km.`}
           </p>
         </>
       )}

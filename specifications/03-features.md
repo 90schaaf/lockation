@@ -732,28 +732,28 @@ showDistance: "none" | "band" | "metres"}`.
 Places from OpenStreetMap as mission targets: `rules.mission.mapPlaces {enabled, area {lat, lng, radiusKm},
 categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
 
-- **Places** (≤ 100, stored with the settings) – three ways, all from the browser, no live position ever sent:
+- **Places** (≤ 100, stored with the settings; listed under the target zones on the Missions tab) – two ways, from the
+  browser, no live position ever sent:
   1. **Tap the map** – on the Missions tab (geo dares on) the map shows the dare places; a tap or an address found adds
      an own place (`category: custom`, renamable). Places are moved, resized (own `radiusM` 20–300 m, else the shared
      arrival radius) and deleted on the map like zones; the zones are hidden there (optionally shown, not editable).
   2. **Search by name / word** around a zone (Photon, `photon.komoot.io` – OpenStreetMap data, fast; it matches names,
      so it can't list "all cafés"): results without streets, stops, utilities (`isDarePlace`) and the usual exclusions,
      within the radius, nearest first; added one by one or all.
-  3. **Load whole categories** from the Overpass API (the original way; often slow – see below). The public Overpass
-  servers are often at capacity (502 "all query workers are busy"): `overpass.ts` retries with growing waits (2 / 4 / 8 s,
-  "busy – trying again in …"), then a second public server, then says "OpenStreetMap is busy – try again in a few
-  minutes"; a real error (e.g. 400) is not retried. The query is kept light (no regex filters – exclusions happen when
-  parsing; a small declared `maxsize`). The reachability check (F17) uses the same helper.
-- **Never offered:** schools, kindergartens, childcare, playgrounds and similar (excluded in the query and again
-  locally).
+  (Loading whole categories from the Overpass API was removed – the public server was too often busy. Settings
+  files may still carry `categories`; it is ignored.) The reachability check (F17) still uses Overpass: `overpass.ts`
+  retries a busy server (502 "all query workers are busy") with growing waits (2 / 4 / 8 s), then a second public server;
+  a real error (e.g. 400) is not retried.
+- **Never offered by the search:** schools, kindergartens, childcare, playgrounds and similar (by tag and by name).
 - **Use:** missions pick zones and / or map places (random, scheduled, sent by the keyholder, as a consequence – new
   consequence `dare`); at the place: arrive, optionally stay N min, optional verification picture, optional toy pulse.
 - No opening-hour logic – the mission's active hours (e.g. 09–20) cover it.
 - Implementation: `mapPlaces {enabled, area?, categories, places, radiusM 60, chancePercent 50, stayMinutes 0,
   verificationPicture}`; the mission target is `mission.active.point {…, name, placeId}` (+ `arrivedAt` for the stay –
   arrival by the deadline, the stay may end after it; leaving resets it); keyholder `send` with `place:<id>`; consequence
-  `{type: 'dare', minutes?}` – handled by the app (`startDare` in `finish`), never sent to Chaster. Overpass query and
-  parsing in `apps/web/src/lib/map-places.ts` (exclusions by tag and by name, nearest 100). F32 secret spots snap to a
+  `{type: 'dare', minutes?}` – handled by the app (`startDare` in `finish`), never sent to Chaster. The search is
+  `searchPlaces` in `apps/web/src/lib/map-places.ts` (exclusions by tag and by name, nearest 40 per search); a place's
+  own `radiusM` (resized on the map) overrides the shared arrival radius. F32 secret spots snap to a
   map place in range.
 
 ### F35 – The key hunt (implemented)
@@ -810,8 +810,8 @@ average every …", scenario draws) and the hunt's random route size stay as the
   time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
 - **Distances in one box** – shown in m below 1 km and in km with decimals above; while typing, the number is in the
   field's own unit (shown next to it), afterwards shown in the right one (`DistanceBox`; no unit switch).
-- **Every zone / checkpoint has ● (move) and ◇ (size)**; the ◇ keeps ≥ 28 px from the ● on small circles (the radius
-  then changes by the dragged distance). Tapping a zone or its ● selects it.
+- **Every zone / checkpoint has ● (move); the selected one also ◇ (size)**; the ◇ keeps ≥ 28 px from the ● on small
+  circles (the radius then changes by the dragged distance). Tapping a zone or its ● selects it.
 - **Selected zone / checkpoint under the map** – name, size, "drag ◇ to change the size" and **🗑 Delete** (confirm; a
   rule left without zones switches off).
 - **Duration placeholder** `d hh:mm` (hours fields `d hh`).
