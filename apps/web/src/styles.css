@@ -88,6 +88,8 @@ label.check input { width: 1.1em; }
 /* size handle on the edge of the selected zone (big enough for a finger) */
 .map-resize span { display: block; width: 16px; height: 16px; margin: 5px; transform: rotate(45deg); background: #fff; border: 3px solid; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
 .map-resize { cursor: ew-resize; }
+.map-trash span { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid var(--bad, #e74c3c); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); font-size: 14px; line-height: 1; }
+.map-trash { cursor: pointer; }
 
 .result.accepted { border-left: 4px solid var(--ok); }
 .result.rejected { border-left: 4px solid var(--bad); }
@@ -167,4 +169,3 @@ details.zone-details[open] > summary { margin-bottom: 8px; }
 .unit-box .unit { font-size: 0.85em; color: var(--muted, inherit); white-space: nowrap; }
 .unit-box .unit-toggle { border: 0; background: none; padding: 2px 4px; text-decoration: underline dotted; cursor: pointer; }
 .unit-box .unit-toggle:disabled { text-decoration: none; cursor: default; }
-.map-selected { gap: 8px; align-items: center; padding: 6px 10px; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 10px; }

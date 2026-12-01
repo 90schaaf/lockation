@@ -203,21 +203,28 @@ export interface DistanceBoxProps {
 }
 
 /**
- * A distance in one box: shown as "150 m" below 1 km and "2.3 km" above. While typing, the number is in the field's
- * own unit (written next to it – m for a radius, km for longer distances); afterwards it is shown tidied up
- * (2300 m → 2.3 km, 0.5 km → 500 m).
+ * A distance in one box – always "150 m" below 1000 m and "2.3 km" from 1000 m, focused or not. While typing, the
+ * number counts in the unit shown when the box was entered (or a typed "m" / "km" after it); when leaving, it is
+ * shown in the right unit again (0.8 km → 800 m, 1500 m → 1.5 km).
  */
 export function DistanceBox(p: DistanceBoxProps) {
   const toM = (v: number) => (p.base === 'km' ? v * 1000 : v);
-  const fromBase = (n: number) => (p.base === 'km' ? Math.round(n * 1000) / 1000 : Math.round(n));
-  const [text, setTextState] = useState<string | null>(null);
-  const ref = useRef<string | null>(null);
-  const setText = (t: string | null) => {
-    ref.current = t;
-    setTextState(t);
+  const fromM = (m: number) => (p.base === 'km' ? Math.round(m) / 1000 : Math.round(m));
+  const [edit, setEditState] = useState<{ text: string; unit: 'm' | 'km' } | null>(null);
+  const ref = useRef<{ text: string; unit: 'm' | 'km' } | null>(null);
+  const setEdit = (e: { text: string; unit: 'm' | 'km' } | null) => {
+    ref.current = e;
+    setEditState(e);
   };
   const idle = p.value === undefined ? { text: '', unit: p.base } : distanceParts(toM(p.value));
-  const editing = text !== null;
+  /** Metres for the typed text ("2", "2 km", "800m"), in the unit of the box unless one is typed. */
+  const parse = (t: string, unit: 'm' | 'km'): { m: number; unit: 'm' | 'km' } | undefined => {
+    const hit = /^\s*([0-9]*[.,]?[0-9]*)\s*(km|m)?\s*$/i.exec(t);
+    if (!hit || !hit[1] || hit[1] === '.' || hit[1] === ',') return undefined;
+    const u = (hit[2]?.toLowerCase() as 'm' | 'km' | undefined) ?? unit;
+    const n = toNumber(hit[1]);
+    return Number.isFinite(n) ? { m: u === 'km' ? n * 1000 : n, unit: u } : undefined;
+  };
   return (
     <span class="unit-box">
       <input
@@ -227,30 +234,31 @@ export function DistanceBox(p: DistanceBoxProps) {
         disabled={p.disabled}
         aria-label={p.label ?? 'distance'}
         placeholder={p.optional ? 'off' : '0'}
-        value={editing ? text : idle.text}
-        onFocus={() => setText(p.value === undefined ? '' : String(fromBase(p.value)))}
+        value={edit ? edit.text : idle.text}
+        onFocus={() => setEdit({ text: idle.text, unit: idle.unit })}
         onInput={(e) => {
           const t = (e.target as HTMLInputElement).value;
-          setText(t);
+          const unit = ref.current?.unit ?? idle.unit;
+          const r = parse(t, unit);
+          setEdit({ text: t, unit: r?.unit ?? unit });
           if (t.trim() === '') {
             if (p.optional) p.onChange(undefined);
             return;
           }
-          const n = toNumber(t);
-          if (Number.isFinite(n)) p.onChange(fromBase(n));
+          if (r) p.onChange(fromM(r.m));
         }}
         onBlur={() => {
-          const t = ref.current;
-          setText(null);
-          if (t === null || t.trim() === '') return;
-          const n = toNumber(t);
-          if (!Number.isFinite(n)) return;
-          const v = fromBase(n);
+          const c = ref.current;
+          setEdit(null);
+          if (!c || c.text.trim() === '') return;
+          const r = parse(c.text, c.unit);
+          if (!r) return;
+          const v = fromM(r.m);
           const fixed = clamp(v, p.min, p.max);
           if (fixed !== v) p.onChange(fixed);
         }}
       />
-      <span class="unit">{editing ? p.base : idle.unit}</span>
+      <span class="unit">{edit ? edit.unit : idle.unit}</span>
     </span>
   );
 }

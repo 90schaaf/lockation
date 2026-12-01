@@ -808,12 +808,13 @@ average every …", scenario draws) and the hunt's random route size stay as the
 - **Durations in one box, typed like a timer** – digits come in from the right (`130` → 1:30, `10230` → 1d 02:30),
   backspace removes the last one; tidied up and kept in range when leaving (`0:90` → 1:30). Also for *add / remove
   time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
-- **Distances in one box** – shown in m below 1 km and in km with decimals above; while typing, the number is in the
-  field's own unit (shown next to it), afterwards shown in the right one (`DistanceBox`; no unit switch).
+- **Distances in one box** – m below 1000 m, km (decimals) from 1000 m, the same focused or not; a typed number counts
+  in the unit shown when the box was entered, a typed `m` / `km` after it wins; tidied when leaving (`DistanceBox`; no
+  unit switch).
 - **Every zone / checkpoint has ● (move); the selected one also ◇ (size)**; the ◇ keeps ≥ 28 px from the ● on small
   circles (the radius then changes by the dragged distance). Tapping a zone or its ● selects it.
-- **Selected zone / checkpoint under the map** – name, size, "drag ◇ to change the size" and **🗑 Delete** (confirm; a
-  rule left without zones switches off).
+- **🗑 on the selected zone / checkpoint / dare place** (west edge, ◇ on the east edge) – one tap deletes it, no
+  confirmation; a rule left without zones switches off.
 - **Duration placeholder** `d hh:mm` (hours fields `d hh`).
 - **Log only** starts empty with a placeholder (the message is required).
 - **Zone size on the map** – the selected zone / checkpoint has a ◇ handle on its edge: dragging it (mouse or touch)

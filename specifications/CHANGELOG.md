@@ -2,9 +2,10 @@
 
 ## 2026-12-01 (map and geo-dare places)
 
-- Distances: one box without a unit switch (typed in the field's own unit, shown tidied up).
+- Distances: one box without a unit switch – m below 1000 m, km from 1000 m, also while typing (`800 m` / `2 km` can be
+  typed).
 - Durations: no "d h:mm" hint; above 24 h shown as "1d 02:30".
-- Map: the selected zone / checkpoint is shown under the map with its size and 🗑 Delete.
+- Map: the selected zone / checkpoint / dare place has a 🗑 on its edge – one tap deletes it.
 - Log only: starts empty with a placeholder.
 - Geo dares: places by tapping the map or by a fast name search (Photon); loading whole categories stays optional.
 - Map: the selected zone has its size handle (◇ kept clear of the ● on small circles; tapping a zone or its ● selects).

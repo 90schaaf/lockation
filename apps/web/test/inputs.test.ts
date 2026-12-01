@@ -69,18 +69,37 @@ describe('DurationBox', () => {
 });
 
 describe('DistanceBox', () => {
-  it('one box: shown as m below 1 km and km above; typed in the field’s own unit; no unit switch', async () => {
+  it('m below 1000 m, km from 1000 m – the same focused or not; typed in the shown unit or with "m" / "km"', async () => {
     const { DistanceBox } = await import('../src/config/inputs.js');
     const seen: (number | undefined)[] = [];
     const m = await mount((h) => h(DistanceBox, { value: 1500, base: 'm', max: 50_000, onChange: (v: number | undefined) => seen.push(v) }));
     const input = m.el.querySelector('input') as HTMLInputElement;
+    const unit = () => m.el.querySelector('.unit')!.textContent;
     expect(m.el.querySelector('button')).toBeNull();
-    expect([input.value, m.el.querySelector('.unit')!.textContent]).toEqual(['1.5', 'km']);
+    expect([input.value, unit()]).toEqual(['1.5', 'km']);
     input.dispatchEvent(new Event('focus'));
     await new Promise((r) => setTimeout(r, 0));
-    expect([input.value, m.el.querySelector('.unit')!.textContent]).toEqual(['1500', 'm']); // typing in metres
-    type(input, '2300');
-    expect(seen.at(-1)).toBe(2300);
+    expect([input.value, unit()]).toEqual(['1.5', 'km']); // focused: same as before
+    type(input, '2.3');
+    expect(seen.at(-1)).toBe(2300); // km, as shown
+    type(input, '800 m');
+    await new Promise((r) => setTimeout(r, 0));
+    expect([seen.at(-1), unit()]).toEqual([800, 'm']); // a typed unit wins
+    type(input, '0.8');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seen.at(-1)).toBe(1); // "0.8" now counts in m (the typed unit stays until leaving), whole metres
+    m.unmount();
+  });
+  it('a km field shows m below 1 km too', async () => {
+    const { DistanceBox } = await import('../src/config/inputs.js');
+    const seen: (number | undefined)[] = [];
+    const m = await mount((h) => h(DistanceBox, { value: 0.5, base: 'km', onChange: (v: number | undefined) => seen.push(v) }));
+    const input = m.el.querySelector('input') as HTMLInputElement;
+    expect([input.value, m.el.querySelector('.unit')!.textContent]).toEqual(['500', 'm']);
+    input.dispatchEvent(new Event('focus'));
+    await new Promise((r) => setTimeout(r, 0));
+    type(input, '750');
+    expect(seen.at(-1)).toBe(0.75);
     m.unmount();
   });
 });
