@@ -732,9 +732,13 @@ showDistance: "none" | "band" | "metres"}`.
 Places from OpenStreetMap as mission targets: `rules.mission.mapPlaces {enabled, area {lat, lng, radiusKm},
 categories, places [{id, name, lat, lng, category}] (≤ 100)}`.
 
-- **Loading:** on the settings page, the keyholder (or self-locker) picks an area (e.g. Home + 3 km) and categories
-  (park, café, supermarket, church, library, train station, viewpoint, lake shore, …) and loads the places **once** from
-  the Overpass API, from the browser. No live position is ever sent; dares draw from the stored list. The public Overpass
+- **Places** (≤ 100, stored with the settings) – three ways, all from the browser, no live position ever sent:
+  1. **Tap the map** – on the Missions tab (geo dares on) the map shows the dare places; a tap or an address found adds
+     an own place (`category: custom`, renamable).
+  2. **Search by name / word** around a zone (Photon, `photon.komoot.io` – OpenStreetMap data, fast; it matches names,
+     so it can't list "all cafés"): results without streets, stops, utilities (`isDarePlace`) and the usual exclusions,
+     within the radius, nearest first; added one by one or all.
+  3. **Load whole categories** from the Overpass API (the original way; often slow – see below). The public Overpass
   servers are often at capacity (502 "all query workers are busy"): `overpass.ts` retries with growing waits (2 / 4 / 8 s,
   "busy – trying again in …"), then a second public server, then says "OpenStreetMap is busy – try again in a few
   minutes"; a real error (e.g. 400) is not retried. The query is kept light (no regex filters – exclusions happen when
@@ -803,8 +807,11 @@ average every …", scenario draws) and the hunt's random route size stay as the
 - **Durations in one box, typed like a timer** – digits come in from the right (`130` → 1:30, `10230` → 1d 02:30),
   backspace removes the last one; tidied up and kept in range when leaving (`0:90` → 1:30). Also for *add / remove
   time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
-- **Distances in one box** – below 1 km in m, above in km with decimals; the unit inside the box can be tapped to switch
-  it; shown in the right unit when leaving (`DistanceBox`).
+- **Distances in one box** – shown in m below 1 km and in km with decimals above; while typing, the number is in the
+  field's own unit (shown next to it), afterwards shown in the right one (`DistanceBox`; no unit switch).
+- **Selected zone / checkpoint under the map** – name, size, "drag ◇ to change the size" and **🗑 Delete** (confirm; a
+  rule left without zones switches off).
+- **Log only** starts empty with a placeholder (the message is required).
 - **Zone size on the map** – the selected zone / checkpoint has a ◇ handle on its edge: dragging it (mouse or touch)
   changes the radius, shown live, in steps of 5 m (10 m above 1 km), within 20 m – 50 km.
 - **The settings file** (export / import) is a bar at the bottom of the page (also inside Chaster), no tab.

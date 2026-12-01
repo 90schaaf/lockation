@@ -69,16 +69,17 @@ describe('DurationBox', () => {
 });
 
 describe('DistanceBox', () => {
-  it('one box: m below 1 km, km above; the unit can be switched', async () => {
+  it('one box: shown as m below 1 km and km above; typed in the field’s own unit; no unit switch', async () => {
     const { DistanceBox } = await import('../src/config/inputs.js');
     const seen: (number | undefined)[] = [];
-    const m = await mount((h) => h(DistanceBox, { value: 150, base: 'm', max: 50_000, onChange: (v: number | undefined) => seen.push(v) }));
+    const m = await mount((h) => h(DistanceBox, { value: 1500, base: 'm', max: 50_000, onChange: (v: number | undefined) => seen.push(v) }));
     const input = m.el.querySelector('input') as HTMLInputElement;
-    const unit = m.el.querySelector('button') as HTMLButtonElement;
-    expect([input.value, unit.textContent]).toEqual(['150', 'm']);
+    expect(m.el.querySelector('button')).toBeNull();
+    expect([input.value, m.el.querySelector('.unit')!.textContent]).toEqual(['1.5', 'km']);
     input.dispatchEvent(new Event('focus'));
-    type(input, '2.3');
-    unit.click(); // 2.3 km
+    await new Promise((r) => setTimeout(r, 0));
+    expect([input.value, m.el.querySelector('.unit')!.textContent]).toEqual(['1500', 'm']); // typing in metres
+    type(input, '2300');
     expect(seen.at(-1)).toBe(2300);
     m.unmount();
   });

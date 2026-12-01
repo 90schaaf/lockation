@@ -167,3 +167,4 @@ details.zone-details[open] > summary { margin-bottom: 8px; }
 .unit-box .unit { font-size: 0.85em; color: var(--muted, inherit); white-space: nowrap; }
 .unit-box .unit-toggle { border: 0; background: none; padding: 2px 4px; text-decoration: underline dotted; cursor: pointer; }
 .unit-box .unit-toggle:disabled { text-decoration: none; cursor: default; }
+.map-selected { gap: 8px; align-items: center; padding: 6px 10px; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 10px; }

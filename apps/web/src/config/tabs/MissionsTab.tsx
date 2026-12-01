@@ -33,7 +33,7 @@ function MissionGoalsEditor({ config, edit, commands }: Pick<TabProps, 'config' 
 }
 
 /** F25 – surprise missions: "be at zone X within N minutes" (never a forbidden zone). */
-export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
+export function MissionsTab({ config, edit, commands, setTab, placePick }: TabProps) {
   const M = config.rules.mission;
   const eligible = config.zones.filter((z) => !z.roles.includes('forbidden'));
   const targets = missionTargets(config);
@@ -84,7 +84,7 @@ export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
         </label>
         {M.random.enabled && (
           <div class="grid2">
-            <NumberField path="rules.mission.random.everyMinutes" label="On average every" suffix="(±50 %)" duration="min" min={5} max={10080} value={M.random.everyMinutes} hint={`≈ ${fmtMinutes(M.random.everyMinutes)}, randomly between ${fmtMinutes(Math.round(M.random.everyMinutes / 2))} and ${fmtMinutes(Math.round(M.random.everyMinutes * 1.5))}.`} onChange={(v) => edit((d) => { d.rules.mission.random.everyMinutes = v ?? 40; })} />
+            <NumberField path="rules.mission.random.everyMinutes" label="On average every" suffix="±50 %" duration="min" min={5} max={10080} value={M.random.everyMinutes} hint={`≈ ${fmtMinutes(M.random.everyMinutes)}, randomly between ${fmtMinutes(Math.round(M.random.everyMinutes / 2))} and ${fmtMinutes(Math.round(M.random.everyMinutes * 1.5))}.`} onChange={(v) => edit((d) => { d.rules.mission.random.everyMinutes = v ?? 40; })} />
             <NumberField path="rules.mission.minDistanceM" label="Minimum distance" suffix="from the wearer" distance="m" min={0} value={M.minDistanceM} onChange={(v) => edit((d) => { d.rules.mission.minDistanceM = v ?? 0; })} />
             <label class="field">
               {`Only from (lock time zone: ${config.timezone})`}
@@ -108,7 +108,7 @@ export function MissionsTab({ config, edit, commands, setTab }: TabProps) {
         Arrival counts by check-in or background location. With background tracking a location taken in time counts even if it arrives up to 5 minutes late.
       </p>
       <MissionGoalsEditor config={config} edit={edit} commands={commands} />
-      <MapPlacesEditor config={config} edit={edit} />
+      <MapPlacesEditor config={config} edit={edit} placePick={placePick} />
       <label class="check">
         <input type="checkbox" checked={M.randomPoint.enabled} onChange={(e) => edit((d) => { d.rules.mission.randomPoint.enabled = checked(e); })} />
         <span>

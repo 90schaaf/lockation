@@ -100,3 +100,61 @@ export function parsePlaces(json: unknown, area: { lat: number; lng: number }, c
 export async function loadMapPlaces(area: { lat: number; lng: number; radiusKm: number }, categories: string[], opts: OverpassOptions = {}): Promise<MapPlace[]> {
   return parsePlaces(await overpassQuery(buildPlacesQuery(area, categories), opts), area, categories);
 }
+
+export const PHOTON_URL = 'https://photon.komoot.io/api/';
+
+/** Kinds of places a dare can go to: amenities (without utilities), leisure, tourism, history, shops, nature, stations. */
+const DARE_KEYS = new Set(['amenity', 'leisure', 'tourism', 'historic', 'shop', 'natural', 'railway']);
+const NOT_A_PLACE = /^(taxi|toilets|bicycle_rental|bicycle_parking|car_sharing|car_rental|parking|parking_space|parking_entrance|motorcycle_parking|bench|waste_basket|waste_disposal|recycling|atm|vending_machine|charging_station|fuel|telephone|post_box|drinking_water|shelter|clock|police|fire_station|bus_station|ferry_terminal|loading_dock|compressed_air|parcel_locker|bicycle_repair_station|grit_bin|hunting_stand|picnic_table|information|guidepost|board|map)$/;
+
+export function isDarePlace(key: string | undefined, value: string | undefined): boolean {
+  if (!key || !DARE_KEYS.has(key)) return false;
+  if (key === 'railway') return value === 'station' || value === 'halt';
+  return !NOT_A_PLACE.test(value ?? '');
+}
+
+interface PhotonFeature {
+  geometry?: { coordinates?: [number, number] };
+  properties?: { osm_id?: number; osm_type?: string; osm_key?: string; osm_value?: string; name?: string };
+}
+
+/**
+ * Search places by name or word around the area (Photon – OpenStreetMap data, fast). Photon finds places by their name,
+ * so "café" finds cafés with "café" in the name – not every café. Schools, playgrounds & co. are dropped; nearest
+ * first, within the radius, at most 40.
+ */
+export async function searchPlaces(query: string, area: { lat: number; lng: number; radiusKm: number }, doFetch: typeof fetch = (...a) => fetch(...a)): Promise<MapPlace[]> {
+  const dLat = area.radiusKm / 111.2;
+  const dLng = area.radiusKm / (111.2 * Math.cos((area.lat * Math.PI) / 180));
+  const bbox = [area.lng - dLng, area.lat - dLat, area.lng + dLng, area.lat + dLat].map((x) => x.toFixed(5)).join(',');
+  const url = `${PHOTON_URL}?q=${encodeURIComponent(query)}&lat=${area.lat.toFixed(5)}&lon=${area.lng.toFixed(5)}&bbox=${bbox}&limit=50`;
+  let r: Response;
+  try {
+    r = await doFetch(url);
+  } catch {
+    throw new Error('The place search is not reachable right now – try again in a moment, or tap the map.');
+  }
+  if (!r.ok) throw new Error(`The place search answered ${r.status} – try again in a moment, or tap the map.`);
+  const json = (await r.json()) as { features?: PhotonFeature[] };
+  const out: (MapPlace & { d: number })[] = [];
+  const seen = new Set<string>();
+  for (const f of json.features ?? []) {
+    const p = f.properties ?? {};
+    const c = f.geometry?.coordinates;
+    const name = (p.name ?? '').trim();
+    if (!c || !name || p.osm_id === undefined) continue;
+    const [lng, lat] = c;
+    if (EXCLUDED_TAGS.some(([k, re]) => p.osm_key === k && re.test(p.osm_value ?? '')) || EXCLUDED_NAME.test(name)) continue;
+    if (!isDarePlace(p.osm_key, p.osm_value)) continue; // no streets, stops, taxi stands, toilets …
+    const d = dist(area, { lat, lng });
+    if (d > area.radiusKm * 1000) continue;
+    const id = `${(p.osm_type ?? 'n').toLowerCase()[0]}${p.osm_id}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name: name.slice(0, 80), lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, category: p.osm_value ?? 'place', d });
+  }
+  return out
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 40)
+    .map(({ d: _d, ...x }) => x);
+}

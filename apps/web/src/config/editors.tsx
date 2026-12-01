@@ -223,7 +223,7 @@ export function defaultConsequence(type: Consequence['type']): Consequence {
     case 'task':
       return { type, task: 'Describe the task', points: 0, verificationRequired: false };
     case 'log':
-      return { type, message: 'Note for the keyholder' };
+      return { type, message: '' };
     case 'command':
       return { type, commandId: 'tasks.assign', input: {} };
     case 'toy':
@@ -369,7 +369,7 @@ function ConsequenceFields({ c, onChange, commands, toyKeep }: { c: Consequence;
       {c.type === 'log' && (
         <label class="field">
           Message
-          <input value={c.message} maxLength={500} onInput={(e) => onChange({ ...c, message: (e.target as HTMLInputElement).value })} />
+          <input value={c.message} maxLength={500} placeholder="Note for the lock history, e.g. Missed the check-in" onInput={(e) => onChange({ ...c, message: (e.target as HTMLInputElement).value })} />
         </label>
       )}
       {c.type === 'command' && <CommandFields c={c} onChange={onChange} commands={commands} />}

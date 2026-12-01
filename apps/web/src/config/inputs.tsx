@@ -178,7 +178,6 @@ export function DurationBox(p: DurationBoxProps) {
           if (fixed !== v) p.onChange(fixed);
         }}
       />
-      <span class="unit">{base === 'h' ? 'd h' : 'd h:mm'}</span>
     </span>
   );
 }
@@ -190,8 +189,6 @@ export function distanceParts(metres: number): { text: string; unit: 'm' | 'km' 
   if (metres >= 1000) return { text: String(Math.round(metres) / 1000), unit: 'km' };
   return { text: String(Math.round(metres)), unit: 'm' };
 }
-
-type DistanceEdit = { text: string; unit: 'm' | 'km' };
 
 export interface DistanceBoxProps {
   value: number | undefined;
@@ -206,46 +203,23 @@ export interface DistanceBoxProps {
 }
 
 /**
- * A distance in one box: "150 m" below 1 km, "2.3 km" above – the unit inside the box can be tapped to switch it; the
- * number is read in that unit and shown in the right one when leaving the field (1500 m → 1.5 km).
+ * A distance in one box: shown as "150 m" below 1 km and "2.3 km" above. While typing, the number is in the field's
+ * own unit (written next to it – m for a radius, km for longer distances); afterwards it is shown tidied up
+ * (2300 m → 2.3 km, 0.5 km → 500 m).
  */
 export function DistanceBox(p: DistanceBoxProps) {
   const toM = (v: number) => (p.base === 'km' ? v * 1000 : v);
-  const fromM = (m: number) => (p.base === 'km' ? Math.round(m) / 1000 : Math.round(m));
-  const maxM = p.max === undefined ? undefined : toM(p.max);
-  const canKm = maxM === undefined || maxM >= 1000;
-  const [edit, setEditState] = useState<DistanceEdit | null>(null);
-  const ref = useRef<DistanceEdit | null>(null);
-  const setEdit = (e: DistanceEdit | null) => {
-    ref.current = e;
-    setEditState(e);
+  const fromBase = (n: number) => (p.base === 'km' ? Math.round(n * 1000) / 1000 : Math.round(n));
+  const [text, setTextState] = useState<string | null>(null);
+  const ref = useRef<string | null>(null);
+  const setText = (t: string | null) => {
+    ref.current = t;
+    setTextState(t);
   };
-  const idle: DistanceEdit = p.value === undefined ? { text: '', unit: p.base === 'km' && canKm ? 'km' : 'm' } : distanceParts(toM(p.value));
-  const cur = edit ?? idle;
-  const emit = (text: string, unit: 'm' | 'km') => {
-    if (text.trim() === '') {
-      if (p.optional) p.onChange(undefined);
-      return;
-    }
-    const n = toNumber(text);
-    if (Number.isFinite(n)) p.onChange(fromM(unit === 'km' ? n * 1000 : n));
-  };
+  const idle = p.value === undefined ? { text: '', unit: p.base } : distanceParts(toM(p.value));
+  const editing = text !== null;
   return (
-    <span
-      class="unit-box"
-      onFocusOut={(e) => {
-        const next = (e as FocusEvent).relatedTarget as Node | null;
-        if (next && (e.currentTarget as HTMLElement).contains(next)) return;
-        const c = ref.current;
-        setEdit(null);
-        if (!c || c.text.trim() === '') return;
-        const n = toNumber(c.text);
-        if (!Number.isFinite(n)) return;
-        const v = fromM(c.unit === 'km' ? n * 1000 : n);
-        const fixed = clamp(v, p.min, p.max);
-        if (fixed !== v) p.onChange(fixed);
-      }}
-    >
+    <span class="unit-box">
       <input
         type="text"
         inputMode="decimal"
@@ -253,30 +227,30 @@ export function DistanceBox(p: DistanceBoxProps) {
         disabled={p.disabled}
         aria-label={p.label ?? 'distance'}
         placeholder={p.optional ? 'off' : '0'}
-        value={cur.text}
-        onFocus={() => ref.current === null && setEdit(cur)}
+        value={editing ? text : idle.text}
+        onFocus={() => setText(p.value === undefined ? '' : String(fromBase(p.value)))}
         onInput={(e) => {
-          const text = (e.target as HTMLInputElement).value;
-          const next = { text, unit: (ref.current ?? cur).unit };
-          setEdit(next);
-          emit(text, next.unit);
+          const t = (e.target as HTMLInputElement).value;
+          setText(t);
+          if (t.trim() === '') {
+            if (p.optional) p.onChange(undefined);
+            return;
+          }
+          const n = toNumber(t);
+          if (Number.isFinite(n)) p.onChange(fromBase(n));
+        }}
+        onBlur={() => {
+          const t = ref.current;
+          setText(null);
+          if (t === null || t.trim() === '') return;
+          const n = toNumber(t);
+          if (!Number.isFinite(n)) return;
+          const v = fromBase(n);
+          const fixed = clamp(v, p.min, p.max);
+          if (fixed !== v) p.onChange(fixed);
         }}
       />
-      <button
-        type="button"
-        class="unit unit-toggle"
-        disabled={p.disabled || !canKm}
-        title={canKm ? 'Tap to switch between m and km' : undefined}
-        aria-label={`unit: ${cur.unit}${canKm ? ' (tap to switch)' : ''}`}
-        onClick={() => {
-          const c = ref.current ?? cur;
-          const next: DistanceEdit = { text: c.text, unit: c.unit === 'km' ? 'm' : 'km' };
-          setEdit(next);
-          emit(next.text, next.unit);
-        }}
-      >
-        {cur.unit}
-      </button>
+      <span class="unit">{editing ? p.base : idle.unit}</span>
     </span>
   );
 }

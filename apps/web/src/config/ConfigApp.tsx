@@ -19,6 +19,9 @@ import { isEmbedded } from '../lib/hash.js';
 import { ackStillValid, createReachabilityChecker, needsConfirmation, unconfirmedPlaces } from '../lib/reachability.js';
 import { countByTab, issueLabel, issuesForTab, IssuesContext } from './issues.js';
 import { ROLE_ICON } from './helpers.js';
+import { ownPlace } from './MapPlacesEditor.js';
+import { switchOffEmptyRules } from './tabs/ZonesTab.js';
+import { MAX_MAP_PLACES } from '../lib/map-places.js';
 import { checked, IssueSummary, newId, placesFull as placesLimitReached, TABS, val, zoneColor, type Tab, type TabProps } from './shared.js';
 import { useReachability, type PlaceRef, type ReachCheck } from './useReachability.js';
 import { AntiCheatTab } from './tabs/AntiCheatTab.js';
@@ -216,6 +219,13 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     ? R.hunt.checkpoints.map((c, i) => ({ id: c.id, lat: c.lat, lng: c.lng, radiusM: c.radiusM, color: ZONE_COLORS.hunt, label: `${flagged(c.id) ? '⚠ ' : ''}${i + 1}. ${c.name}`, draggable: true, resizable: c.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: c.id === selected }))
     : config.zones.map((z) => ({ id: z.id, lat: z.lat, lng: z.lng, radiusM: z.radiusM, color: zoneColor(z), label: `${flagged(z.id) ? '⚠ ' : ''}${z.name}${z.roles.length > 1 ? ` ${z.roles.map((r) => ROLE_ICON[r]).join('')}` : ''}`, draggable: true, resizable: z.id === selected, minRadiusM: MIN_RADIUS_M, maxRadiusM: MAX_RADIUS_M, selected: z.id === selected }));
 
+  // F34 – geo dares: on the Missions tab the map shows the dare places; a tap adds one
+  const placePick = tab === 'mission' && R.mission.mapPlaces.enabled;
+  const placeCircles: MapCircle[] =
+    tab === 'mission' && R.mission.mapPlaces.enabled
+      ? R.mission.mapPlaces.places.map((p) => ({ id: `place:${p.id}`, lat: p.lat, lng: p.lng, radiusM: R.mission.mapPlaces.radiusM, color: ZONE_COLORS.hunt, label: `🗺️ ${p.name}`, dashed: true }))
+      : [];
+  const selectedPlace = isHunt ? R.hunt.checkpoints.find((c) => c.id === selected) : config.zones.find((z) => z.id === selected);
   const accepted = disclaimerAccepted(config);
   const tabIssues = issuesForTab(issues, tab, config);
   const placesFull = placesLimitReached(config);
@@ -223,6 +233,14 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
   function addAt(p: { lat: number; lng: number }, name?: string) {
     if (!accepted) {
       setTab('zones'); // shows the disclaimer
+      return;
+    }
+    // F34 – picking geo-dare places on the Missions tab
+    if (tab === 'mission' && placePick && config!.rules.mission.mapPlaces.enabled) {
+      edit((d) => {
+        const list = d.rules.mission.mapPlaces.places;
+        if (list.length < MAX_MAP_PLACES) list.push(ownPlace(p, name, list.length + 1));
+      });
       return;
     }
     if (placesFull) {
@@ -255,6 +273,20 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     });
   }
 
+  /** Delete the selected zone / checkpoint from the map (rules left without zones switch off). */
+  function removeSelected() {
+    const z = config!.zones.find((x) => x.id === selected);
+    const c = config!.rules.hunt.checkpoints.find((x) => x.id === selected);
+    if (!z && !c) return;
+    if (!confirm(`Delete "${(z ?? c)!.name}"?`)) return;
+    edit((d) => {
+      if (z) {
+        d.zones = d.zones.filter((x) => x.id !== z.id);
+        switchOffEmptyRules(d);
+      } else d.rules.hunt.checkpoints = d.rules.hunt.checkpoints.filter((x) => x.id !== c!.id);
+    });
+  }
+
   /** The edge handle on the map changed a radius. */
   function resize(id: string, radiusM: number) {
     edit((d) => {
@@ -274,12 +306,12 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
     });
   }
 
-  const mapUsable = tab === 'zones' || tab === 'hunt';
+  const mapUsable = tab === 'zones' || tab === 'hunt' || placePick; // geo dares: places are added on the map
   const TabContent = TAB_COMPONENTS[tab];
   const builder = backend instanceof MockBackend && backend.builder;
   const demoActions = backend instanceof MockBackend ? { redrawHuntRoute: () => (backend as MockBackend).redrawHuntRoute(), ...(builder ? {} : { examplePack: () => demoScenarios() }) } : undefined;
   const scenarioList = { list: scenarios, update: (fn: (l: Scenario[]) => void) => setScenarios((l) => { const d = JSON.parse(JSON.stringify(l)) as Scenario[]; fn(d); return d; }) };
-  const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions, scenarios: scenarioList };
+  const tabProps: TabProps = { config, edit, editZone, commands, reach, selected, setSelected, setTab, running, demo: demoActions, scenarios: scenarioList, placePick: { on: placePick, set: () => document.querySelector('.leaflet-container')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) } };
 
   return (
     <IssuesContext.Provider value={issues}>
@@ -369,7 +401,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
         <>
           {accepted && <AddressSearch onPick={(p, name) => { addAt(p, name); setFitKey(newId('f')); }} />}
           <LeafletMap
-            circles={circles}
+            circles={[...circles, ...placeCircles]}
             fitKey={`${fitKey}-${tab}`}
             height="360px"
             onClick={accepted ? addAt : undefined}
@@ -377,8 +409,24 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
             onCircleMove={move}
             onCircleResize={resize}
           />
+          {selectedPlace && (
+            <div class="row map-selected" data-testid="map-selected">
+              <span class="dot" style={{ background: isHunt ? ZONE_COLORS.hunt : zoneColor(selectedPlace as Zone) }} />
+              <strong>{selectedPlace.name}</strong>
+              <span class="small muted">{selectedPlace.radiusM >= 1000 ? `${Math.round(selectedPlace.radiusM / 10) / 100} km` : `${Math.round(selectedPlace.radiusM)} m`} – drag ◇ on its edge to change the size</span>
+              <span class="grow" />
+              <button class="danger small" data-testid="map-delete" onClick={removeSelected}>
+                🗑 Delete
+              </button>
+            </div>
+          )}
           <p class="small muted" style={{ margin: 0 }}>
-            {accepted ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; ` : ''}Drag ● to move it; select it and drag ◇ on its edge to change the size. Radius {MIN_RADIUS_M} m – {MAX_RADIUS_M / 1000} km.
+            {tab === 'mission' && placePick
+              ? 'Tap the map to add a dare place. '
+              : accepted
+                ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; tap a ${isHunt ? 'checkpoint' : 'zone'} to select it. `
+                : ''}
+            Drag ● to move; drag ◇ on the edge of the selected one to change its size. Radius {MIN_RADIUS_M} m – {MAX_RADIUS_M / 1000} km.
           </p>
         </>
       )}

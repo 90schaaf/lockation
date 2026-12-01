@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-01 (map and geo-dare places)
+
+- Distances: one box without a unit switch (typed in the field's own unit, shown tidied up).
+- Durations: no "d h:mm" hint; above 24 h shown as "1d 02:30".
+- Map: the selected zone / checkpoint is shown under the map with its size and 🗑 Delete.
+- Log only: starts empty with a placeholder.
+- Geo dares: places by tapping the map or by a fast name search (Photon); loading whole categories stays optional.
+
 ## 2026-12-01 (inputs, map, data removal)
 
 - Durations typed like a timer in one box (also add / remove time, freeze, pillory); distances in one box (m / km).
