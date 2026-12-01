@@ -34,14 +34,14 @@ export function AntiCheatTab({ config, edit, commands }: TabProps) {
         )}
         <NumberField
           path="antiCheat.liveVerificationEveryHours"
-          label="Live tracking only: random verification picture on average every"
+          label="Random verification picture on average every"
           suffix="hours, empty = off"
           optional
           min={1}
           max={168}
-          disabled={checkinMode(T) !== 'auto'}
+          disabled={checkinMode(T) !== 'both'}
           value={config.antiCheat.liveVerificationEveryHours}
-          hint={checkinMode(T) === 'auto' ? undefined : 'Needs "Background tracking only" in the Tracking tab.'}
+          hint={checkinMode(T) === 'both' ? 'Requested at random times – also without a check-in.' : 'Needs background tracking (📡 Tracking tab).'}
           onChange={(v) => edit((d) => { d.antiCheat.liveVerificationEveryHours = v; })}
         />
       </div>

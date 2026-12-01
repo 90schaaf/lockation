@@ -6,7 +6,6 @@ import {
   evaluateTick,
   evaluateTracked,
   initialState,
-  isLiveOnly,
   owntracksConfigLink,
   owntracksWaypoints,
   parseConfig,
@@ -88,7 +87,7 @@ describe('F14 background tracking – evaluation', () => {
     expect(types(sim.checkin(GYM, minutes(T0, 50)))).toEqual(['remove_time']);
   });
 
-  it('AC6 counts as required check-in (without onSuccess) and never as a wrong hunt guess', () => {
+  it('AC6 never counts as a required check-in nor as a wrong hunt guess', () => {
     const config = cfg({
       zones: [zones.home],
       tracking,
@@ -98,9 +97,10 @@ describe('F14 background tracking – evaluation', () => {
       },
     });
     const t = new Tracker(config);
+    const before = slot0(t.state).nextDeadline;
     const r = t.at(HOME, minutes(T0, 100));
     expect(types(r)).toEqual([]);
-    expect(slot0(t.state).nextDeadline).toBe(minutes(T0, 340).toISOString());
+    expect(slot0(t.state).nextDeadline).toBe(before); // since 2026-12-01 only manual check-ins meet a deadline
     expect(types(t.at(BAR, minutes(T0, 120)))).toEqual([]); // outside: no onOutside, no wrong guess
     expect(types(t.at(GYM, minutes(T0, 130)))).toEqual(['remove_time']); // checkpoint found by tracking
   });
@@ -214,60 +214,18 @@ describe('F14 OwnTracks format helpers', () => {
   });
 });
 
-describe('F16 live tracking only', () => {
-  const live = { ...tracking, liveOnly: true }; // compact fixture shape → checkins: 'auto'
-  const liveCfg = () =>
-    cfg({
-      zones: [zones.home, zones.gym],
-      tracking: live,
-      rules: {
-        required: { enabled: true, zoneIds: ['home'], intervalMinutes: 240, graceMinutes: 0, onMissed: [{ type: 'freeze' }], onSuccess: [{ type: 'unfreeze' }] },
-        hunt: { enabled: true, checkpoints: [{ id: 'c1', name: 'Gym', ...GYM, radiusM: 100, hint: 'gym' }], onCheckpoint: [{ type: 'remove_time', seconds: 60 }] },
-      },
-    });
-
-
-  it('AC2 manual check-ins are rejected without consequences', () => {
-    const config = liveCfg();
-    const r = evaluateCheckin(config, initialState(config, T0), fixAt(HOME, minutes(T0, 1)), { now: minutes(T0, 1), sessionId: 's1', evalId: 'm1' });
-    expect(r.record.outcome).toBe('rejected');
-    expect(r.record.reason).toBe('manual_disabled');
-    expect(r.consequences).toEqual([]);
-    expect(r.state.acceptedCount).toBe(0);
-  });
-
-  it('AC3 background updates count as required check-ins in background-only mode', () => {
-    const t = new Tracker(liveCfg());
-    t.at(HOME, minutes(T0, 100));
-    expect(slot0(t.state).nextDeadline).toBe(minutes(T0, 340).toISOString());
-  });
-
-  it('AC4 the first valid update after a missed deadline fires onSuccess once (recovery)', () => {
-    const t = new Tracker(liveCfg());
-    const tick = evaluateTick(t.config, t.state, { now: minutes(T0, 241), sessionId: 's1', evalId: 'k1' });
-    t.state = tick.state;
-    expect(types(tick)).toContain('freeze');
-    const back = t.at(HOME, minutes(T0, 250));
-    expect(types(back)).toEqual(['unfreeze']);
-    expect(back.events).toContain('Back in "Home" – check-in counted.');
-    expect(types(t.at(HOME, minutes(T0, 260)))).toEqual([]);
-  });
-
-  it('AC5 hunt checkpoints are found by walking into them', () => {
-    const t = new Tracker(liveCfg());
-    expect(types(t.at(GYM, minutes(T0, 30)))).toEqual(['remove_time']);
-  });
-
-  it('AC6 view and lock page action reflect live-only mode', () => {
-    const config = liveCfg();
-    const state = initialState(config, T0);
-    const view = buildSessionView({ role: 'wearer', isSelfLock: true, config, state, history: [], now: T0 });
-    expect(view.liveOnly).toBe(true);
-    expect(view.rules.find((r) => r.rule === 'tracking')?.lines.join(' ')).toMatch(/Manual check-ins are disabled/);
-    const meta = computeMetadata(config, state, T0);
-    expect(meta.homeActions[0]).toMatchObject({ title: 'GPS live tracking', description: 'Set up live tracking!', badge: '!' });
-    state.tracking.deviceUser = 'u1';
-    expect(computeMetadata(config, state, T0).homeActions[0]!.description).toMatch(/^Be in a required zone by/);
+describe('F16 "background only" mode (removed 2026-12-01)', () => {
+  it('old settings with "background only" load as manual + background; manual check-ins always work', () => {
+    const r = parseConfig({ version: 2, zones: [zones.home], tracking: { enabled: true, checkins: 'auto' } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect('checkins' in r.config.tracking).toBe(false);
+    const c = r.config;
+    const m = evaluateCheckin(c, initialState(c, T0), fixAt(HOME, minutes(T0, 1)), { now: minutes(T0, 1), sessionId: 's1', evalId: 'm1' });
+    expect(m.record.outcome).toBe('accepted');
+    const view = buildSessionView({ role: 'wearer', isSelfLock: true, config: c, state: initialState(c, T0), history: [], now: T0 });
+    expect(view.rules.find((x) => x.rule === 'tracking')?.title).toBe('Background tracking');
+    expect(computeMetadata(c, initialState(c, T0), T0).homeActions[0]!.title).toBe('GPS check-in');
   });
 });
 

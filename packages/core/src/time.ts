@@ -169,3 +169,66 @@ export function utcToZonedWallTime(iso: string, tz: string): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
+
+// ---------- active hours (time windows) as intervals ----------
+
+const DAY = 24 * HOUR;
+
+/** The window instances (merged, sorted [start, end) in ms) that overlap [fromMs, toMs). */
+export function windowInstances(windows: readonly WindowLike[], fromMs: number, toMs: number, tz: string): [number, number][] {
+  const out: [number, number][] = [];
+  if (!windows.length) return out;
+  const p = localParts(new Date(fromMs), tz);
+  const days = Math.ceil((toMs - fromMs) / DAY) + 2;
+  for (let k = -1; k <= days; k++) {
+    const d = new Date(Date.UTC(p.year, p.month - 1, p.day + k));
+    const date = d.toISOString().slice(0, 10);
+    const wd = (d.getUTCDay() + 6) % 7; // 0 = Monday
+    for (const w of windows) {
+      if (w.days?.length && !w.days.includes(WEEKDAY_KEYS[wd]!)) continue;
+      const start = zonedWallTimeToUtc(`${date}T${w.start}`, tz)?.getTime();
+      if (start === undefined) continue;
+      const s = parseHHMM(w.start);
+      const e = parseHHMM(w.end);
+      const end = start + ((e - s + 1440) % 1440 || 1440) * MINUTE;
+      if (end > fromMs && start < toMs) out.push([start, end]);
+    }
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const iv of out) {
+    const last = merged[merged.length - 1];
+    if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]);
+    else merged.push([iv[0], iv[1]]);
+  }
+  return merged;
+}
+
+/**
+ * `from` plus `minutes` of *active* time: the clock only runs inside the windows (empty = always). E.g. "every 2 h,
+ * 08:00–22:00" after a check-in at 21:00 → due at 09:00 the next day.
+ */
+export function addActiveMinutes(from: Date, minutes: number, windows: readonly WindowLike[], tz: string): Date {
+  if (!windows.length) return new Date(from.getTime() + minutes * MINUTE);
+  let left = minutes * MINUTE;
+  let cur = from.getTime();
+  for (let chunk = 0; chunk < 60; chunk++) {
+    const to = cur + 14 * DAY;
+    for (const [s, e] of windowInstances(windows, cur, to, tz)) {
+      const a = Math.max(s, cur);
+      if (e <= a) continue;
+      if (e - a >= left) return new Date(a + left);
+      left -= e - a;
+      cur = e;
+    }
+    cur = to;
+  }
+  return new Date(from.getTime() + minutes * MINUTE); // windows that (almost) never occur
+}
+
+/** The start of the next window after `after` (undefined if none within ~2 weeks). */
+export function nextWindowStart(windows: readonly WindowLike[], after: Date, tz: string): Date | undefined {
+  const t = after.getTime();
+  const next = windowInstances(windows, t, t + 15 * DAY, tz).find(([s]) => s > t);
+  return next ? new Date(next[0]) : undefined;
+}

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-01 (required zones redesign)
+
+- **Required zones (F2):** two clearly separate kinds of rules. ✋ **Manual check-ins** – only taps count, never
+  background locations: a global rule (`rules.required.manual`, one shared deadline over all zones that follow it, active
+  hours instead of quiet hours, `blockUnlock` default **off**) and per zone `required.manual: global | own | none` (an own
+  rule with its own deadline and consequences). 📡 **Stay inside** – automatic, needs background tracking (switched on
+  when adding a window), new optional `arriveWithinMinutes` / `remindBeforeMinutes` (global + per zone). Plain-language
+  sentence per zone, an overview and a settings check (`required-text.ts`). Minimum manual interval 15 min.
+  ✋ and 📡 have **separate switches** (`manual`, `stay`); while one is off, its global and per-zone settings are hidden
+  and ignored.
+- **Removed:** "check in anywhere", required "quiet hours", the tracking mode "background tracking only"
+  (`tracking.checkins`) – two modes remain: manual / manual + background. Random verification pictures work with any
+  tracking.
+- **Forbidden zones (F3) always need background tracking** (validation; marking a zone forbidden switches it on). The
+  "manual check-in → immediate penalty" mode is gone.
+- Older settings load with the new meaning (`migrateConfig`).
+
 ## 2026-11-30 (privacy decision)
 
 - **F9 / F5:** the movement detection point (`travel.motion.anchor` / `candidate`) stays exact also with "zones only"

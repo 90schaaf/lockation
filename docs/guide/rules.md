@@ -9,31 +9,48 @@ minute for time-based things (deadlines, warnings, forbidden-zone penalties whil
 
 ## Required zones
 
-- **Each required zone has its own deadline** ("Home every 4 h **and** Work every 8 h"). A check-in at Home doesn't reset Work.
-  The interval and grace period can be set per zone; otherwise the rule defaults apply (interval **80 min**, grace **5 min**).
-- **Shortest interval:** **5 min** with manual check-ins; **3 min** when background locations count as check-ins. With short
-  intervals Lockation asks OwnTracks to report every half interval, at most every **2 min** (Move mode) – this uses more battery.
-- Optional **check-in anywhere**: an extra deadline that doesn't depend on a zone – the wearer must check in somewhere at
-  least once per interval, so their position is known regularly (useful together with forbidden zones). With background
-  tracking every location counts.
-- The first deadline is *lock start + interval*. A check-in inside the zone resets it to *now + interval* and runs
-  *successful check-in* (rule list + the zone's extra list).
-- A manual check-in **outside all required zones** runs *outside a zone* once. It doesn't reset any deadline.
-- If no valid check-in happens until *deadline + grace*, *missed* runs (rule list + the zone's extra list). The next
-  deadline is *old deadline + interval*, so every further missed interval is penalised again (at most 10 at once).
-  Like forbidden-zone penalties, each *missed* consequence can be scheduled *every time / every n-th / only the n-th time*
-  (also for the missing-signal list).
-- **Quiet hours** move a deadline that falls inside them to their end (interval 4 h, last check-in 21:00, quiet 23:00–07:00 → 07:00).
-- Optional **warning** N minutes before a deadline (with [notifications](./notifications)).
-- While a deadline is overdue, Lockation blocks unlocking until the next valid check-in.
-- Older locks whose required zones shared one deadline ("any of them") keep that behaviour.
+A required zone can have two kinds of rules, each with its **own switch** on the ⏱ Required tab: ✋ manual check-ins
+and 📡 stay inside. While a switch is off, its settings – the global ones and those of each zone – are hidden and don't
+apply (they are kept). The settings page shows for every zone, in one sentence, what is required there, and an overview at
+the top ("2 check-in deadlines: Home or Work every 4 h · Gym every 24 h. 1 automatic rule:
+CSS (stay inside).").
 
-### "Must stay inside" windows
+### ✋ Manual check-ins – the wearer taps "Check in"
+
+*"Tap 'Check in' inside the zone at least every 4 hours."* Only taps count – background locations **never** meet a
+check-in deadline. Works with and without background tracking.
+
+- **The global rule** (when ✋ is on): one interval, one **shared deadline** for all zones that follow
+  it. A check-in in **any** of them resets it – Home and Work following the global rule means *"check in at Home **or**
+  Work every 4 h"*.
+- **Per zone** you choose: **follow the global rule** (default), **own rule** (its own deadline, interval, times and
+  consequences – e.g. *Gym once every 24 h*, in addition) or **no manual check-ins here** (e.g. a zone that only has
+  "stay inside" windows).
+- **Active hours** (optional): the deadline clock only runs inside them. *Every 2 h, 08:00–22:00*: after a check-in at 21:00
+  the next one is due at **09:00** the next day. Without active hours a rule runs **around the clock** – the settings check
+  warns about short intervals around the clock ("… every 6 min, day and night – is that intended?").
+- The first deadline is *lock start + interval*. A check-in in time runs *on every check-in in time* and starts the next
+  interval. A check-in outside **every** check-in zone runs *checking in outside every check-in zone* once.
+- No check-in until *deadline + grace* → *when a check-in is missed*; every further missed interval is penalised again
+  (at most 10 at once). Each consequence can be scheduled *every time / every n-th / only the n-th time*.
+- **Shortest interval:** 15 min. Optional **warning** N minutes before a deadline (with [notifications](./notifications)).
+- **Blocking unlocking** (off by default, per rule): *"While a check-in is overdue, the wearer can't unlock"* – also
+  when the lock's time has run out. Without it an overdue check-in only shows the "!" on the lock page.
+
+### 📡 Stay inside – checked automatically
 
 A required zone can have **windows** (e.g. 22:00–06:00, optionally only on certain weekdays; a window may cross midnight and
-belongs to the day it starts). During a window every location **outside** all required zones whose window is active applies
-*outside during a window* (at most once per cooldown). Being in *any* of those zones is enough – e.g. "Home or Partner's
-place 22:00–06:00". Needs [background tracking](./background-tracking). This replaces the former *curfew*.
+belongs to the day it starts). Background tracking checks them on **every location** – no tapping. During a window every
+location **outside** all required zones whose window is active applies *when outside during a window* (at most once per
+*at most once every*). Being in *any* of those zones is enough – e.g. "Home or Partner's place 22:00–06:00".
+
+- Switched on with 📡 (off by default). Needs [background tracking](./background-tracking): adding the first window
+  switches it on.
+- **Time to arrive** (optional, globally or per zone): the check only starts N minutes after the window starts.
+- **Reminder** (optional, globally or per zone): a push N minutes before a window starts – not when the wearer is already
+  inside.
+- Set *When the signal is missing* (📡 Tracking) – otherwise switching off the phone costs nothing; the settings check
+  points this out.
 
 ## Forbidden zones
 
@@ -55,7 +72,8 @@ With background tracking, a stay in a forbidden zone follows a **timeline** (def
   *every n-th time* (e.g. pillory at the 3rd, 6th … penalty) or *only the n-th time* (e.g. freeze at the 4th).
 - **Time windows**: a zone can be forbidden only at certain times (e.g. *Bar* 20:00–02:00). If you are already inside when the
   window starts, the timeline starts at the window start.
-- **Without background tracking** a check-in inside a forbidden zone is penalised immediately, at most once every 5 min.
+- **Forbidden zones always need background tracking** – only it notices entering a zone. Marking a zone as forbidden
+  switches tracking on.
 
 ## Reward zones
 
@@ -175,10 +193,10 @@ Every zone – whatever its role, neutral too – can run consequences **when en
 
 ## Background tracking
 
-See [Background tracking](./background-tracking): background locations are evaluated like check-ins, a missing signal is
-penalised like a missed check-in (optionally not during quiet hours, with a warning before), and with **live tracking only**
-manual check-ins are disabled. The *check-in mode* (Tracking tab) decides: **manual only**, **manual + background** (both
-count for required zones) or **background only**.
+See [Background tracking](./background-tracking): background locations are evaluated for forbidden zones, stay-inside
+windows, rewards, hunts, travel and more; a missing signal is penalised (optionally not during quiet hours, with a warning
+before). The Tracking tab has two modes: **manual check-ins** or **manual check-ins + background tracking** – the
+wearer can always tap *Check in* too. Manual check-in deadlines are only met by tapping.
 
 ## Changes during a lock
 

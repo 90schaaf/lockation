@@ -14,8 +14,12 @@ v1 config or state migration.
   zones: Zone[],                              // zones + hunt checkpoints ≤ 20 (MAX_PLACES)
   scenarios: { enabled, set?, useBase, triggers, afterTimer, whileBusy, onForcedEnd },  // F28 – the scenarios themselves are in D1
   rules: {
-    required:  { enabled, anywhere [false], intervalMinutes [80], graceMinutes [5], quietHours?: {start, end},
-                 warnBeforeMinutes?, onSuccess, onOutside, onMissed, onOutsideDuringWindow, windowCooldownMinutes [10] },
+    required:  { enabled /* = manual || stay */, manual [false] /* ✋ on/off */, stay [false] /* 📡 on/off */,
+                 // ✋ the global rule (one shared deadline) – also the defaults of own rules
+                 intervalMinutes [240, ≥ 15], graceMinutes [5], warnBeforeMinutes?, hours: Window[] [around the clock],
+                 blockUnlock [false], onSuccess, onOutside, onMissed,
+                 arriveWithinMinutes?, remindBeforeMinutes?,  // 📡 stay-inside windows (defaults for all zones)
+                 onOutsideDuringWindow, windowCooldownMinutes [10] },
     forbidden: { enabled, firstWarningAfterMinutes [2 | null], firstPenaltyAfterMinutes [5],
                  repeatEveryMinutes [5, ≥ 5], repeatWarningAfterMinutes [1 | null], onEnter },
     reward:    { enabled, cooldownMinutes [180], maxPerDay [1, overall], dwellMinutes [0], onEnter },
@@ -29,13 +33,13 @@ v1 config or state migration.
                  startAfterMinutes?, pauseBy ["keyholder" | "nobody" | "both"], wearerCanAbort [true],
                  onAbort, onCheckpoint, onWrong, onComplete, onTimeout }
   },
-  tracking: { enabled [true], checkins ["both" | "auto"], heartbeatMinutes [20, ≥ 15], onHeartbeatMissed,
+  tracking: { enabled [true] /* manual + background; off = manual only */, heartbeatMinutes [20, ≥ 15], onHeartbeatMissed,
               maxDelayMinutes [120], owntracksMode ["auto" | "move" | "significant"], quietHours?,
               warnBeforeMinutes? /* 10 ≤ N < heartbeatMinutes */ },
   antiCheat: { maxAccuracyM [100], maxFixAgeSeconds [120], maxSpeedKmh [200],
                onImplausible ["reject" | "reject_and_penalize" | "accept_and_verify"], implausibleConsequences,
                verificationPicture ["never" | "always" | "random"], verificationProbability [0.2],
-               minIntervalSeconds [60], liveVerificationEveryHours? /* needs checkins "auto" */ },
+               minIntervalSeconds [60], liveVerificationEveryHours? /* needs tracking */ },
   privacy: { coordinates: "zone_only" | "exact" },  // [exact]
   notifications: { keyholder: { penalty [on], forbiddenEntered [on], tracking [on], requiredMissed [on],
                                 requiredDone [off], hunt [on], reward [off], verification [on] } },
@@ -46,8 +50,11 @@ Zone = {
   id, name, lat, lng, radiusM /* 20 … 50 000 */,
   roles: ("required" | "reward" | "forbidden")[],   // [] = neutral; forbidden excludes others
   matchMode?,
-  required: { intervalCheckins [true], intervalMinutes?, graceMinutes?, stayWindows: Window[],
-              onMissed, onSuccess, onOutsideDuringWindow },          // extras on top of the rule lists
+  required: { manual ["global" | "own" | "none"],       // ✋ follow the global rule / own rule / no manual check-ins
+              intervalMinutes?, graceMinutes?, warnBeforeMinutes?, hours?, blockUnlock?,  // own rule (unset = global)
+              onMissed, onSuccess,                    // own rule's consequences
+              stayWindows: Window[], arriveWithinMinutes?, remindBeforeMinutes?,  // 📡 stay inside (0 = off here)
+              onOutsideDuringWindow },                // extra on top of the rule list
   forbidden: { windows: Window[] /* [] = always */, firstWarningAfterMinutes?, firstPenaltyAfterMinutes?,
                repeatEveryMinutes?, repeatWarningAfterMinutes?, onEnter },
   reward: { cooldownMinutes?, maxPerDay?, dwellMinutes?, onEnter },
@@ -63,9 +70,9 @@ Consequence = ({type: "add_time" | "remove_time", seconds} | {type: "freeze", du
               & { when?: {every: true} | {everyNth: n} | {nth: n} }
 ```
 
-Main validation rules: roles (no duplicates, `forbidden` alone); an enabled rule needs zones of its role (required:
-or `anywhere`); warnings before penalties; required interval ≥ 3 min when background locations count, else ≥ 5 min;
-`warnBeforeMinutes` shorter than the interval / heartbeat; stay windows need tracking; scheduled hunt needs `startAt` or
+Main validation rules: roles (no duplicates, `forbidden` alone); an enabled rule needs zones of its role; warnings before
+penalties; manual check-in interval ≥ 15 min; `warnBeforeMinutes` shorter than the interval / heartbeat; stay windows and
+forbidden zones need tracking; random verification pictures need tracking; scheduled hunt needs `startAt` or
 `startAfterMinutes`; hunt with checkpoints; unique ids; valid timezone.
 
 ## LockationState (Chaster session `data.lockation`)
@@ -76,8 +83,8 @@ or `anywhere`); warnings before penalties; required interval ≥ 3 min when back
   startedAt, lastAttemptAt?,
   lastAccepted?: { lat, lng, accuracy, at },          // rounded to 3 decimals in zone-only mode
   privacyOverride?: "zone_only",
-  required: { slots: Record<"*" | zoneId, { lastValidAt?, nextDeadline?, missedCount, missedSinceValid?, warnedFor? }>,
-              windowLastTriggered? },
+  required: { slots: Record<"*" /* global rule */ | zoneId /* own rule */, { lastValidAt?, nextDeadline?, missedCount, missedSinceValid?, warnedFor? }>,
+              windowLastTriggered?, windowReminders: Record<zoneId, ISO /* window start reminded of */> },
   forbidden: { visits: Record<zoneId, { since, lastInside, leftAt?, penalties, lastPenaltyAt?, warnedStep }> },
   reward: { lastTriggered: Record<zoneId, ISO>, day, countToday, countByZone: Record<zoneId, number> },
   travel: { day, motion {mode, since?, lastAt?, anchor?, candidate?, slowSince?},   // anchor / candidate: exact, also zone-only (F9)
@@ -114,7 +121,6 @@ Missing or corrupt state is replaced by a fresh initial state.
 | Field | Content |
 |---|---|
 | `role`, `isSelfLock`, `timezone`, `privacy`, `privacyLocked`, `matchMode`, `maxAccuracyM` | basics |
-| `liveOnly` | tracking on with `checkins: "auto"` (no manual check-ins) |
 | `zones[]` | `{id, name, lat, lng, radiusM, kinds, windows, windowActive, reachabilityNote?}` |
 | `rules[]` | rule summary for the wearer (`{rule, title, lines}`) |
 | `required`, `requiredSlots[]` | earliest deadline; per slot `{key, name, nextDeadline, overdue, missedCount, lastValidAt, graceMinutes}` |
@@ -147,7 +153,7 @@ All `/api/*` endpoints: `POST`, JSON, CORS restricted. Errors: `{error: {code, m
 | Endpoint | Body | Response |
 |---|---|---|
 | `/api/session` | `{mainToken}` | `SessionView` |
-| `/api/checkin` | `{mainToken, fix: {lat, lng, accuracy, timestamp}, purpose?: "general" \| "hunt"}` (wearer) | `{record, view}`; 403 `manual_disabled` with `checkins: auto` |
+| `/api/checkin` | `{mainToken, fix: {lat, lng, accuracy, timestamp}, purpose?: "general" \| "hunt"}` (wearer) | `{record, view}` |
 | `/api/privacy` | `{mainToken, coordinates: "zone_only"}` | `SessionView` |
 | `/api/config/get` | `{configToken}` | `{config, role, sessionId, defaults}` |
 | `/api/config/save` | `{configToken, config}` | `{ok: true}`; 400 with issues or `disclaimer_required` |

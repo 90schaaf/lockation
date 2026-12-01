@@ -67,40 +67,70 @@ non-blocking. 6. Wearer texts never reveal hidden checkpoints.
 
 ### F2 – Required zones
 
-Rule `rules.required`: `enabled`, `anywhere`, `intervalMinutes` (default 240), `graceMinutes` (default **5**),
-`quietHours?`, `warnBeforeMinutes?`, `onSuccess`, `onOutside`, `onMissed`, `onOutsideDuringWindow`, `windowCooldownMinutes`
-(default 60). Per zone: `intervalCheckins` (default true), `intervalMinutes?`, `graceMinutes?`, `stayWindows`, extra
-`onMissed`, `onSuccess`, `onOutsideDuringWindow`.
+> Redesigned 2026-12-01 with the project owner: two clearly separate kinds of rules – ✋ **manual check-ins** (the wearer
+> taps "Check in") and 📡 **stay inside** (checked automatically by background tracking). "Check in anywhere" and the
+> separate "quiet hours" are gone; background locations never meet a check-in deadline.
 
-**Interval check-ins – each required zone has its own deadline** ("Home every 4 h **and** Work every 8 h"); a check-in at
-Home doesn't reset Work. With `anywhere` there is an additional deadline that any accepted observation satisfies ("check in
-anywhere": the wearer only proves their position regularly, which makes forbidden zones enforceable). Zones without own
-values use the rule defaults. Deadlines are stored as slots (`*` = anywhere, else the zone id).
+**Two switches** (`rules.required.manual`, `rules.required.stay`): ✋ and 📡 are switched on and off separately; the rule
+counts as enabled while either is on (`enabled = manual || stay`, set by the settings page). While a switch is off, its
+global **and** per-zone settings are hidden on the settings page and ignored by the engine (the values are kept). With
+both off the zones show "Nothing is required here yet".
 
-- `deadline = (lastValid ?? sessionStart) + interval`; a deadline inside quiet hours moves to the end of quiet hours
-  (windows may cross midnight).
-- An accepted observation inside the zone is *valid*: applies `onSuccess` (rule list + zone list) and resets the deadline.
-  Background locations count as check-ins whenever tracking is on (F14); they reset the deadline silently, except the first
-  valid one after a missed deadline, which applies `onSuccess` once (recovery, per zone).
-- A **manual** check-in outside all required zones applies `onOutside` once (not per zone) and resets nothing. Background
-  locations never trigger `onOutside`.
-- The cron applies `onMissed` (rule list + zone list, `when` scheduling) once when `now ≥ deadline + grace`; the next
-  deadline is `previous + interval`, so every further missed interval is penalised again (at most 10 per tick).
-- Optional warning `warnBeforeMinutes` (≥ 5, < interval) before each deadline, at most once per deadline.
-- Minimum interval: **3 min** when background locations count, otherwise **5 min**.
+**✋ Manual check-ins.** The wearer taps **Check in** inside a zone at least every N minutes. Only manual check-ins count –
+background locations never do. Works with and without background tracking. Off = no check-in deadline at all, also not
+for zones with an own rule.
 
-**Stay windows ("must stay inside").** `stayWindows: {start, end, days?}[]` (≤ 10 per zone, may cross midnight; a window
-belongs to the day it starts; no `days` = every day). Needs background tracking (validation error otherwise). During an
-active window, an accepted observation that is clearly outside applies `onOutsideDuringWindow` (rule + zone lists), at most
-once per `windowCooldownMinutes`. Being inside **any** required zone with an active window satisfies all active windows.
-A zone with `intervalCheckins: false` has only stay windows.
+- **Global rule** `rules.required {manual (✋ on/off, default false), intervalMinutes (240), graceMinutes (5), warnBeforeMinutes?,
+  hours: Window[] (empty = around the clock), blockUnlock (false), onMissed, onSuccess, onOutside}`: **one shared
+  deadline**, met by a check-in in **any** zone that follows it ("Home *or* Work every 4 h").
+- **Per required zone** `required.manual`: `global` (default – one of the places of the global rule), `own` (an own rule
+  with its own deadline), or `none` (no manual check-ins there).
+- **Own rule** (`manual: own`): `intervalMinutes?`, `graceMinutes?`, `warnBeforeMinutes?`, `hours?`, `blockUnlock?` – unset
+  values come from the global rule; `onMissed` / `onSuccess` are its **own** consequences (the global ones don't apply).
+- Deadlines are slots: `*` = the global rule, else the zone id. `deadline = (last valid check-in ?? lock start) + interval`
+  of **active time**: the clock only runs inside the rule's active hours (every 2 h, 08:00–22:00, check-in at 21:00 →
+  due 09:00 the next day).
+- A valid check-in applies the rule's `onSuccess` and resets its deadline. A manual check-in outside **every** zone that
+  takes part in manual check-ins applies `onOutside` once.
+- The cron applies `onMissed` (`when` scheduling) once when `now ≥ deadline + grace`; the next deadline is `previous +
+  interval` (active time), at most 10 per tick. Optional warning `warnBeforeMinutes` (≥ 5, < interval) before each deadline.
+- **Blocking unlocking** (`blockUnlock`, default **off**; an own rule may override): while a check-in of that rule is
+  overdue, `reasonsPreventingUnlocking` contains "A required check-in is overdue (…)". Otherwise an overdue check-in only
+  shows the "!" badge.
+- Minimum interval **15 min**.
 
-AC: 1. A valid check-in resets only that zone's deadline to `now + interval`. 2. A manual outside check-in applies
-`onOutside` once and leaves deadlines unchanged. 3. `onMissed` once per missed interval, also when the tick runs
-repeatedly; after 3 missed intervals the next tick applies it 3 times (cap 10). 4. Quiet hours move deadlines, including
-across midnight. 5. Recovery applies `onSuccess` exactly once. 6. The warning is sent once and never at/after the deadline.
-7. Stay window: outside → consequence with cooldown; inside any active zone → nothing; weekdays and midnight crossing
-respected. 8. Stay windows without tracking are rejected.
+**📡 Stay inside (automatic)** – `rules.required.stay` (on/off, default false). `stayWindows: {start, end, days?}[]` per zone (≤ 10, may cross midnight; a window belongs
+to the day it starts; no `days` = every day). Needs background tracking: adding the first window switches it on (with a
+notice); tracking off with windows is a validation error. During an active window, an accepted observation that is
+clearly outside applies `onOutsideDuringWindow` (rule + zone lists), at most once per `windowCooldownMinutes`. Being inside
+**any** required zone with an active window satisfies all active windows. Optional, global with a per-zone override
+(0 = off for this zone):
+- `arriveWithinMinutes` – time to arrive after a window starts (the check only starts then);
+- `remindBeforeMinutes` – a push to the wearer before a window starts (once per window start; not when already inside).
+
+**Plain language.** The settings page shows one sentence per zone ("✋ Tap "Check in" here or at Work at least every 4 h
+(08:00–22:00)", "📡 Stay inside Tue 08:00–16:00 – checked automatically, no tapping", "✋ No manual check-ins (the global
+check-in rule is off)") and an overview ("2 check-in deadlines: Home or Work every 4 h · Gym every 24 h. 1 automatic rule:
+CSS (stay inside)."). The wearer's rule summary uses the same sentences (`required-text.ts`).
+
+**Settings check** (hints, never blocking): a manual rule shorter than 1 h around the clock ("… needs a check-in every
+6 min, day and night – is that intended?"); ✋ on but every zone set to "none"; 📡 on but no window yet; a stay window
+without a consequence; stay windows / forbidden zones while "When the signal is missing" is empty
+("switching off the phone costs nothing").
+
+**Older settings** (`migrateConfig`, on every parse): `anywhere` is dropped; `quietHours` become the global rule's active
+hours (the opposite window); a zone's `intervalCheckins: true` becomes `manual: own` with the former rule + zone
+consequences, `false` becomes `none`. Without the two switches: ✋ is on if the global rule was on or a zone has an own
+rule, 📡 if a required zone has windows. No running locks needed a migration.
+
+AC: 1. Global rule: a check-in in any following zone resets the one shared deadline; outside all → `onOutside` once.
+2. Own rule: its own deadline and consequences; `none` has no deadline; ✋ off = no deadline at all; 📡 off = windows
+ignored (and no tracking needed for them). 3. Background locations
+never meet a deadline. 4. Active hours pause the deadline clock (also across days / weekdays). 5. `onMissed` once per missed
+interval (cap 10 per tick). 6. An overdue check-in blocks unlocking only with `blockUnlock`. 7. The warning is sent once and
+never at/after the deadline. 8. Stay window: outside → consequence with cooldown, after the time to arrive; inside any
+active zone → nothing; reminder once before the start. 9. Stay windows without tracking are rejected. 10. Older settings
+load with the new meaning.
 
 ### F3 – Forbidden zones
 
@@ -117,13 +147,15 @@ overridden per zone; per zone also `windows` and an extra `onEnter` list.
   afterwards the escalation pauses and the missing-signal rule takes over.
 - **Windows:** without windows the zone is always forbidden; with windows only while one is active. A visit already inside
   at window start begins its timeline at window start.
-- Without tracking (manual check-in inside): immediate penalty, repeated at most every `repeatEveryMinutes`.
+- **Forbidden zones always need background tracking** (decided 2026-12-01): only it notices entering a zone. Marking a
+  zone forbidden or switching the rule on turns tracking on (with a notice); tracking off with forbidden zones is a
+  validation error. (The former "manual check-in inside → immediate penalty" mode is gone.)
 - Validation: warnings strictly before the next penalty (`firstWarning < firstPenalty`, `repeatWarning < repeatEvery`).
 - The editor shows the resulting timeline and the cost of a 1-hour stay.
 
 AC: 1. Default timeline: warnings and penalties at 2/10/11/15/16/20 … min. 2. Per-zone values are independent. 3. Re-entry
 within the repeat time continues; leaving stops. 4. No warning at or after a penalty time; switched-off warnings are not
-sent. 5. `every` / `everyNth` / `nth` over a 1-hour stay. 6. Manual check-in → immediate penalty. 7. Windows and visits
+sent. 5. `every` / `everyNth` / `nth` over a 1-hour stay. 6. Forbidden zones without tracking are rejected. 7. Windows and visits
 spanning a window start. 8. Idempotency keys per zone, visit and penalty number.
 
 ### F4 – Reward zones
@@ -735,12 +767,12 @@ Web pages can't track in the background, so Lockation accepts positions from **O
 
 | Setting | Meaning |
 |---|---|
-| tracking off | manual check-ins only |
-| `both` (default) | manual check-ins **and** background locations; both count as required check-ins |
-| `auto` | background only ("live tracking only"): manual check-ins are disabled |
+| tracking off | **Manual check-ins** only |
+| tracking on (default) | **Manual check-ins + background tracking**: OwnTracks reports in the background, the wearer can always tap Check in too |
 
-With `auto`: `POST /api/checkin` → `403 manual_disabled` (the engine rejects too, for the demo); no check-in or guess button;
-the main page explains the mode; the lock page action reads *GPS live tracking* (*Set up live tracking!* until paired).
+Since 2026-12-01 there are only these two modes: the former "background tracking only" (`checkins: auto`, no check-in
+button) is gone – old settings load as *manual + background*. Background locations never meet a manual check-in deadline
+(F2); random verification pictures (`antiCheat.liveVerificationEveryHours`) work with any lock with tracking.
 
 **Pairing.** *Set up background tracking* creates device credentials (random username/password; D1 stores only the
 SHA-256 hash) and returns `owntracks:///config?inline=<base64 .otrc>` (mode 3, worker URL, auth, `monitoring`,
@@ -867,9 +899,9 @@ AC: 1. Save without acceptance refused everywhere. 2. With acceptance stored. 3.
 
 ### F12 – Lock page integration (metadata)
 
-After each evaluation the worker sets `homeActions` (one action `checkin`: "Check in" / "GPS live tracking", description
-with the earliest deadline or status, badge `!` when overdue or not set up) and `reasonsPreventingUnlocking` (hunt open with
-`blockUnlockUntilComplete`, required check-in overdue).
+After each evaluation the worker sets `homeActions` (one action `checkin`: "GPS check-in", description with the earliest
+deadline or status, badge `!` when overdue or not set up) and `reasonsPreventingUnlocking` (hunt open with
+`blockUnlockUntilComplete`, a check-in overdue whose rule has `blockUnlock`, key hunt, mission goals).
 
 AC: the metadata reflects the state after each evaluation.
 
@@ -940,7 +972,7 @@ AC: 1. Zone-only record has no lat/lng. 2. Downgrade redacts. 3. Upgrade during 
 | F13 | Demo mode | F13 |
 | F14 | Background tracking | F14 |
 | F15 | Curfew | removed – replaced by stay windows (F2) and forbidden windows (F3) |
-| F16 | Live tracking only | F14, check-in mode `auto` |
+| F16 | Live tracking only (removed 2026-12-01) | F14 – two modes: manual / manual + background |
 | F17 | Reachability check | F17 |
 | F18 | Disclaimer | F18 (gate in F11) |
 | F19 | Mobile layout, live position, tracking status, access control | F19, F10, F14 |

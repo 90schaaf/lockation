@@ -161,11 +161,13 @@ describe('F9 privacy', () => {
 describe('F7/F12 timed freeze and metadata', () => {
   it('timed freeze is unfrozen by the tick', () => {
     const config = cfg({ zones: [{ id: 'bar', name: 'Bar', ...BAR, radiusM: 100 }], rules: { forbidden: { enabled: true, zoneIds: ['bar'], onEnter: [{ type: 'freeze', durationMinutes: 30 }] } } });
+    // forbidden zones run with background tracking: the penalty (a 30 min freeze) comes after the entry confirmation
     const sim = new Sim(config);
-    sim.checkin(BAR, T0);
-    expect(sim.state.freezeUntil).toBe(minutes(T0, 30).toISOString());
+    sim.track(BAR, T0);
+    sim.tick(minutes(T0, 3));
+    expect(sim.state.freezeUntil).toBe(minutes(T0, 33).toISOString());
     expect(evaluateTick(config, sim.state, { now: minutes(T0, 20), sessionId: 's', evalId: 't' }).consequences).toHaveLength(0);
-    const r = evaluateTick(config, sim.state, { now: minutes(T0, 31), sessionId: 's', evalId: 't' });
+    const r = evaluateTick(config, sim.state, { now: minutes(T0, 34), sessionId: 's', evalId: 't' });
     expect(types(r)).toEqual(['unfreeze']);
     expect(r.state.freezeUntil).toBeUndefined();
   });
@@ -176,6 +178,8 @@ describe('F7/F12 timed freeze and metadata', () => {
     expect(computeMetadata(config, state, minutes(T0, 30)).homeActions[0]!.badge).toBeUndefined();
     const md = computeMetadata(config, state, minutes(T0, 61));
     expect(md.homeActions[0]!.badge).toBe('!');
-    expect(md.reasonsPreventingUnlocking).toContain('A required GPS check-in is overdue.');
+    expect(md.reasonsPreventingUnlocking).toEqual([]); // blocking unlocking is off by default
+    const blocking = cfg({ rules: { required: { enabled: true, intervalMinutes: 60, blockUnlock: true } } });
+    expect(computeMetadata(blocking, initialState(blocking, T0), minutes(T0, 61)).reasonsPreventingUnlocking).toEqual(['A required check-in is overdue (anywhere).']);
   });
 });

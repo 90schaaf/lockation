@@ -3,17 +3,16 @@ import { ConsequenceEditor, NumberField, TimeRange } from '../editors.js';
 import { heartbeatWarningText } from '../helpers.js';
 import type { TabProps } from '../shared.js';
 
-export type CheckinMode = 'manual' | 'both' | 'auto';
+export type CheckinMode = 'manual' | 'both';
 
 /** One selector for tracking on/off and the check-in mode. */
 export function checkinMode(t: LockationConfig['tracking']): CheckinMode {
-  return t.enabled ? t.checkins : 'manual';
+  return t.enabled ? 'both' : 'manual';
 }
 
 export function setCheckinMode(d: LockationConfig, mode: CheckinMode) {
   d.tracking.enabled = mode !== 'manual';
-  d.tracking.checkins = mode === 'auto' ? 'auto' : 'both';
-  if (mode !== 'auto') delete d.antiCheat.liveVerificationEveryHours;
+  if (mode === 'manual') delete d.antiCheat.liveVerificationEveryHours;
 }
 
 export function TrackingTab({ config, edit, commands }: TabProps) {
@@ -26,13 +25,11 @@ export function TrackingTab({ config, edit, commands }: TabProps) {
         <select data-testid="checkin-mode" value={checkinMode(T)} onChange={(e) => edit((d) => setCheckinMode(d, (e.target as HTMLSelectElement).value as CheckinMode))}>
           <option value="manual">Manual check-ins only</option>
           <option value="both">Manual check-ins + background tracking (OwnTracks)</option>
-          <option value="auto">Background tracking only – no manual check-ins</option>
         </select>
         <span class="small muted">
           {{
             manual: 'The wearer taps "Check in" in Lockation. The position is only known at these moments.',
-            both: 'The free OwnTracks app (iPhone / Android) reports the position in the background; manual check-ins still work. Both count for required zones.',
-            auto: 'Only OwnTracks counts – the check-in button is hidden. The wearer must keep OwnTracks running.',
+            both: 'The free OwnTracks app (iPhone / Android) reports the position in the background; manual check-ins still work. Needed for forbidden zones and "stay inside" windows. Check-in deadlines are only met by tapping "Check in".',
           }[checkinMode(T)]}
         </span>
       </label>

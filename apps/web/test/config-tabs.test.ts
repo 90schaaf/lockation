@@ -396,3 +396,54 @@ describe('sealed rules in the demo (F29)', () => {
     expect(v.zones.some((z) => z.kinds.length > 0)).toBe(true);
   });
 });
+
+describe('required zones tab (2026-12-01)', () => {
+  it('shows the overview and one plain sentence per zone; the per-zone choice changes the deadlines', async () => {
+    const { el, b, tick, openTab, unmount } = await mount();
+    await openTab('Required');
+    // demo: the global rule (every 4 h, 08:00–22:00) – Home follows it and stays home at night
+    expect(el.querySelector('[data-testid="required-overview"]')?.textContent).toContain('1 check-in deadline: Home every 4h');
+    const summary = el.querySelector('[data-testid="required-zone"] summary')!.textContent!;
+    expect(summary).toContain('✋ Tap "Check in" here at least every 4h (08:00–22:00)');
+    expect(summary).toContain('📡 Stay inside 23:00–06:00 – checked automatically, no tapping');
+    // switch Home to "no manual check-ins"
+    (el.querySelector('[data-testid="required-zone"]') as HTMLDetailsElement).open = true;
+    (el.querySelector('[data-testid="required-manual-none"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="required-overview"]')?.textContent).toContain('No check-in deadline yet.');
+    expect(el.querySelector('[data-testid="required-warnings"]')?.textContent).toContain('Manual check-ins are on, but every zone is set to "no manual check-ins"');
+    (el.querySelector('[data-testid="required-manual-own"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="required-own"]')).not.toBeNull();
+    // ✋ off: the global settings and the per-zone manual settings are hidden; 📡 stays
+    (el.querySelector('[data-testid="required-manual-switch"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="required-manual"]')).toBeNull();
+    expect(el.querySelector('[data-testid="required-zone-manual"]')).toBeNull();
+    expect(el.querySelector('[data-testid="required-zone-stay"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="required-overview"]')?.textContent).toBe('Overview: 1 automatic rule: Home (stay inside).');
+    // 📡 off as well: nothing is required, the zone shows a hint
+    (el.querySelector('[data-testid="required-stay-switch"]') as HTMLInputElement).click();
+    await tick();
+    expect(el.querySelector('[data-testid="required-zone-stay"]')).toBeNull();
+    expect(el.querySelector('[data-testid="required-overview"]')?.textContent).toContain('Nothing is required yet');
+    expect(b).toBeDefined();
+    unmount();
+  });
+
+  it('adding a stay-inside window turns background tracking on (with a notice)', async () => {
+    const { el, tick, openTab, unmount } = await mount((c) => ({ ...c, tracking: { ...c.tracking, enabled: false }, zones: c.zones.filter((z) => !z.roles.includes('forbidden')).map((z) => ({ ...z, required: { ...z.required, stayWindows: [] } })), rules: { ...c.rules, required: { ...c.rules.required, stay: false }, forbidden: { ...c.rules.forbidden, enabled: false }, travel: { ...c.rules.travel, enabled: false } }, antiCheat: { ...c.antiCheat, liveVerificationEveryHours: undefined } }));
+    await openTab('Required');
+    (el.querySelector('[data-testid="required-stay-switch"]') as HTMLInputElement).click();
+    await tick();
+    const zone = el.querySelector('[data-testid="required-zone"]') as HTMLDetailsElement;
+    zone.open = true;
+    await tick();
+    const add = [...zone.querySelectorAll('button')].find((x) => x.textContent?.includes('Add stay-inside window')) as HTMLButtonElement;
+    expect(add).toBeDefined();
+    add.click();
+    await tick();
+    expect(el.querySelector('[data-testid="tracking-turned-on"]')).not.toBeNull();
+    unmount();
+  });
+});

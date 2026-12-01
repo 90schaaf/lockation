@@ -53,7 +53,11 @@ export function merge(a: unknown, b: unknown): unknown {
 
 /** Accepts the current shape or the compact fixture shape of older tests (see fixtures.ts). */
 export function cfg(input: Record<string, unknown> | LockationConfigInput): LockationConfig {
-  const res = parseConfig(merge(TEST_BASELINE, fromCompactFixture({ timezone: 'Europe/Zurich', ...(input as Record<string, unknown>) })));
+  const merged = merge(TEST_BASELINE, fromCompactFixture({ timezone: 'Europe/Zurich', ...(input as Record<string, unknown>) })) as Record<string, any>;
+  // Since 2026-12-01 forbidden zones need background tracking – tests that don't say otherwise get it.
+  const explicitTracking = (input as Record<string, any>).tracking?.enabled !== undefined;
+  if (!explicitTracking && merged.rules?.forbidden?.enabled && (merged.zones ?? []).some((z: any) => z.roles?.includes('forbidden'))) merged.tracking = { ...merged.tracking, enabled: true };
+  const res = parseConfig(merged);
   if (!res.ok) throw new Error(JSON.stringify(res.issues));
   return res.config;
 }

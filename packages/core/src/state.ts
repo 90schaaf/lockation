@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { KeptToyEffectSchema, MAX_TOYS, RunningToyEffectSchema, ToySchema } from './toys.js';
 import type { Consequence } from './consequences.js';
 import { type LockationConfig, zonesWithRole } from './config.js';
-import { adjustForQuietHours, isInQuietHours, MINUTE } from './time.js';
+import { addActiveMinutes, adjustForQuietHours, isInQuietHours, MINUTE, type WindowLike } from './time.js';
 
 const iso = z.string();
 
@@ -19,7 +19,7 @@ const TravelModeStateSchema = z
   })
   .default({});
 
-/** One required check-in deadline ("slot"): `*` = anywhere, else a zone id. */
+/** One manual check-in deadline ("slot"): `*` = the global rule, else the zone id of an own rule. */
 const SlotSchema = z.object({
   lastValidAt: iso.optional(),
   nextDeadline: iso.optional(),
@@ -56,6 +56,8 @@ export const LockationStateSchema = z.object({
       slots: z.record(SlotSchema).default({}),
       /** Last time the "must stay inside" window rule was applied (cooldown). */
       windowLastTriggered: iso.optional(),
+      /** Stay windows: the window start the wearer was last reminded of, per zone. */
+      windowReminders: z.record(iso).default({}),
     })
     .default({}),
   forbidden: z.object({ visits: z.record(VisitSchema).default({}) }).default({}),
@@ -260,44 +262,81 @@ export type LockationState = z.infer<typeof LockationStateSchema>;
 
 export interface RequiredSlot {
   key: string;
-  /** Display name ("anywhere", a zone name, or "Home or Work"). */
+  /** Display name (a zone name, or "Home or Work" for the global rule). */
   name: string;
-  /** Zones that satisfy the slot; `null` = anywhere. */
-  zoneIds: string[] | null;
+  /** Zones where a manual check-in meets this deadline. */
+  zoneIds: string[];
   intervalMinutes: number;
   graceMinutes: number;
+  warnBeforeMinutes?: number;
+  /** Active hours: the deadline clock only runs inside (empty = around the clock). */
+  hours: WindowLike[];
+  /** While overdue, the wearer cannot unlock. */
+  blockUnlock: boolean;
   onMissed: Consequence[];
   onSuccess: Consequence[];
 }
 
-export const ANYWHERE_SLOT = '*';
+/** The slot key of the global manual check-in rule (never a zone id). */
+export const GLOBAL_SLOT = '*';
 
+/** Zones that follow the global manual check-in rule. */
+export function globalCheckinZones(config: LockationConfig) {
+  const r = config.rules.required;
+  return r.enabled && r.manual ? zonesWithRole(config, 'required').filter((z) => z.required.manual === 'global') : [];
+}
+
+/** "Home", "Home or Work", "Home, Work or Gym". */
+export function orNames(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+/**
+ * ✋ Manual check-in deadlines: one for the global rule (met by a tap in any zone that follows it) and one per zone with
+ * an own rule. Only manual check-ins count – background locations never do.
+ */
 export function requiredSlots(config: LockationConfig): RequiredSlot[] {
   const r = config.rules.required;
-  if (!r.enabled) return [];
+  if (!r.enabled || !r.manual) return []; // ✋ off: no deadlines at all
   const out: RequiredSlot[] = [];
-  if (r.anywhere) {
-    out.push({ key: ANYWHERE_SLOT, name: 'anywhere', zoneIds: null, intervalMinutes: r.intervalMinutes, graceMinutes: r.graceMinutes, onMissed: r.onMissed, onSuccess: r.onSuccess });
+  const shared = globalCheckinZones(config);
+  if (shared.length) {
+    out.push({
+      key: GLOBAL_SLOT,
+      name: orNames(shared.map((z) => z.name)),
+      zoneIds: shared.map((z) => z.id),
+      intervalMinutes: r.intervalMinutes,
+      graceMinutes: r.graceMinutes,
+      ...(r.warnBeforeMinutes !== undefined ? { warnBeforeMinutes: r.warnBeforeMinutes } : {}),
+      hours: r.hours,
+      blockUnlock: r.blockUnlock,
+      onMissed: r.onMissed,
+      onSuccess: r.onSuccess,
+    });
   }
-  const zones = zonesWithRole(config, 'required').filter((z) => z.required.intervalCheckins);
-  for (const z of zones) {
+  for (const z of zonesWithRole(config, 'required').filter((x) => x.required.manual === 'own')) {
+    const q = z.required;
+    const warn = q.warnBeforeMinutes ?? r.warnBeforeMinutes;
     out.push({
       key: z.id,
       name: z.name,
       zoneIds: [z.id],
-      intervalMinutes: z.required.intervalMinutes ?? r.intervalMinutes,
-      graceMinutes: z.required.graceMinutes ?? r.graceMinutes,
-      onMissed: [...r.onMissed, ...z.required.onMissed],
-      onSuccess: [...r.onSuccess, ...z.required.onSuccess],
+      intervalMinutes: q.intervalMinutes ?? r.intervalMinutes,
+      graceMinutes: q.graceMinutes ?? r.graceMinutes,
+      ...(warn !== undefined ? { warnBeforeMinutes: warn } : {}),
+      hours: q.hours ?? r.hours,
+      blockUnlock: q.blockUnlock ?? r.blockUnlock,
+      onMissed: q.onMissed,
+      onSuccess: q.onSuccess,
     });
   }
   return out;
 }
 
-export function computeDeadline(config: LockationConfig, from: Date, slot?: Pick<RequiredSlot, 'intervalMinutes'>): Date {
+/** The next deadline: `interval` of active time after `from` (the clock pauses outside the rule's active hours). */
+export function computeDeadline(config: LockationConfig, from: Date, slot?: Pick<RequiredSlot, 'intervalMinutes' | 'hours'>): Date {
   const r = config.rules.required;
-  const interval = slot?.intervalMinutes ?? r.intervalMinutes;
-  return adjustForQuietHours(new Date(from.getTime() + interval * MINUTE), r.quietHours, config.timezone);
+  return addActiveMinutes(from, slot?.intervalMinutes ?? r.intervalMinutes, slot?.hours ?? r.hours, config.timezone);
 }
 
 /** Add missing slots (deadline from `from`) and drop slots that are no longer configured. Mutates `state`. */

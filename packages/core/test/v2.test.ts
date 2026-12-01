@@ -29,6 +29,10 @@ import {
   type LockationState,
   type Notice,
   type TrackedInput,
+  computeMetadata,
+  configWarnings,
+  requiredOverview,
+  requiredZoneSummary,
 } from '../src/index.js';
 import { BAR, GYM, HOME, T0, cfg, fixAt, minutes, north, types } from './helpers.js';
 
@@ -72,7 +76,9 @@ describe('v2 validation', () => {
   it('forbidden excludes other roles; stay windows need tracking; warnings before penalties', () => {
     expect(parseConfig({ ...base, zones: [zone('a', 'A', HOME, { roles: ['forbidden', 'reward'] })] }).ok).toBe(false);
     expect(parseConfig({ ...base, zones: [zone('a', 'A', HOME, { roles: ['required', 'reward'] })] }).ok).toBe(true);
-    expect(parseConfig({ ...base, zones: [zone('a', 'A', HOME, { roles: ['required'], required: { stayWindows: [{ start: '22:00', end: '06:00' }] } })] }).ok).toBe(false);
+    const withWindow = { ...base, zones: [zone('a', 'A', HOME, { roles: ['required'], required: { stayWindows: [{ start: '22:00', end: '06:00' }] } })] };
+    expect(parseConfig({ ...withWindow, rules: { required: { enabled: true, stay: true } } }).ok).toBe(false);
+    expect(parseConfig({ ...withWindow, rules: { required: { enabled: true, manual: true, stay: false } } }).ok).toBe(true); // 📡 off: windows ignored
     expect(parseConfig({ ...base, rules: { forbidden: { firstWarningAfterMinutes: 10, firstPenaltyAfterMinutes: 10 } } }).ok).toBe(false);
     expect(parseConfig({ ...base, rules: { forbidden: { repeatWarningAfterMinutes: 5, repeatEveryMinutes: 5 } } }).ok).toBe(false);
     expect(parseConfig({ ...base, rules: { forbidden: { enabled: true } } }).ok).toBe(false); // no forbidden zone
@@ -80,11 +86,11 @@ describe('v2 validation', () => {
     expect(parseConfig({ ...base, antiCheat: { liveVerificationEveryHours: 4 } }).ok).toBe(false);
   });
 
-  it('defaults (2026-11-30): required every 80 min, grace 5, forbidden 2/5/5/1, reward cooldown 3 h, hunt …', () => {
+  it('defaults: required (2026-12-01) global rule off, every 4 h, grace 5, never blocks; forbidden 2/5/5/1, reward cooldown 3 h, hunt …', () => {
     const r = parseConfig({ version: 2 });
     if (!r.ok) throw new Error('defaults');
     const c = r.config;
-    expect(c.rules.required).toMatchObject({ intervalMinutes: 80, graceMinutes: 5, windowCooldownMinutes: 10 });
+    expect(c.rules.required).toMatchObject({ manual: false, intervalMinutes: 240, graceMinutes: 5, hours: [], blockUnlock: false, windowCooldownMinutes: 10 });
     expect(c.rules.forbidden).toMatchObject({ firstWarningAfterMinutes: 2, firstPenaltyAfterMinutes: 5, repeatEveryMinutes: 5, repeatWarningAfterMinutes: 1 });
     expect(c.rules.reward.cooldownMinutes).toBe(180);
     expect(c.rules.hunt).toMatchObject({ reveal: 'all', order: 'sequence', wearerCanAbort: true, wrongCooldownMinutes: 5 });
@@ -109,39 +115,65 @@ describe('time windows', () => {
   });
 });
 
-describe('required zones: each zone separately', () => {
-  const config = () =>
-    cfg({
-      version: 2,
-      zones: [
-        zone('home', 'Home', HOME, { roles: ['required'], required: { intervalMinutes: 240, onMissed: [{ type: 'freeze' }] } }),
-        zone('work', 'Work', WORK, { roles: ['required'], required: { intervalMinutes: 480 } }),
-      ],
-      rules: { required: { enabled: true, onMissed: [{ type: 'add_time', seconds: 3600 }], onOutside: [{ type: 'add_time', seconds: 60 }] } },
-    });
+describe('required zones: manual check-ins (2026-12-01)', () => {
+  const R = (required: Record<string, unknown>, zs: unknown[], extra: Record<string, unknown> = {}) => cfg({ version: 2, zones: zs, rules: { required: { enabled: true, ...required } }, ...extra });
+  const home = (req: Record<string, unknown> = {}) => zone('home', 'Home', HOME, { roles: ['required'], required: req });
+  const work = (req: Record<string, unknown> = {}) => zone('work', 'Work', WORK, { roles: ['required'], required: req });
 
-  it('a check-in at Home does not reset Work; misses are per zone with extra punishment', () => {
-    const r = new Run(config());
-    expect(Object.keys(r.state.required.slots).sort()).toEqual(['home', 'work']);
+  it('global rule: ONE deadline – a tap at Home OR Work resets it; outside both → onOutside', () => {
+    const c = R({ manual: true, intervalMinutes: 240, onMissed: [{ type: 'add_time', seconds: 3600 }], onOutside: [{ type: 'add_time', seconds: 60 }] }, [home(), work()]);
+    const r = new Run(c);
+    expect(Object.keys(r.state.required.slots)).toEqual(['*']);
+    r.checkin(WORK, minutes(T0, 100));
+    expect(r.state.required.slots['*']!.nextDeadline).toBe(minutes(T0, 340).toISOString());
     r.checkin(HOME, minutes(T0, 200));
-    expect(r.state.required.slots.home!.nextDeadline).toBe(minutes(T0, 440).toISOString());
-    expect(r.state.required.slots.work!.nextDeadline).toBe(minutes(T0, 480).toISOString());
-    expect(types(r.tick(minutes(T0, 446)))).toEqual(['add_time', 'freeze']); // home 440 + grace 5: rule list + zone extra
-    const miss = r.tick(minutes(T0, 486)); // work 480 + grace 5: rule list only
+    expect(r.state.required.slots['*']!.nextDeadline).toBe(minutes(T0, 440).toISOString());
+    expect(types(r.checkin(BAR, minutes(T0, 300)))).toEqual(['add_time']); // onOutside
+    expect(r.state.required.slots['*']!.nextDeadline).toBe(minutes(T0, 440).toISOString());
+    const miss = r.tick(minutes(T0, 446));
     expect(types(miss)).toEqual(['add_time']);
+    expect(miss.events.join(' ')).toContain('Check-in at "Home or Work" missed');
     expect(kh(miss.notices).map((n) => n.kind)).toContain('requiredMissed');
-    const r2 = new Run(config());
-    expect(types(r2.tick(minutes(T0, 246)))).toEqual(['add_time', 'freeze']); // home: rule list + zone extra
   });
 
-  it('a check-in outside all required zones applies onOutside once', () => {
-    const r = new Run(config());
-    expect(types(r.checkin(BAR, minutes(T0, 10)))).toEqual(['add_time']);
+  it('own rule: its own deadline and consequences; "none" has no check-ins; ✋ off = no deadlines at all', () => {
+    const zs = [home({ manual: 'own', intervalMinutes: 480, onMissed: [{ type: 'freeze' }] }), work({ manual: 'none' }), zone('gym', 'Gym', GYM, { roles: ['required'] })];
+    const c = R({ manual: true, stay: false, intervalMinutes: 240, onMissed: [{ type: 'add_time', seconds: 3600 }] }, zs);
+    const r = new Run(c);
+    expect(Object.keys(r.state.required.slots).sort()).toEqual(['*', 'home']); // Gym follows the global rule, Work has none
+    expect(types(r.tick(minutes(T0, 486))).sort()).toEqual(['add_time', 'add_time', 'freeze']); // global missed at 240 + 480, Home at 480 – each with its own consequences
+    const off = R({ manual: false, stay: false }, zs);
+    expect(Object.keys(new Run(off).state.required.slots)).toEqual([]); // also no own rule while ✋ is off
   });
 
-  it('warns before a deadline and never at/after it', () => {
-    const c = config();
-    c.rules.required.warnBeforeMinutes = 15;
+  it('only manual check-ins count – background locations never meet a deadline', () => {
+    const c = R({ manual: true, intervalMinutes: 60 }, [home()], { tracking });
+    const r = new Run(c);
+    const before = r.state.required.slots['*']!.nextDeadline;
+    r.at(HOME, minutes(T0, 30)); // OwnTracks location at home
+    expect(r.state.required.slots['*']!.nextDeadline).toBe(before);
+    r.checkin(HOME, minutes(T0, 40));
+    expect(r.state.required.slots['*']!.nextDeadline).toBe(minutes(T0, 100).toISOString());
+  });
+
+  it('active hours: the deadline clock pauses outside (every 2 h, 08:00–22:00)', () => {
+    const c = R({ manual: true, intervalMinutes: 120, hours: [{ start: '08:00', end: '22:00' }] }, [home()]);
+    const r = new Run(c);
+    r.checkin(HOME, new Date('2026-06-01T19:00:00Z')); // 21:00 Zurich: 1 h left today, 1 h from 08:00
+    expect(r.state.required.slots['*']!.nextDeadline).toBe('2026-06-02T07:00:00.000Z'); // 09:00 Zurich
+    expect(types(r.tick(new Date('2026-06-01T23:00:00Z')))).toEqual([]); // nothing at night
+  });
+
+  it('an overdue check-in blocks unlocking only when the rule says so (zone may override)', () => {
+    const c = R({ manual: true, intervalMinutes: 60, graceMinutes: 30 }, [home(), work({ manual: 'own', blockUnlock: true, intervalMinutes: 60, graceMinutes: 30 })]);
+    const s = initialState(c, T0);
+    const md = computeMetadata(c, s, minutes(T0, 70));
+    expect(md.homeActions[0]!.badge).toBe('!');
+    expect(md.reasonsPreventingUnlocking).toEqual(['A required check-in is overdue (Work).']);
+  });
+
+  it('warns before a deadline (per rule) and never at/after it', () => {
+    const c = R({ manual: true, intervalMinutes: 240, warnBeforeMinutes: 15 }, [home()]);
     const r = new Run(c);
     expect(wearer(r.tick(minutes(T0, 220)).notices)).toHaveLength(0);
     const w = r.tick(minutes(T0, 226));
@@ -149,6 +181,20 @@ describe('required zones: each zone separately', () => {
     expect(wearer(r.tick(minutes(T0, 230)).notices)).toHaveLength(0); // once
     const late = new Run(c);
     expect(wearer(late.tick(minutes(T0, 241)).notices)).toHaveLength(0); // past the deadline → skipped
+  });
+
+  it('validation: at least 15 min; summaries and the settings check', () => {
+    const p = (required: Record<string, unknown>, zs: unknown[]) => parseConfig({ version: 2, timezone: 'Europe/Zurich', zones: zs, rules: { required: { enabled: true, ...required } } });
+    expect(p({ manual: true, intervalMinutes: 15 }, [home()]).ok).toBe(true);
+    expect(p({ manual: true, intervalMinutes: 10 }, [home()]).ok).toBe(false);
+    expect(p({}, [home({ manual: 'own', intervalMinutes: 10 })]).ok).toBe(false);
+    const c = R({ manual: true, intervalMinutes: 30 }, [home(), work(), zone('css', 'CSS', GYM, { roles: ['required'], required: { manual: 'none', stayWindows: [{ start: '08:00', end: '16:00', days: ['tue'] }] } })], { tracking });
+    expect(requiredZoneSummary(c, c.zones[0]!)).toEqual(['✋ Tap "Check in" here or at Work at least every 30min, around the clock.']);
+    expect(requiredZoneSummary(c, c.zones[2]!)).toEqual(['✋ No manual check-ins here.', '📡 Stay inside 08:00–16:00 (Tue) – checked automatically, no tapping.']);
+    expect(requiredOverview(c)).toBe('1 check-in deadline: Home or Work every 30min. 1 automatic rule: CSS (stay inside).');
+    const w = configWarnings(c).map((x) => x.message).join(' | ');
+    expect(w).toContain('Home or Work needs a check-in every 30min, day and night');
+    expect(w).toContain('Being outside "CSS" during its stay-inside window has no consequence');
   });
 });
 
@@ -225,12 +271,10 @@ describe('forbidden zones: escalation timeline', () => {
     expect(all).toEqual([['add_time'], ['add_time', 'pillory'], ['add_time', 'freeze'], ['add_time', 'pillory']]);
   });
 
-  it('without tracking a check-in inside is penalised immediately, repeated at most every 5 min', () => {
-    const c = cfg({ version: 2, zones: [zone('bar', 'Bar', BAR, { roles: ['forbidden'] })], rules: { forbidden: { enabled: true, onEnter: [{ type: 'add_time', seconds: 60 }] } } });
-    const r = new Run(c);
-    expect(types(r.checkin(BAR, minutes(T0, 0)))).toEqual(['add_time']);
-    expect(types(r.checkin(BAR, minutes(T0, 3)))).toEqual([]);
-    expect(types(r.checkin(BAR, minutes(T0, 6)))).toEqual(['add_time']);
+  it('forbidden zones need background tracking (2026-12-01)', () => {
+    const base = { version: 2, zones: [zone('bar', 'Bar', BAR, { roles: ['forbidden'] })], rules: { forbidden: { enabled: true } } };
+    expect(parseConfig({ ...base, tracking: { enabled: false } }).ok).toBe(false);
+    expect(parseConfig({ ...base, tracking: { enabled: true } }).ok).toBe(true);
   });
 
   it('forbidden only during windows; a stay that started before counts from window start', () => {
@@ -359,7 +403,7 @@ describe('"when" on missed lists', () => {
     const c = cfg({
       version: 2,
       zones: [zone('home', 'Home', HOME, { roles: ['required'] })],
-      rules: { required: { enabled: true, intervalMinutes: 60, graceMinutes: 0, onMissed: [{ type: 'add_time', seconds: 60 }, { type: 'freeze', when: { nth: 2 } }, { type: 'pillory', durationMinutes: 30, reason: 'x', when: { everyNth: 3 } }] } },
+      rules: { required: { enabled: true, manual: true, intervalMinutes: 60, graceMinutes: 0, onMissed: [{ type: 'add_time', seconds: 60 }, { type: 'freeze', when: { nth: 2 } }, { type: 'pillory', durationMinutes: 30, reason: 'x', when: { everyNth: 3 } }] } },
     });
     const r = new Run(c);
     const t = [61, 121, 181].map((m) => types(r.tick(minutes(T0, m))));
@@ -466,22 +510,11 @@ describe('hunt control', () => {
   });
 });
 
-describe('required interval minimum and OwnTracks report interval', () => {
-  const req = (tr: Record<string, unknown>, interval: number) =>
-    parseConfig({ version: 2, timezone: 'Europe/Zurich', zones: [zone('home', 'Home', HOME, { roles: ['required'] })], tracking: tr, rules: { required: { enabled: true, intervalMinutes: interval } } });
-  it('3 min with background check-ins, 5 min with manual check-ins only', () => {
-    expect(req({ enabled: true }, 3).ok).toBe(true);
-    expect(req({ enabled: true }, 2).ok).toBe(false);
-    expect(req({ enabled: false }, 4).ok).toBe(false);
-    expect(req({ enabled: false }, 5).ok).toBe(true);
-  });
-  it('OwnTracks reports every half interval (120–300 s) and switches to move mode', () => {
-    const c = cfg({ version: 2, zones: [zone('home', 'Home', HOME, { roles: ['required'] })], tracking: { enabled: true, heartbeatMinutes: 180 }, rules: { required: { enabled: true, intervalMinutes: 3 } } });
-    expect(owntracksLocatorInterval(c)).toBe(120); // 3-min interval → report every 2 min
-    expect(owntracksMonitoring(c)).toBe(2);
-    const slow = cfg({ version: 2, zones: [zone('home', 'Home', HOME, { roles: ['required'] })], tracking: { enabled: true, heartbeatMinutes: 180 }, rules: { required: { enabled: true, intervalMinutes: 240 } } });
-    expect(owntracksLocatorInterval(slow)).toBe(300);
-    expect(owntracksMonitoring(slow)).toBe(1);
+describe('OwnTracks report interval', () => {
+  it('no longer depends on check-in intervals (only manual check-ins count): every 5 min; move mode from other rules', () => {
+    const c = cfg({ version: 2, zones: [zone('home', 'Home', HOME, { roles: ['required'] })], tracking: { enabled: true, heartbeatMinutes: 180 }, rules: { required: { enabled: true, manual: true, intervalMinutes: 15 } } });
+    expect(owntracksLocatorInterval(c)).toBe(300);
+    expect(owntracksMonitoring(c)).toBe(1);
   });
 });
 

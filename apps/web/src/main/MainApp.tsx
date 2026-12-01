@@ -299,7 +299,7 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
             <div class="countdown" style={{ color: req.overdue ? 'var(--bad)' : undefined }}>{deadlineMs !== undefined ? formatCountdown(deadlineMs) : '–'}</div>
             {slots.length <= 1 ? (
               <div class="small muted">
-                {slots[0] && slots[0].key !== '*' ? `In ${slots[0].name} · ` : ''}Due {fmtTime(req.nextDeadline, view.timezone)} · grace {req.graceMinutes} min · missed so far: {req.missedCount}
+                {slots[0] ? `Tap "Check in" at ${slots[0].name} · ` : ''}Due {fmtTime(req.nextDeadline, view.timezone)} · grace {req.graceMinutes} min · missed so far: {req.missedCount}
               </div>
             ) : (
               <ul class="plain slots">
@@ -308,9 +308,10 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
                   return (
                     <li key={s.key} data-testid="required-slot">
                       <div class="row">
-                        <strong class="grow">{s.key === '*' ? 'Anywhere' : s.name}</strong>
+                        <strong class="grow">{s.name}</strong>
                         <span class="mono" style={{ color: s.overdue ? 'var(--bad)' : undefined }}>{ms !== undefined ? formatCountdown(ms) : '–'}</span>
                         {s.overdue && <span class="badge bad">overdue</span>}
+                        {s.overdue && s.blocksUnlock && <span class="badge bad">blocks unlocking</span>}
                       </div>
                       <div class="small muted">
                         Due {fmtTime(s.nextDeadline, view.timezone)} · grace {s.graceMinutes} min · missed {s.missedCount}×
@@ -416,16 +417,9 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
 
         {isWearer && (
           <div class="stack">
-            {view.liveOnly ? (
-              <div class="notice" data-testid="live-only">
-                📡 <strong>Live tracking only.</strong> Manual check-ins are disabled for this lock – your location comes from OwnTracks in the background.
-                {view.tracking && !view.tracking.paired && ' Set up background tracking above, otherwise every missing signal is penalised.'}
-              </div>
-            ) : (
-              <button class="primary big" disabled={busy} onClick={() => checkin('general')}>
-                {busy ? 'Getting your position…' : simulated ? '📍 Check in (simulated position)' : '📍 Check in now'}
-              </button>
-            )}
+            <button class="primary big" disabled={busy} onClick={() => checkin('general')}>
+              {busy ? 'Getting your position…' : simulated ? '📍 Check in (simulated position)' : '📍 Check in now'}
+            </button>
             {mock && view.tracking && simulated && !clickSends && (
               <button
                 disabled={busy}
@@ -438,14 +432,14 @@ export function MainApp({ backend, mock }: { backend: Backend; mock?: MockBacken
                 📡 Demo: send as background update
               </button>
             )}
-            {huntActive && view.hunt?.guessesAllowed && !view.liveOnly && (
+            {huntActive && view.hunt?.guessesAllowed && (
               <button disabled={busy} onClick={() => checkin('hunt')} title="A wrong guess may cost time">
                 🧭 Submit hunt guess here
               </button>
             )}
             <p class="small muted" style={{ margin: 0 }}>
-              {view.liveOnly ? 'Hunt checkpoints are found automatically when you walk into them.' : `Your accuracy must be ±${view.maxAccuracyM} m or better. Outdoors works best.`}
-              {huntActive && !view.liveOnly && !view.hunt?.guessesAllowed && ' Check in at a checkpoint to find it.'}
+              {`Your accuracy must be ±${view.maxAccuracyM} m or better. Outdoors works best.`}
+              {huntActive && !view.hunt?.guessesAllowed && ' Check in at a checkpoint to find it.'}
               {backend.demo && (view.tracking && clickSends ? ' Demo: click the map to send a fake background location there (like OwnTracks; speed check off).' : ' Demo: click the map to set a fake position for the next check-in.')}
             </p>
           </div>

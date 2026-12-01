@@ -6,9 +6,9 @@ In Chaster open your running lock. You will find **GPS check-in** in the lock's 
 (it shows the next deadline and a **!** badge when overdue), or open the extension from the
 extensions section of the lock.
 
-::: tip Live tracking only
-If the keyholder enabled *live tracking only*, there is no check-in button – your location comes from OwnTracks.
-See [Background tracking](./background-tracking#live-tracking-only).
+::: tip Check-ins and background tracking
+Required check-ins are always done by tapping **Check in** – also when OwnTracks runs in the background. See
+[Rules explained](./rules#required-zones).
 :::
 
 ## The check-in page

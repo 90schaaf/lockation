@@ -7,7 +7,7 @@ Errors: `{ "error": { "code", "message", "details"? } }`.
 |---|---|---|
 | `GET /health` | – | `{ ok, version }` |
 | `/api/session` | `{ mainToken }` | `SessionView` |
-| `/api/checkin` | `{ mainToken, fix: {lat,lng,accuracy,timestamp}, purpose: "general"\|"hunt" }` | `{ record, view }`; 403 `manual_disabled` when the lock uses live tracking only |
+| `/api/checkin` | `{ mainToken, fix: {lat,lng,accuracy,timestamp}, purpose: "general"\|"hunt" }` | `{ record, view }` |
 | `/api/privacy` | `{ mainToken, coordinates: "zone_only" }` | `SessionView` |
 | `/api/config/get` | `{ configToken }` | `{ config, role, sessionId }` |
 | `/api/config/save` | `{ configToken, config, scenarios? }` | `{ ok, config }`, 400 with zod issues, 403 on privacy upgrade during a session |

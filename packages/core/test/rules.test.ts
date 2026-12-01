@@ -84,12 +84,15 @@ describe('F3 forbidden zones', () => {
     zones: [zones.home, zones.bar],
     rules: { forbidden: { enabled: true, zoneIds: ['bar'], cooldownMinutes: 60, onEnter: [addHour, { type: 'pillory', durationMinutes: 30, reason: 'Went to the bar' }] } },
   });
-  it('AC1-3 penalises inside, respects cooldown, ignores outside', () => {
+  it('AC1-3 penalises inside (after the entry confirmation), repeats every hour, ignores outside', () => {
+    // Since 2026-12-01 forbidden zones always run with background tracking: entering starts the escalation timeline.
     const sim = new Sim(config);
-    expect(types(sim.checkin(HOME, minutes(T0, 1)))).toEqual([]);
-    expect(types(sim.checkin(BAR, minutes(T0, 10)))).toEqual(['add_time', 'pillory']);
-    expect(types(sim.checkin(BAR, minutes(T0, 40)))).toEqual([]);
-    expect(types(sim.checkin(BAR, minutes(T0, 75)))).toEqual(['add_time', 'pillory']);
+    expect(types(sim.track(HOME, minutes(T0, 1)))).toEqual([]);
+    expect(types(sim.track(BAR, minutes(T0, 10)))).toEqual([]);
+    expect(types(sim.tick(minutes(T0, 13)))).toEqual(['add_time', 'pillory']);
+    expect(types(sim.track(BAR, minutes(T0, 40)))).toEqual([]);
+    sim.track(BAR, minutes(T0, 70)); // still inside
+    expect(types(sim.tick(minutes(T0, 73)))).toEqual(['add_time', 'pillory']);
   });
 });
 
