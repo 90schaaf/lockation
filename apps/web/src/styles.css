@@ -88,7 +88,7 @@ label.check input { width: 1.1em; }
 /* size handle on the edge of the selected zone (big enough for a finger) */
 .map-resize span { display: block; width: 16px; height: 16px; margin: 5px; transform: rotate(45deg); background: #fff; border: 3px solid; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
 .map-resize { cursor: ew-resize; }
-.map-trash span { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2px solid var(--bad, #e74c3c); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); font-size: 14px; line-height: 1; }
+.map-trash span { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: #e74c3c; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); box-sizing: border-box; }
 .map-trash { cursor: pointer; }
 
 .result.accepted { border-left: 4px solid var(--ok); }

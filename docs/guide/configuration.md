@@ -131,7 +131,7 @@ materially, you are asked again.
   `2 km`). When you leave the box it is shown in the right unit again (`1500 m` → `1.5 km`, `0.4 km` → `400 m`).
 - **On the map:** every zone (or checkpoint) has a ● in the middle – drag it to move. Tap a zone or its ● to select it:
   it gets a ◇ on its edge – drag it to change the size (mouse or finger, the radius is shown while dragging; on a circle
-  that is small on screen the ◇ sits a bit outside it) – and a 🗑 on the other side: one tap deletes it (no question).
+  that is small on screen the ◇ sits a bit outside it) – and a 🗑 right next to its ●: one tap deletes it (no question).
 - **Durations** are typed like a timer: the placeholder `d hh:mm` shows the format; above 24 h it reads `1d 02:30`.
 - **How many / how far per time** always reads the same: *at least / at most [N] per [hour · day · week · lock]* – by
   the calendar in the lock's time zone.

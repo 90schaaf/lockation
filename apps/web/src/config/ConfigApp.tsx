@@ -430,7 +430,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
               : accepted
                 ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; tap a ${isHunt ? 'checkpoint' : 'zone'} (or its ●) to select it. `
                 : ''}
-            Drag ● to move; the selected one gets a ◇ on its edge – drag it to change the size – and a 🗑 to delete it.{' '}
+            Drag ● to move; the selected one gets a ◇ on its edge – drag it to change the size – and a 🗑 next to its ● to delete it.{' '}
             {placePick ? 'Arrival radius 20 – 300 m.' : `Radius ${MIN_RADIUS_M} m – ${MAX_RADIUS_M / 1000} km.`}
           </p>
         </>

@@ -813,7 +813,7 @@ average every …", scenario draws) and the hunt's random route size stay as the
   unit switch).
 - **Every zone / checkpoint has ● (move); the selected one also ◇ (size)**; the ◇ keeps ≥ 28 px from the ● on small
   circles (the radius then changes by the dragged distance). Tapping a zone or its ● selects it.
-- **🗑 on the selected zone / checkpoint / dare place** (west edge, ◇ on the east edge) – one tap deletes it, no
+- **🗑 on the selected zone / checkpoint / dare place** (white on red, right next to the ●; ◇ on the east edge) – one tap deletes it, no
   confirmation; a rule left without zones switches off.
 - **Duration placeholder** `d hh:mm` (hours fields `d hh`).
 - **Log only** starts empty with a placeholder (the message is required).
