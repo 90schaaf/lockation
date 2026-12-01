@@ -134,6 +134,7 @@ export function demoConfig(center = { lat: 47.3769, lng: 8.5417 }): LockationCon
         enabled: true,
         // ✋ check in at home every 4 h during the day; 📡 stay home at night (the zone's window)
         manual: true,
+        stay: true,
         intervalMinutes: 240,
         hours: [{ start: '08:00', end: '22:00' }],
         graceMinutes: 15,
@@ -211,7 +212,7 @@ export function demoScenarios(center = { lat: 47.3769, lng: 8.5417 }): Scenario[
       onStart: [{ type: 'freeze', durationMinutes: 120 }],
       config: {
         zones: [{ id: 'home', name: 'Home', ...off(0, 0), radiusM: 150, roles: ['required'], required: { stayWindows: [{ start: '00:00', end: '23:59' }] } }],
-        rules: { required: { enabled: true, intervalMinutes: 60, onMissed: [{ type: 'add_time', seconds: 1800 }], onOutsideDuringWindow: [{ type: 'add_time', seconds: 3600 }] } },
+        rules: { required: { enabled: true, stay: true, intervalMinutes: 60, onMissed: [{ type: 'add_time', seconds: 1800 }], onOutsideDuringWindow: [{ type: 'add_time', seconds: 3600 }] } },
         tracking: { enabled: true, heartbeatMinutes: 60, onHeartbeatMissed: [{ type: 'add_time', seconds: 1800 }] },
       },
     },

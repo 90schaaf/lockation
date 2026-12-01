@@ -9,8 +9,10 @@ minute for time-based things (deadlines, warnings, forbidden-zone penalties whil
 
 ## Required zones
 
-A required zone can have two kinds of rules – the settings page shows for every zone, in one sentence, what is required
-there, and an overview at the top ("2 check-in deadlines: Home or Work every 4 h · Gym every 24 h. 1 automatic rule:
+A required zone can have two kinds of rules, each with its **own switch** on the ⏱ Required tab: ✋ manual check-ins
+and 📡 stay inside. While a switch is off, its settings – the global ones and those of each zone – are hidden and don't
+apply (they are kept). The settings page shows for every zone, in one sentence, what is required there, and an overview at
+the top ("2 check-in deadlines: Home or Work every 4 h · Gym every 24 h. 1 automatic rule:
 CSS (stay inside).").
 
 ### ✋ Manual check-ins – the wearer taps "Check in"
@@ -18,7 +20,7 @@ CSS (stay inside).").
 *"Tap 'Check in' inside the zone at least every 4 hours."* Only taps count – background locations **never** meet a
 check-in deadline. Works with and without background tracking.
 
-- **The global rule** (⏱ Required tab, off by default): one interval, one **shared deadline** for all zones that follow
+- **The global rule** (when ✋ is on): one interval, one **shared deadline** for all zones that follow
   it. A check-in in **any** of them resets it – Home and Work following the global rule means *"check in at Home **or**
   Work every 4 h"*.
 - **Per zone** you choose: **follow the global rule** (default), **own rule** (its own deadline, interval, times and
@@ -42,7 +44,8 @@ belongs to the day it starts). Background tracking checks them on **every locati
 location **outside** all required zones whose window is active applies *when outside during a window* (at most once per
 *at most once every*). Being in *any* of those zones is enough – e.g. "Home or Partner's place 22:00–06:00".
 
-- Needs [background tracking](./background-tracking): adding the first window switches it on.
+- Switched on with 📡 (off by default). Needs [background tracking](./background-tracking): adding the first window
+  switches it on.
 - **Time to arrive** (optional, globally or per zone): the check only starts N minutes after the window starts.
 - **Reminder** (optional, globally or per zone): a push N minutes before a window starts – not when the wearer is already
   inside.

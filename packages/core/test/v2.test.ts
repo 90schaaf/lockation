@@ -76,7 +76,9 @@ describe('v2 validation', () => {
   it('forbidden excludes other roles; stay windows need tracking; warnings before penalties', () => {
     expect(parseConfig({ ...base, zones: [zone('a', 'A', HOME, { roles: ['forbidden', 'reward'] })] }).ok).toBe(false);
     expect(parseConfig({ ...base, zones: [zone('a', 'A', HOME, { roles: ['required', 'reward'] })] }).ok).toBe(true);
-    expect(parseConfig({ ...base, zones: [zone('a', 'A', HOME, { roles: ['required'], required: { stayWindows: [{ start: '22:00', end: '06:00' }] } })] }).ok).toBe(false);
+    const withWindow = { ...base, zones: [zone('a', 'A', HOME, { roles: ['required'], required: { stayWindows: [{ start: '22:00', end: '06:00' }] } })] };
+    expect(parseConfig({ ...withWindow, rules: { required: { enabled: true, stay: true } } }).ok).toBe(false);
+    expect(parseConfig({ ...withWindow, rules: { required: { enabled: true, manual: true, stay: false } } }).ok).toBe(true); // 📡 off: windows ignored
     expect(parseConfig({ ...base, rules: { forbidden: { firstWarningAfterMinutes: 10, firstPenaltyAfterMinutes: 10 } } }).ok).toBe(false);
     expect(parseConfig({ ...base, rules: { forbidden: { repeatWarningAfterMinutes: 5, repeatEveryMinutes: 5 } } }).ok).toBe(false);
     expect(parseConfig({ ...base, rules: { forbidden: { enabled: true } } }).ok).toBe(false); // no forbidden zone
@@ -134,12 +136,14 @@ describe('required zones: manual check-ins (2026-12-01)', () => {
     expect(kh(miss.notices).map((n) => n.kind)).toContain('requiredMissed');
   });
 
-  it('own rule: its own deadline and consequences; "none" has no check-ins; follow-global while the global rule is off = nothing', () => {
-    const c = R({ manual: false, intervalMinutes: 240, onMissed: [{ type: 'add_time', seconds: 3600 }] }, [home({ manual: 'own', intervalMinutes: 480, onMissed: [{ type: 'freeze' }] }), work({ manual: 'none' }), zone('gym', 'Gym', GYM, { roles: ['required'] })]);
+  it('own rule: its own deadline and consequences; "none" has no check-ins; ✋ off = no deadlines at all', () => {
+    const zs = [home({ manual: 'own', intervalMinutes: 480, onMissed: [{ type: 'freeze' }] }), work({ manual: 'none' }), zone('gym', 'Gym', GYM, { roles: ['required'] })];
+    const c = R({ manual: true, stay: false, intervalMinutes: 240, onMissed: [{ type: 'add_time', seconds: 3600 }] }, zs);
     const r = new Run(c);
-    expect(Object.keys(r.state.required.slots)).toEqual(['home']);
-    r.checkin(WORK, minutes(T0, 10)); // no rule there, and outside the check-in zone – onOutside is empty
-    expect(types(r.tick(minutes(T0, 486)))).toEqual(['freeze']); // own consequences only
+    expect(Object.keys(r.state.required.slots).sort()).toEqual(['*', 'home']); // Gym follows the global rule, Work has none
+    expect(types(r.tick(minutes(T0, 486))).sort()).toEqual(['add_time', 'add_time', 'freeze']); // global missed at 240 + 480, Home at 480 – each with its own consequences
+    const off = R({ manual: false, stay: false }, zs);
+    expect(Object.keys(new Run(off).state.required.slots)).toEqual([]); // also no own rule while ✋ is off
   });
 
   it('only manual check-ins count – background locations never meet a deadline', () => {

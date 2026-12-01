@@ -196,8 +196,13 @@ export type Checkpoint = z.infer<typeof CheckpointSchema>;
 const RequiredRuleSchema = z
   .object({
     enabled: z.boolean().default(false),
-    // ✋ The global manual check-in rule: one deadline, met by a tap in any zone that follows it (`manual: global`).
+    /**
+     * ✋ Manual check-ins on/off (all of them – also zones with an own rule). The values below are the global rule: one
+     * deadline, met by a tap in any zone that follows it (`manual: global`), and the defaults of own rules.
+     */
     manual: z.boolean().default(false),
+    /** 📡 "Stay inside" windows on/off (the zones' windows are kept but ignored while off). */
+    stay: z.boolean().default(false),
     intervalMinutes: z.number().int().min(1).max(43_200).default(240),
     graceMinutes: minutes(1440).default(5),
     /** Optional warning N minutes before a deadline. */
@@ -733,10 +738,10 @@ export const LockationConfigSchema = z
           issue(['zones', i, 'forbidden', 'repeatWarningAfterMinutes'], 'the repeat warning must come before the next penalty');
         }
       }
-      if (z.roles.includes('required') && z.required.stayWindows.length && !cfg.tracking.enabled) {
+      if (z.roles.includes('required') && stayWindowsOf(cfg, z).length && !cfg.tracking.enabled) {
         issue(['zones', i, 'required', 'stayWindows'], '"must stay inside" windows need background tracking to be enabled');
       }
-      if (z.roles.includes('required') && z.required.manual === 'own') {
+      if (z.roles.includes('required') && cfg.rules.required.manual && z.required.manual === 'own') {
         const iv = z.required.intervalMinutes ?? cfg.rules.required.intervalMinutes;
         if (iv < MIN_MANUAL_INTERVAL) issue(['zones', i, 'required', 'intervalMinutes'], `at least ${MIN_MANUAL_INTERVAL} min`);
         const warn = z.required.warnBeforeMinutes ?? cfg.rules.required.warnBeforeMinutes;
@@ -760,8 +765,8 @@ export const LockationConfigSchema = z
       issue(['rules', 'forbidden', 'repeatWarningAfterMinutes'], 'the repeat warning must come before the next penalty');
     }
     // Manual check-ins: at least 15 min apart.
-    if (R.required.intervalMinutes < MIN_MANUAL_INTERVAL) issue(['rules', 'required', 'intervalMinutes'], `at least ${MIN_MANUAL_INTERVAL} min`);
-    if (R.required.warnBeforeMinutes !== undefined && R.required.warnBeforeMinutes >= R.required.intervalMinutes) {
+    if (R.required.manual && R.required.intervalMinutes < MIN_MANUAL_INTERVAL) issue(['rules', 'required', 'intervalMinutes'], `at least ${MIN_MANUAL_INTERVAL} min`);
+    if (R.required.manual && R.required.warnBeforeMinutes !== undefined && R.required.warnBeforeMinutes >= R.required.intervalMinutes) {
       issue(['rules', 'required', 'warnBeforeMinutes'], 'the warning must be shorter than the check-in interval');
     }
     const tr = cfg.tracking;
@@ -891,7 +896,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
  * - "check in anywhere" is dropped; required "quiet hours" become the global rule's active hours (the opposite window);
  * - a zone's interval check-ins become an *own* manual rule (with the global + the zone's consequences), switched-off
  *   interval check-ins become "none";
- * - the tracking mode "background only" becomes "manual + background" (the field is gone).
+ * - the tracking mode "background only" becomes "manual + background" (the field is gone);
+ * - without the two switches: ✋ is on if the global rule was on or a zone has an own rule, 📡 if a zone has windows.
  */
 export function migrateConfig(raw: unknown): unknown {
   if (!isObj(raw)) return raw;
@@ -900,12 +906,21 @@ export function migrateConfig(raw: unknown): unknown {
   const zones = Array.isArray(raw.zones) ? raw.zones : undefined;
   const tracking = isObj(raw.tracking) ? raw.tracking : undefined;
   const legacyZone = zones?.some((z) => isObj(z) && isObj(z.required) && 'intervalCheckins' in z.required);
-  if (!(req && ('anywhere' in req || 'quietHours' in req)) && !legacyZone && !(tracking && 'checkins' in tracking)) return raw;
+  const noSwitches = !!req && !('stay' in req);
+  if (!(req && ('anywhere' in req || 'quietHours' in req)) && !legacyZone && !noSwitches && !(tracking && 'checkins' in tracking)) return raw;
   const out: Record<string, unknown> = { ...raw };
   if (req) {
     const { anywhere: _a, quietHours, ...rest } = req;
     const q = isObj(quietHours) ? quietHours : undefined;
     out.rules = { ...rules, required: { ...rest, ...(q && !('hours' in rest) ? { hours: [{ start: q.end, end: q.start }] } : {}) } };
+  }
+  if (zones && req && noSwitches) {
+    // ✋ on when the global rule was on or a zone had (or gets) its own rule; 📡 on when a required zone has windows
+    const zr = zones.filter((z): z is Record<string, unknown> & { required: Record<string, unknown> } => isObj(z) && isObj(z.required) && Array.isArray(z.roles) && z.roles.includes('required'));
+    const own = zr.some((z) => z.required.manual === 'own' || ('intervalCheckins' in z.required && z.required.intervalCheckins !== false && !('manual' in z.required)));
+    const stay = zr.some((z) => Array.isArray(z.required.stayWindows) && z.required.stayWindows.length > 0);
+    const r = out.rules as Record<string, unknown>;
+    r.required = { ...(r.required as Record<string, unknown>), manual: req.manual === true || own, stay };
   }
   if (zones) {
     const list = (v: unknown) => (Array.isArray(v) ? v : []);
@@ -946,6 +961,17 @@ export function enabledRules(cfg: LockationConfig): string[] {
 // ---------- helpers used by engine, view and UI ----------
 
 /** Background locations count as required check-ins (whenever tracking is on). */
+/** ✋ Manual check-ins are on. */
+export function manualCheckinsOn(cfg: Pick<LockationConfig, 'rules'>): boolean {
+  return cfg.rules.required.enabled && cfg.rules.required.manual;
+}
+
+/** 📡 The zone's "stay inside" windows – empty while the stay-inside rules are off (or the zone isn't required). */
+export function stayWindowsOf(cfg: Pick<LockationConfig, 'rules'>, z: Zone): TimeWindow[] {
+  const r = cfg.rules.required;
+  return r.enabled && r.stay && z.roles.includes('required') ? z.required.stayWindows : [];
+}
+
 /** Smallest interval of a manual check-in rule (minutes). */
 export const MIN_MANUAL_INTERVAL = 15;
 export function minRequiredInterval(_cfg?: unknown): number {

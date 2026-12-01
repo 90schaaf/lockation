@@ -68,7 +68,8 @@ export function diffConfig(before: LockationConfig, after: LockationConfig): str
   const rq0 = R0.required;
   const rq1 = R1.required;
   if (rq1.enabled) {
-    if (rq0.manual !== rq1.manual) out.push(`Global check-in rule ${rq1.manual ? 'on' : 'off'}.`);
+    if (rq0.manual !== rq1.manual) out.push(`Manual check-ins ${rq1.manual ? 'on' : 'off'}.`);
+    if (rq0.stay !== rq1.stay) out.push(`Stay-inside windows ${rq1.stay ? 'on' : 'off'}.`);
     if (rq0.intervalMinutes !== rq1.intervalMinutes) out.push(`Check-in interval ${fmtMinutes(rq0.intervalMinutes)} → ${fmtMinutes(rq1.intervalMinutes)}.`);
     if (rq0.graceMinutes !== rq1.graceMinutes) out.push(`Check-in grace period ${fmtMinutes(rq0.graceMinutes)} → ${fmtMinutes(rq1.graceMinutes)}.`);
     if (!same(rq0.hours, rq1.hours)) out.push(`Check-in hours: ${rq1.hours.length ? rq1.hours.map(formatWindow).join(', ') : 'around the clock'}.`);

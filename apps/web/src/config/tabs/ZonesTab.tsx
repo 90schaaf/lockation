@@ -24,7 +24,7 @@ export function ZonesTab({ config, edit, commands, reach, selected, setSelected 
       if (i < 0) return;
       d.zones[i] = applyRoles(d.zones[i]!, next);
       // Marking the first zone with a role switches the matching rule on.
-      for (const r of next) if (!z.roles.includes(r) && !d.rules[r].enabled && zonesWithRole(d, r).length === 1) d.rules[r].enabled = true;
+      for (const r of next) if (r !== 'required' && !z.roles.includes(r) && !d.rules[r].enabled && zonesWithRole(d, r).length === 1) d.rules[r].enabled = true;
       // Forbidden zones only work with background tracking (only it notices entering a zone).
       if (next.includes('forbidden') && !d.tracking.enabled) {
         d.tracking.enabled = true;

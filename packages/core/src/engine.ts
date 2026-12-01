@@ -14,6 +14,7 @@ import {
   type TravelMode,
   type Zone,
   zonesWithRole,
+  stayWindowsOf,
 } from './config.js';
 import { scenarioDueTimes } from './scenarios.js';
 import { evalTease, teaseDueTimes, teaseEffect } from './tease.js';
@@ -666,7 +667,8 @@ function evalStayWindows(config: LockationConfig, state: LockationState, inside:
   if (!r.enabled) return;
   // A window counts once its time to arrive is over (zone value, else the global one).
   const active = zonesWithRole(config, 'required').filter((z) => {
-    const start = z.required.stayWindows.length ? activeWindowStart(z.required.stayWindows, ctx.now, config.timezone) : undefined;
+    const windows = stayWindowsOf(config, z);
+    const start = windows.length ? activeWindowStart(windows, ctx.now, config.timezone) : undefined;
     return !!start && ctx.now.getTime() >= start.getTime() + (z.required.arriveWithinMinutes ?? r.arriveWithinMinutes ?? 0) * MINUTE;
   });
   if (!active.length) return;
@@ -1198,8 +1200,8 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
   if (r.enabled) {
     for (const z of zonesWithRole(config, 'required')) {
       const remind = z.required.remindBeforeMinutes ?? r.remindBeforeMinutes ?? 0;
-      if (!remind || !z.required.stayWindows.length) continue;
-      const start = nextWindowStart(z.required.stayWindows, now, config.timezone);
+      if (!remind || !stayWindowsOf(config, z).length) continue;
+      const start = nextWindowStart(stayWindowsOf(config, z), now, config.timezone);
       if (!start || now.getTime() < start.getTime() - remind * MINUTE || state.required.windowReminders[z.id] === start.toISOString()) continue;
       state.required.windowReminders[z.id] = start.toISOString();
       if (state.presence[z.id]) continue;
@@ -1339,8 +1341,8 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
   if (r.enabled) {
     for (const z of zonesWithRole(config, 'required')) {
       const remind = z.required.remindBeforeMinutes ?? r.remindBeforeMinutes ?? 0;
-      if (!remind || !z.required.stayWindows.length) continue;
-      const start = nextWindowStart(z.required.stayWindows, now, config.timezone);
+      if (!remind || !stayWindowsOf(config, z).length) continue;
+      const start = nextWindowStart(stayWindowsOf(config, z), now, config.timezone);
       if (start && state.required.windowReminders[z.id] !== start.toISOString()) push(start.getTime() - remind * MINUTE);
     }
   }

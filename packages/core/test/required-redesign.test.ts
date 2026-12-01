@@ -86,7 +86,7 @@ describe('settings saved before 2026-12-01', () => {
     expect(m.zones[1].required.manual).toBe('none');
     const r = parseConfig(old);
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.config.rules.required.manual).toBe(false);
+    if (r.ok) expect(r.config.rules.required).toMatchObject({ manual: true, stay: true }); // a zone had interval check-ins / windows
     expect(migrateConfig({ version: 2, zones: [] })).toEqual({ version: 2, zones: [] }); // untouched when nothing is old
   });
 });

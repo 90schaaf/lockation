@@ -14,7 +14,8 @@ v1 config or state migration.
   zones: Zone[],                              // zones + hunt checkpoints ≤ 20 (MAX_PLACES)
   scenarios: { enabled, set?, useBase, triggers, afterTimer, whileBusy, onForcedEnd },  // F28 – the scenarios themselves are in D1
   rules: {
-    required:  { enabled, manual [false],                 // ✋ global manual check-in rule (one shared deadline)
+    required:  { enabled /* = manual || stay */, manual [false] /* ✋ on/off */, stay [false] /* 📡 on/off */,
+                 // ✋ the global rule (one shared deadline) – also the defaults of own rules
                  intervalMinutes [240, ≥ 15], graceMinutes [5], warnBeforeMinutes?, hours: Window[] [around the clock],
                  blockUnlock [false], onSuccess, onOutside, onMissed,
                  arriveWithinMinutes?, remindBeforeMinutes?,  // 📡 stay-inside windows (defaults for all zones)

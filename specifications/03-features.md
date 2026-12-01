@@ -71,14 +71,20 @@ non-blocking. 6. Wearer texts never reveal hidden checkpoints.
 > taps "Check in") and 📡 **stay inside** (checked automatically by background tracking). "Check in anywhere" and the
 > separate "quiet hours" are gone; background locations never meet a check-in deadline.
 
-**✋ Manual check-ins.** The wearer taps **Check in** inside a zone at least every N minutes. Only manual check-ins count –
-background locations never do. Works with and without background tracking.
+**Two switches** (`rules.required.manual`, `rules.required.stay`): ✋ and 📡 are switched on and off separately; the rule
+counts as enabled while either is on (`enabled = manual || stay`, set by the settings page). While a switch is off, its
+global **and** per-zone settings are hidden on the settings page and ignored by the engine (the values are kept). With
+both off the zones show "Nothing is required here yet".
 
-- **Global rule** `rules.required {manual (default false), intervalMinutes (240), graceMinutes (5), warnBeforeMinutes?,
+**✋ Manual check-ins.** The wearer taps **Check in** inside a zone at least every N minutes. Only manual check-ins count –
+background locations never do. Works with and without background tracking. Off = no check-in deadline at all, also not
+for zones with an own rule.
+
+- **Global rule** `rules.required {manual (✋ on/off, default false), intervalMinutes (240), graceMinutes (5), warnBeforeMinutes?,
   hours: Window[] (empty = around the clock), blockUnlock (false), onMissed, onSuccess, onOutside}`: **one shared
   deadline**, met by a check-in in **any** zone that follows it ("Home *or* Work every 4 h").
-- **Per required zone** `required.manual`: `global` (default – one of the places of the global rule; nothing while the
-  global rule is off), `own` (an own rule with its own deadline), or `none` (no manual check-ins there).
+- **Per required zone** `required.manual`: `global` (default – one of the places of the global rule), `own` (an own rule
+  with its own deadline), or `none` (no manual check-ins there).
 - **Own rule** (`manual: own`): `intervalMinutes?`, `graceMinutes?`, `warnBeforeMinutes?`, `hours?`, `blockUnlock?` – unset
   values come from the global rule; `onMissed` / `onSuccess` are its **own** consequences (the global ones don't apply).
 - Deadlines are slots: `*` = the global rule, else the zone id. `deadline = (last valid check-in ?? lock start) + interval`
@@ -93,7 +99,7 @@ background locations never do. Works with and without background tracking.
   shows the "!" badge.
 - Minimum interval **15 min**.
 
-**📡 Stay inside (automatic).** `stayWindows: {start, end, days?}[]` per zone (≤ 10, may cross midnight; a window belongs
+**📡 Stay inside (automatic)** – `rules.required.stay` (on/off, default false). `stayWindows: {start, end, days?}[]` per zone (≤ 10, may cross midnight; a window belongs
 to the day it starts; no `days` = every day). Needs background tracking: adding the first window switches it on (with a
 notice); tracking off with windows is a validation error. During an active window, an accepted observation that is
 clearly outside applies `onOutsideDuringWindow` (rule + zone lists), at most once per `windowCooldownMinutes`. Being inside
@@ -108,16 +114,18 @@ check-in rule is off)") and an overview ("2 check-in deadlines: Home or Work eve
 CSS (stay inside)."). The wearer's rule summary uses the same sentences (`required-text.ts`).
 
 **Settings check** (hints, never blocking): a manual rule shorter than 1 h around the clock ("… needs a check-in every
-6 min, day and night – is that intended?"); the global rule on but no zone follows it; a required zone where nothing is
-required; a stay window without a consequence; stay windows / forbidden zones while "When the signal is missing" is empty
+6 min, day and night – is that intended?"); ✋ on but every zone set to "none"; 📡 on but no window yet; a stay window
+without a consequence; stay windows / forbidden zones while "When the signal is missing" is empty
 ("switching off the phone costs nothing").
 
 **Older settings** (`migrateConfig`, on every parse): `anywhere` is dropped; `quietHours` become the global rule's active
 hours (the opposite window); a zone's `intervalCheckins: true` becomes `manual: own` with the former rule + zone
-consequences, `false` becomes `none`. No running locks needed a migration.
+consequences, `false` becomes `none`. Without the two switches: ✋ is on if the global rule was on or a zone has an own
+rule, 📡 if a required zone has windows. No running locks needed a migration.
 
 AC: 1. Global rule: a check-in in any following zone resets the one shared deadline; outside all → `onOutside` once.
-2. Own rule: its own deadline and consequences; `none` and "global while off" have no deadline. 3. Background locations
+2. Own rule: its own deadline and consequences; `none` has no deadline; ✋ off = no deadline at all; 📡 off = windows
+ignored (and no tracking needed for them). 3. Background locations
 never meet a deadline. 4. Active hours pause the deadline clock (also across days / weekdays). 5. `onMissed` once per missed
 interval (cap 10 per tick). 6. An overdue check-in blocks unlocking only with `blockUnlock`. 7. The warning is sent once and
 never at/after the deadline. 8. Stay window: outside → consequence with cooldown, after the time to arrive; inside any

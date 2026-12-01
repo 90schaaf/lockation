@@ -282,7 +282,8 @@ export const GLOBAL_SLOT = '*';
 
 /** Zones that follow the global manual check-in rule. */
 export function globalCheckinZones(config: LockationConfig) {
-  return config.rules.required.manual ? zonesWithRole(config, 'required').filter((z) => z.required.manual === 'global') : [];
+  const r = config.rules.required;
+  return r.enabled && r.manual ? zonesWithRole(config, 'required').filter((z) => z.required.manual === 'global') : [];
 }
 
 /** "Home", "Home or Work", "Home, Work or Gym". */
@@ -296,7 +297,7 @@ export function orNames(names: string[]): string {
  */
 export function requiredSlots(config: LockationConfig): RequiredSlot[] {
   const r = config.rules.required;
-  if (!r.enabled) return [];
+  if (!r.enabled || !r.manual) return []; // ✋ off: no deadlines at all
   const out: RequiredSlot[] = [];
   const shared = globalCheckinZones(config);
   if (shared.length) {

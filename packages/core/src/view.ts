@@ -5,7 +5,7 @@ import { guideStatus, missionTargetPlace } from './guide.js';
 import { allowedKeyHuntActions, keyCircle, keyHuntBlocks, type KeyHuntAction } from './keyhunt.js';
 import { missionGoalsActive, missionGoalsBlock, missionGoalStatus, missionGoalsText, type MissionGoalStatus } from './mission-goals.js';
 import { requiredRuleLines } from './required-text.js';
-import { activeRoles, forbiddenTimings, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
+import { activeRoles, forbiddenTimings, stayWindowsOf, type LockationConfig, type Scenario, owntracksMonitoring, type ZoneRole, zonesWithRole, missionTargets, TRAVEL_MODES } from './config.js';
 import { describeConsequence, describeWhen, type Consequence } from './consequences.js';
 import { surpriseStatus, allowedHuntActions, allowedMissionActions, missionDeclinesLeft, type MissionActionType, type CheckinRecord, type HuntAction, huntDeadlineOf, huntRoute, huntScheduledStart, huntTotal, type PlannedConsequence, travelPeriodEnd, visibleCheckpoints } from './engine.js';
 import { earliestDeadline, effectivePrivacy, type LockationState, nextHeartbeatFrom, requiredSlots } from './state.js';
@@ -440,7 +440,7 @@ export function buildSessionView({ role, isSelfLock, config, state, history, now
     const kinds = activeRoles(config, z);
     const windows: string[] = [];
     let windowActive = false;
-    if (kinds.includes('required') && z.required.stayWindows.length) {
+    if (kinds.includes('required') && stayWindowsOf(config, z).length) {
       windows.push(`Stay inside ${z.required.stayWindows.map(formatWindow).join(', ')}`);
       windowActive ||= !!activeWindowStart(z.required.stayWindows, now, config.timezone);
     }
