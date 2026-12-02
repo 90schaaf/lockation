@@ -44,7 +44,7 @@ body {
 }
 .container { max-width: 618px; width: 100%; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
 header.top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-header.top h1 { font-size: 1.25rem; margin: 0; flex: 1; }
+header.top h1 { font-size: 1.25rem; margin: 0; flex: 1 0 auto; }
 .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: var(--border); color: var(--text); white-space: nowrap; }
 .badge.accent { background: var(--accent); color: var(--accent-text); }
 .badge.ok { background: var(--ok); color: #fff; }
@@ -162,7 +162,10 @@ details.zone-details[open] > summary { margin-bottom: 8px; }
 .split-input .split-part { display: inline-flex; align-items: center; gap: 3px; margin: 0; }
 .split-input input.num { width: 4.2em; text-align: right; }
 .split-input .unit { font-size: 0.85em; color: var(--muted, inherit); }
-.settings-file-bar { border-top: 1px solid var(--border, rgba(127,127,127,.3)); padding-top: 8px; margin-top: 4px; }
+.file-icons { position: relative; display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.file-icons .icon { padding: 7px; line-height: 0; }
+/* the export / import result: a small popup under the icons, the header keeps its layout */
+.file-icons .file-msg { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: max-content; max-width: min(320px, 80vw); padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); }
 /* One-box duration / distance inputs: the unit sits inside the box */
 .unit-box { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border, rgba(127,127,127,.35)); border-radius: 10px; padding: 0 8px 0 0; max-width: 100%; }
 .unit-box input.num { border: 0; background: transparent; width: 7.5em; text-align: right; font-variant-numeric: tabular-nums; }

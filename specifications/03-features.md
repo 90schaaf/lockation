@@ -814,6 +814,8 @@ average every …", scenario draws) and the hunt's random route size stay as the
 - **Durations in one box, typed like a timer** – digits come in from the right (`130` → 1:30, `10230` → 1d 02:30),
   backspace removes the last one; tidied up and kept in range when leaving (`0:90` → 1:30). Also for *add / remove
   time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
+- **Settings file** – two icon buttons in the page header (export ↓ / import ↑; text as tooltip and `aria-label`); the
+  result shows as a small popup under them.
 - **Distances in one box** – m below 1000 m, km (decimals) from 1000 m, the same focused or not; a typed number counts
   in the unit shown when the box was entered, a typed `m` / `km` after it wins; tidied when leaving (`DistanceBox`; no
   unit switch).

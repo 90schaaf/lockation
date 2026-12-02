@@ -108,8 +108,9 @@ The wearer sees this before accepting the lock and can always switch to *zones o
 
 ## Settings file 💾
 
-At the bottom of the settings page (**💾 Settings file**): **⬇ Export settings** downloads all settings as `lockation-config.json` – e.g. to reuse a setup for another lock or as a backup.
-**Import** loads such a file into the page (it is validated; older files are converted). Nothing is saved until you save; the
+Two icons at the top right of the settings page, next to the title (the text shows when you point at them):
+**Export settings** (arrow down) downloads all settings as `lockation-config.json` – e.g. to reuse a setup for another lock
+or as a backup. **Import settings** (arrow up) loads such a file into the page (it is validated; older files are converted). Nothing is saved until you save; the
 disclaimer acceptance of the current lock is kept.
 
 **While the lock runs**, the keyholder can also export the settings on the lock page: card **📜 Rules of this lock** →

@@ -15,6 +15,7 @@
 - Required zones, stay inside: *inside for N minutes* during a window → consequences (e.g. unfreeze), global and per
   zone, once per window.
 - Missions: *Guide by toy* is always selectable – ticking it switches on toy control; switching toys off unticks it.
+- Settings file: export / import as two icons in the page header (text on hover) instead of the bar at the bottom.
 - ntfy setup: *Copy topic*; on iPhone no *Open in ntfy* button / QR code (`ntfy://` links are Android-only) but "＋ →
   paste" steps; the QR code now holds the `ntfy://` link (opens the Android app).
 - Durations: placeholder `d hh:mm`.
