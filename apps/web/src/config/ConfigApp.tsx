@@ -425,15 +425,6 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
               Show the zones too (tap one to resize or delete it; other settings on the 🗺️ Zones tab)
             </label>
           )}
-          <p class="small muted" style={{ margin: 0 }}>
-            {tab === 'mission' && placePick
-              ? 'Tap the map to add a dare place; tap a place (or its ●) to select it. '
-              : accepted
-                ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; tap a ${isHunt ? 'checkpoint' : 'zone'} (or its ●) to select it. `
-                : ''}
-            Drag ● to move; the selected one gets a ◇ on its edge – drag it to change the size – and a 🗑 just below it to delete it.{' '}
-            {placePick ? 'Arrival radius 20 – 300 m.' : `Radius ${MIN_RADIUS_M} m – ${MAX_RADIUS_M / 1000} km.`}
-          </p>
         </>
       )}
 
