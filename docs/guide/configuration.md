@@ -74,7 +74,7 @@ Choose a type and press **Add**:
 | Consequence | Notes |
 |-------------|-------|
 | ➕ Add time / ➖ Remove time | In minutes. Travel goals multiply this by the number of goals reached at once (a required distance optionally by the missing km). |
-| ❄️ Freeze | Optional duration – Lockation unfreezes automatically afterwards. Without a duration the lock stays frozen until an *Unfreeze* consequence (e.g. on the next successful check-in). |
+| ❄️ Freeze | Optional duration – Lockation unfreezes automatically afterwards. Without a duration the lock stays frozen until an *Unfreeze* consequence (e.g. on the next successful check-in). For a forbidden zone or *when entering* a zone: **until leaving the zone** – unfrozen as soon as the wearer leaves (a forbidden zone: also when its forbidden time ends); the duration is then *at the latest*. |
 | 🔥 Unfreeze | Great as "on successful check-in". |
 | 🪵 Pillory | 5 minutes to 24 hours, with a reason. Requires the Pillory extension on the lock. |
 | ✅ Assign task | Requires the Tasks extension on the lock. |

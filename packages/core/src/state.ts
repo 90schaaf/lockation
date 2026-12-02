@@ -220,6 +220,8 @@ export const LockationStateSchema = z.object({
   /** Summary of the last configuration change during the lock, shown to the wearer until acknowledged. */
   rulesChanged: z.object({ at: iso, summary: z.array(z.string()).max(50) }).optional(),
   freezeUntil: iso.optional(),
+  /** A freeze that lasts while the wearer is in these zones (for a forbidden zone: only while it is forbidden). */
+  freezeHold: z.object({ zoneIds: z.array(z.string()), forbidden: z.boolean(), since: iso }).optional(),
   /** F29 – sealed rules: peeking at the settings. */
   seal: z.object({ peekUntil: iso.optional(), peeks: z.number().int().default(0) }).default({}),
   /** F35 – the key hunt. */

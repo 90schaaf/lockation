@@ -9,7 +9,13 @@ const seconds = z.number().int().min(1).max(MAX_TIME_SECONDS);
 const BaseConsequenceSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('add_time'), seconds }),
   z.object({ type: z.literal('remove_time'), seconds }),
-  z.object({ type: z.literal('freeze'), durationMinutes: z.number().int().min(1).max(43_200).optional() }),
+  z.object({
+    type: z.literal('freeze'),
+    /** With `until: 'leave'`: unfreeze at the latest after this long. */
+    durationMinutes: z.number().int().min(1).max(43_200).optional(),
+    /** Unfreeze when the wearer leaves the zone that caused it – for a forbidden zone also when its forbidden time ends. */
+    until: z.literal('leave').optional(),
+  }),
   z.object({ type: z.literal('unfreeze') }),
   z.object({
     type: z.literal('pillory'),
@@ -117,6 +123,7 @@ export function describeConsequence(c: Consequence): string {
     case 'remove_time':
       return `remove ${formatDuration(c.seconds)}`;
     case 'freeze':
+      if (c.until === 'leave') return `freeze until leaving${c.durationMinutes ? ` (at most ${formatDuration(c.durationMinutes * 60)})` : ''}`;
       return c.durationMinutes ? `freeze for ${formatDuration(c.durationMinutes * 60)}` : 'freeze';
     case 'unfreeze':
       return 'unfreeze';

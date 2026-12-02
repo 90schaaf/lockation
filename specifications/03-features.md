@@ -814,6 +814,12 @@ average every …", scenario draws) and the hunt's random route size stay as the
 - **Durations in one box, typed like a timer** – digits come in from the right (`130` → 1:30, `10230` → 1d 02:30),
   backspace removes the last one; tidied up and kept in range when leaving (`0:90` → 1:30). Also for *add / remove
   time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
+- **❄️ Freeze until leaving** – `freeze.until: 'leave'` (offered where "until leaving" makes sense: forbidden penalties,
+  *when entering* a zone, reward / surprise zones). Applied with an *enter* context it sets `state.freezeHold {zoneIds,
+  forbidden, since}`; `releaseFreezeHold` (on every observation and tick) unfreezes once none of the zones holds the
+  wearer – for a forbidden source also when none is forbidden any more (window over; `nextDueAt` wakes at the window
+  end). `durationMinutes` is then "at the latest" (`freezeUntil`). Any *Unfreeze* clears the hold. Without an enter
+  context it is a plain freeze.
 - **Settings file** – two icon buttons in the page header (export ↓ / import ↑; text as tooltip and `aria-label`); the
   result shows as a small popup under them.
 - **Distances in one box** – m below 1000 m, km (decimals) from 1000 m, the same focused or not; a typed number counts

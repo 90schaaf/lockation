@@ -77,6 +77,9 @@ With background tracking, a stay in a forbidden zone follows a **timeline** (def
   *every n-th time* (e.g. pillory at the 3rd, 6th … penalty) or *only the n-th time* (e.g. freeze at the 4th).
 - **Time windows**: a zone can be forbidden only at certain times (e.g. *Bar* 20:00–02:00). If you are already inside when the
   window starts, the timeline starts at the window start.
+- **Frozen only while there:** add ❄️ *Freeze* to the penalty and tick **Until leaving the zone**. The lock is frozen at the
+  first penalty and unfrozen right when the wearer leaves – or when the forbidden time ends while they are still there.
+  Outside the forbidden time the zone is a normal place – nothing is frozen.
 - **Forbidden zones always need background tracking** – only it notices entering a zone. Marking a zone as forbidden
   switches tracking on.
 
