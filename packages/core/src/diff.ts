@@ -42,6 +42,8 @@ export function diffConfig(before: LockationConfig, after: LockationConfig): str
         out.push(`"${z.name}" stay-inside windows: ${z.required.stayWindows.length ? z.required.stayWindows.map(formatWindow).join(', ') : 'none'}.`);
       }
       if (!same(o.required.onMissed, z.required.onMissed)) out.push(`"${z.name}" extra penalty when missed: ${cons(z.required.onMissed)}.`);
+      if (o.required.insideMinutes !== z.required.insideMinutes) out.push(`"${z.name}" time inside during a window: ${z.required.insideMinutes === undefined ? 'like the global value' : fmtMinutes(z.required.insideMinutes)}.`);
+      if (!same(o.required.onInsideDuringWindow, z.required.onInsideDuringWindow)) out.push(`"${z.name}" extra when inside during a window: ${cons(z.required.onInsideDuringWindow)}.`);
     }
     if (z.roles.includes('forbidden')) {
       const a = forbiddenTimings(before, o);
@@ -79,6 +81,8 @@ export function diffConfig(before: LockationConfig, after: LockationConfig): str
     if (!same(rq0.onSuccess, rq1.onSuccess)) out.push(`Successful check-in: ${cons(rq1.onSuccess)}.`);
     if (!same(rq0.onOutside, rq1.onOutside)) out.push(`Check-in outside the required zones: ${cons(rq1.onOutside)}.`);
     if (!same(rq0.onOutsideDuringWindow, rq1.onOutsideDuringWindow)) out.push(`Outside during a stay window: ${cons(rq1.onOutsideDuringWindow)}.`);
+    if (rq0.insideMinutes !== rq1.insideMinutes) out.push(`Time inside during a stay window: ${fmtMinutes(rq0.insideMinutes)} → ${fmtMinutes(rq1.insideMinutes)}.`);
+    if (!same(rq0.onInsideDuringWindow, rq1.onInsideDuringWindow)) out.push(`Inside during a stay window: ${cons(rq1.onInsideDuringWindow)}.`);
   }
   if (R1.forbidden.enabled && !same(R0.forbidden.onEnter, R1.forbidden.onEnter)) out.push(`Forbidden zones penalty: ${cons(R1.forbidden.onEnter)}.`);
   if (R1.reward.enabled && !same(R0.reward, R1.reward) && R0.reward.enabled) out.push('Reward settings changed.');

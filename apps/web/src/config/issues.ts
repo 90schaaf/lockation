@@ -104,6 +104,8 @@ const LISTS: Record<string, string> = {
   onOutside: 'Outside a zone',
   onMissed: 'When missed',
   onOutsideDuringWindow: 'Outside during a window',
+  onInsideDuringWindow: 'Inside during a window',
+  insideMinutes: 'Inside for',
   onEnter: 'Consequences',
   onStep: 'For every step',
   onCheckpoint: 'Each checkpoint',

@@ -471,7 +471,7 @@ describe('UI smoke tests (jsdom)', () => {
     expect(el.textContent).not.toMatch(/Submit hunt guess/);
     (el.querySelector('[data-testid="notify-setup"]') as HTMLButtonElement).click();
     await flush();
-    expect(el.querySelector('[data-testid="notify-topic"]')?.textContent).toMatch(/^lockation-demo-wearer-/);
+    expect((el.querySelector('[data-testid="notify-topic"]') as HTMLInputElement).value).toMatch(/^lockation-demo-wearer-/);
     (el.querySelector('[data-testid="rules-changed-ok"]') as HTMLButtonElement).click();
     await flush();
     expect(el.querySelector('[data-testid="rules-changed"]')).toBeNull();

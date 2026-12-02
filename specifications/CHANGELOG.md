@@ -12,6 +12,14 @@
 - Missions tab map: zones hidden (optionally shown – resizable and deletable, not movable); dare places move, resize
   (own radius) and delete.
 - Links to the user guide work on the local dev server too (they open the published guide there).
+- Required zones, stay inside: *inside for N minutes* during a window → consequences (e.g. unfreeze), global and per
+  zone, once per window.
+- Missions: *Guide by toy* is always selectable – ticking it switches on toy control; switching toys off unticks it.
+- ❄️ Freeze *until leaving the zone* – for a forbidden zone also until its forbidden time ends; a duration is then "at the
+  latest".
+- Settings file: export / import as two icons in the page header (text on hover) instead of the bar at the bottom.
+- ntfy setup: *Copy topic*; on iPhone no *Open in ntfy* button / QR code (`ntfy://` links are Android-only) but "＋ →
+  paste" steps; the QR code now holds the `ntfy://` link (opens the Android app).
 - Durations: placeholder `d hh:mm`.
 - Missions: the geo-dare places are listed under the target zones ("Targets – zones and places"); loading whole
   categories from OpenStreetMap (Overpass) removed.

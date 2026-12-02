@@ -2,6 +2,7 @@
 import type { SessionView } from '@lockation/core';
 import { useMemo, useState } from 'preact/hooks';
 import { ApiError, type Backend, type NotificationSetup } from '../lib/backend.js';
+import { detectPlatform } from '../lib/platform.js';
 import { qrSvg } from './TrackingCard.js';
 
 export const NTFY_IOS = 'https://apps.apple.com/app/ntfy/id1625396347';
@@ -10,7 +11,11 @@ export const NTFY_ANDROID = 'https://play.google.com/store/apps/details?id=io.he
 export function NotificationsCard({ view, backend, onView, onError }: { view: SessionView; backend: Backend; onView: (v: SessionView) => void; onError: (msg: string) => void }) {
   const [setup, setSetup] = useState<NotificationSetup>();
   const [busy, setBusy] = useState(false);
-  const svg = useMemo(() => (setup ? qrSvg(setup.url) : ''), [setup]);
+  // The QR code holds the ntfy:// link: scanned with an Android phone it opens the app on the topic. (The iPhone app
+  // understands no such link – there the topic is copied and added by hand.)
+  const svg = useMemo(() => (setup ? qrSvg(setup.deepLink) : ''), [setup]);
+  const platform = useMemo(() => detectPlatform(), []);
+  const [copied, setCopied] = useState(false);
   const n = view.notifications;
   // Self-locks: wearer and keyholder are the same person – only the wearer setup is offered.
   if (!n?.available || (view.isSelfLock && view.role === 'keyholder')) return null;
@@ -93,19 +98,55 @@ export function NotificationsCard({ view, backend, onView, onError }: { view: Se
               Install the free <strong>ntfy</strong> app: <a href={NTFY_IOS} target="_blank" rel="noopener">iPhone</a> ·{' '}
               <a href={NTFY_ANDROID} target="_blank" rel="noopener">Android</a>
             </li>
-            <li>Tap <em>Open in ntfy</em> below (or scan the code), then subscribe and allow notifications.</li>
+            {platform === 'android' && <li>Tap <em>Open in ntfy</em> below (or scan the code with the phone), then subscribe and allow notifications.</li>}
+            {platform === 'ios' && (
+              <li>
+                Tap <em>Copy topic</em> below, open ntfy, tap <strong>＋</strong>, paste the topic and tap <em>Subscribe</em> (server{' '}
+                <code>ntfy.sh</code> – the default). Allow notifications when asked.
+              </li>
+            )}
+            {platform === 'other' && (
+              <li>
+                <strong>Android:</strong> scan the code with the phone (opens ntfy on the topic). <strong>iPhone:</strong> in ntfy tap{' '}
+                <strong>＋</strong> and type the topic below (server <code>ntfy.sh</code>).
+              </li>
+            )}
             <li>
               A <strong>"✅ Lockation test notification"</strong> was just sent. Didn't get it after subscribing? Tap{' '}
               <em>Send test notification</em>.
             </li>
-            <li>
-              Manually: in ntfy tap <em>+</em>, server <code>ntfy.sh</code>, topic <code data-testid="notify-topic">{setup.topic}</code>.
-            </li>
           </ol>
-          <a class="btn primary" href={setup.deepLink} style={{ justifyContent: 'center' }}>
-            📲 Open in ntfy
-          </a>
-          <div style={{ maxWidth: '220px', background: '#fff', padding: '6px', borderRadius: '8px' }} dangerouslySetInnerHTML={{ __html: svg }} />
+          <div class="row nowrap">
+            <input class="grow" readOnly value={setup.topic} aria-label="ntfy topic" data-testid="notify-topic" onFocus={(e) => (e.target as HTMLInputElement).select()} />
+            <button
+              data-testid="notify-copy"
+              class={platform === 'ios' ? 'primary' : ''}
+              onClick={async (e) => {
+                const input = (e.currentTarget as HTMLElement).parentElement?.querySelector('input');
+                try {
+                  await navigator.clipboard.writeText(setup.topic);
+                  setCopied(true);
+                } catch {
+                  // no clipboard access (e.g. inside Chaster's frame): select it – long-press → Copy
+                  input?.focus();
+                  input?.select();
+                }
+              }}
+            >
+              {copied ? '✓ Copied' : '📋 Copy topic'}
+            </button>
+          </div>
+          {platform === 'android' && (
+            <a class="btn primary" href={setup.deepLink} style={{ justifyContent: 'center' }} data-testid="notify-open">
+              📲 Open in ntfy
+            </a>
+          )}
+          {platform !== 'ios' && (
+            <>
+              <div style={{ maxWidth: '220px', background: '#fff', padding: '6px', borderRadius: '8px' }} dangerouslySetInnerHTML={{ __html: svg }} />
+              <span class="small muted">Scan with an Android phone – opens the ntfy app on the topic.</span>
+            </>
+          )}
           <p class="small muted" style={{ margin: 0 }}>
             Web: <a href={setup.url} target="_blank" rel="noopener">{setup.url}</a>. Keep the topic secret – anyone who knows it can read the messages.
           </p>

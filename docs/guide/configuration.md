@@ -37,8 +37,9 @@ Each tab has an **enabled** switch and lists its zones; open a zone to override 
   Two switches – the settings of each (global and per zone) only show while it is on. ✋ **Manual check-ins:** the
   global rule (every …, grace, warning, active hours, *blocks unlocking while overdue*, consequences, *checking in outside
   every check-in zone*); per zone **follow the global rule / own rule / no manual check-ins here**. 📡 **Stay inside:**
-  *time to arrive*, *reminder before a window*, *at most once every*, consequences; per zone the windows (needs background
-  tracking – switched on automatically) and overrides.
+  *time to arrive*, *reminder before a window*, *at most once every*, consequences when outside, *inside for* N minutes →
+  consequences when inside that long (e.g. unfreeze); per zone the windows (needs background tracking – switched on
+  automatically) and overrides.
 - ⛔ **Forbidden** – the timeline (first warning, first penalty, repeat every, repeat warning) and the penalty. Per zone: time
   windows ("only during"), own timings and an **extra punishment**; each consequence can be scheduled *every time / every n-th /
   only the n-th*. The tab shows what a 1-hour stay would cost.
@@ -73,7 +74,7 @@ Choose a type and press **Add**:
 | Consequence | Notes |
 |-------------|-------|
 | ➕ Add time / ➖ Remove time | In minutes. Travel goals multiply this by the number of goals reached at once (a required distance optionally by the missing km). |
-| ❄️ Freeze | Optional duration – Lockation unfreezes automatically afterwards. Without a duration the lock stays frozen until an *Unfreeze* consequence (e.g. on the next successful check-in). |
+| ❄️ Freeze | Optional duration – Lockation unfreezes automatically afterwards. Without a duration the lock stays frozen until an *Unfreeze* consequence (e.g. on the next successful check-in). For a forbidden zone or *when entering* a zone: **until leaving the zone** – unfrozen as soon as the wearer leaves (a forbidden zone: also when its forbidden time ends); the duration is then *at the latest*. |
 | 🔥 Unfreeze | Great as "on successful check-in". |
 | 🪵 Pillory | 5 minutes to 24 hours, with a reason. Requires the Pillory extension on the lock. |
 | ✅ Assign task | Requires the Tasks extension on the lock. |
@@ -107,8 +108,9 @@ The wearer sees this before accepting the lock and can always switch to *zones o
 
 ## Settings file 💾
 
-At the bottom of the settings page (**💾 Settings file**): **⬇ Export settings** downloads all settings as `lockation-config.json` – e.g. to reuse a setup for another lock or as a backup.
-**Import** loads such a file into the page (it is validated; older files are converted). Nothing is saved until you save; the
+Two icons at the top right of the settings page, next to the title (the text shows when you point at them):
+**Export settings** (arrow down) downloads all settings as `lockation-config.json` – e.g. to reuse a setup for another lock
+or as a backup. **Import settings** (arrow up) loads such a file into the page (it is validated; older files are converted). Nothing is saved until you save; the
 disclaimer acceptance of the current lock is kept.
 
 **While the lock runs**, the keyholder can also export the settings on the lock page: card **📜 Rules of this lock** →

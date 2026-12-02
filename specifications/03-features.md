@@ -110,6 +110,11 @@ clearly outside applies `onOutsideDuringWindow` (rule + zone lists), at most onc
 (0 = off for this zone):
 - `arriveWithinMinutes` – time to arrive after a window starts (the check only starts then);
 - `remindBeforeMinutes` – a push to the wearer before a window starts (once per window start; not when already inside).
+- `insideMinutes` (global default 30, 0 = on arrival; zone override) + `onInsideDuringWindow` (global + zone list, e.g.
+  `unfreeze`): present in the zone N minutes in a row during an active window – counted from `max(presence.since, window
+  start)`, leaving resets it – applies the list once per window start and zone (`state.required.windowInside[zoneId]`,
+  stable key `inside:<zone>:<start>`). Checked on observations and on ticks; `nextDueAt` wakes for it. Not a penalty
+  source; the keyholder is told.
 
 **Plain language.** The settings page shows one sentence per zone ("✋ Tap "Check in" here or at Work at least every 4 h
 (08:00–22:00)", "📡 Stay inside Tue 08:00–16:00 – checked automatically, no tapping", "✋ No manual check-ins (the global
@@ -809,6 +814,14 @@ average every …", scenario draws) and the hunt's random route size stay as the
 - **Durations in one box, typed like a timer** – digits come in from the right (`130` → 1:30, `10230` → 1d 02:30),
   backspace removes the last one; tidied up and kept in range when leaving (`0:90` → 1:30). Also for *add / remove
   time*, freeze, pillory and timed tasks. Hour fields: `106` → 1d 06 h. Stored values unchanged (`DurationBox`).
+- **❄️ Freeze until leaving** – `freeze.until: 'leave'` (offered where "until leaving" makes sense: forbidden penalties,
+  *when entering* a zone, reward / surprise zones). Applied with an *enter* context it sets `state.freezeHold {zoneIds,
+  forbidden, since}`; `releaseFreezeHold` (on every observation and tick) unfreezes once none of the zones holds the
+  wearer – for a forbidden source also when none is forbidden any more (window over; `nextDueAt` wakes at the window
+  end). `durationMinutes` is then "at the latest" (`freezeUntil`). Any *Unfreeze* clears the hold. Without an enter
+  context it is a plain freeze.
+- **Settings file** – two icon buttons in the page header (export ↓ / import ↑; text as tooltip and `aria-label`); the
+  result shows as a small popup under them.
 - **Distances in one box** – m below 1000 m, km (decimals) from 1000 m, the same focused or not; a typed number counts
   in the unit shown when the box was entered, a typed `m` / `km` after it wins; tidied when leaving (`DistanceBox`; no
   unit switch).
@@ -902,7 +915,10 @@ the device.
 ### F22 – Notifications (ntfy)
 
 - Delivery via **ntfy** (free app). *Set up warnings* (wearer) / *Set up notifications* (keyholder) creates a random secret
-  topic per session and audience, shows `ntfy://` subscribe link + QR code and sends "✅ Lockation test notification";
+  topic per session and audience and sends "✅ Lockation test notification". The topic is shown with **Copy topic**;
+  `ntfy://` links are understood only by the Android app, so the *Open in ntfy* button (`ntfy://host/topic`) shows on
+  Android and the QR code (same `ntfy://` link) on Android and desktops; on iPhone the steps say "ntfy → ＋ → paste"
+  (`detectPlatform`, iPadOS counts as iPhone);
   *Send test* (`/api/notify/test`) sends another; *Stop* deletes the topic; the delete webhook removes it with the session.
 - The worker posts with the `NTFY_TOKEN` account token (`Authorization: Bearer`); base URL `NTFY_BASE` (default
   `https://ntfy.sh`). Without the token, notifications are off and the UI hides the setup.

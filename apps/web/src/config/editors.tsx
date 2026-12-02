@@ -341,7 +341,24 @@ function ConsequenceFields({ c, onChange, commands, toyKeep }: { c: Consequence;
       )}
       {c.type === 'toy' && <ToyFields c={c} onChange={onChange} keepOptions={toyKeep ?? []} />}
       {c.type === 'freeze' && (
-        <NumberField label="Duration – empty = until unfrozen" duration="min" optional value={c.durationMinutes} min={1} onChange={(v) => onChange({ ...c, durationMinutes: v })} />
+        <>
+          {toyKeep?.includes('leave') && (
+            <label class="check" data-testid="freeze-until-leave">
+              <input type="checkbox" checked={c.until === 'leave'} onChange={(e) => onChange({ ...c, until: (e.target as HTMLInputElement).checked ? 'leave' : undefined })} />
+              <span>
+                Until leaving the zone<span class="small muted"> – for a forbidden zone also when its forbidden time ends</span>
+              </span>
+            </label>
+          )}
+          <NumberField
+            label={c.until === 'leave' ? 'At the latest after – empty = no limit' : 'Duration – empty = until unfrozen'}
+            duration="min"
+            optional
+            value={c.durationMinutes}
+            min={1}
+            onChange={(v) => onChange({ ...c, durationMinutes: v })}
+          />
+        </>
       )}
       {c.type === 'pillory' && (
         <div class="grid2">

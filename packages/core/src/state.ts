@@ -64,6 +64,8 @@ export const LockationStateSchema = z.object({
       windowLastTriggered: iso.optional(),
       /** Stay windows: the window start the wearer was last reminded of, per zone. */
       windowReminders: z.record(iso).default({}),
+      /** Stay windows: the window start whose "inside for N minutes" consequence was given, per zone. */
+      windowInside: z.record(iso).default({}),
     })
     .default({}),
   forbidden: z.object({ visits: z.record(VisitSchema).default({}) }).default({}),
@@ -218,6 +220,8 @@ export const LockationStateSchema = z.object({
   /** Summary of the last configuration change during the lock, shown to the wearer until acknowledged. */
   rulesChanged: z.object({ at: iso, summary: z.array(z.string()).max(50) }).optional(),
   freezeUntil: iso.optional(),
+  /** A freeze that lasts while the wearer is in these zones (for a forbidden zone: only while it is forbidden). */
+  freezeHold: z.object({ zoneIds: z.array(z.string()), forbidden: z.boolean(), since: iso }).optional(),
   /** F29 – sealed rules: peeking at the settings. */
   seal: z.object({ peekUntil: iso.optional(), peeks: z.number().int().default(0) }).default({}),
   /** F35 – the key hunt. */

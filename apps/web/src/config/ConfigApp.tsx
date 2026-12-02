@@ -330,6 +330,7 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
         {role && <span class="badge accent">{role}</span>}
         {running && <span class="badge warn">lock running</span>}
         {backend.demo && <span class="badge">{builder ? 'scenario builder' : 'demo'}</span>}
+        <SettingsFileBar config={config} edit={edit} />
       </header>
       {running && <p class="small muted" style={{ margin: 0 }}>Changes apply immediately; the wearer sees a summary of what changed.</p>}
       {builder && (
@@ -425,15 +426,6 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
               Show the zones too (tap one to resize or delete it; other settings on the 🗺️ Zones tab)
             </label>
           )}
-          <p class="small muted" style={{ margin: 0 }}>
-            {tab === 'mission' && placePick
-              ? 'Tap the map to add a dare place; tap a place (or its ●) to select it. '
-              : accepted
-                ? `Tap the map to add a ${isHunt ? 'checkpoint' : 'zone'}; tap a ${isHunt ? 'checkpoint' : 'zone'} (or its ●) to select it. `
-                : ''}
-            Drag ● to move; the selected one gets a ◇ on its edge – drag it to change the size – and a 🗑 just below it to delete it.{' '}
-            {placePick ? 'Arrival radius 20 – 300 m.' : `Radius ${MIN_RADIUS_M} m – ${MAX_RADIUS_M / 1000} km.`}
-          </p>
         </>
       )}
 
@@ -487,7 +479,6 @@ export function ConfigApp({ backend, bridge, reachCheck }: { backend: Backend; b
       )}
       {embedded && !backend.demo && saveMsg && <p class="small">{saveMsg}</p>}
       {embedded && !backend.demo && issues.length > 0 && <IssueSummary count={issueCount} onGo={setTab} />}
-      <SettingsFileBar config={config} edit={edit} />
       <footer class="small muted">
         <a href={docLink('guide/configuration.html')} target="_blank" rel="noopener">How to configure Lockation</a> ·{' '}
         <a href={docLink('guide/disclaimer.html')} target="_blank" rel="noopener">Disclaimer</a> · Beta – use at your own risk

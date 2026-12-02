@@ -49,6 +49,11 @@ location **outside** all required zones whose window is active applies *when out
 - **Time to arrive** (optional, globally or per zone): the check only starts N minutes after the window starts.
 - **Reminder** (optional, globally or per zone): a push N minutes before a window starts – not when the wearer is already
   inside.
+- **Inside long enough** (optional, globally or per zone): *inside for* N minutes in a row during a window (default 30;
+  0 = on arrival) → *when inside that long* – e.g. **unfreeze** or remove time: "freeze the lock, it unfreezes after an hour
+  at the gym". Counted from arriving (or the window start, if already there); leaving starts it again. Once per window
+  and zone; a zone can set its own time and add extra consequences. It is checked every minute, so no new location is
+  needed.
 - Set *When the signal is missing* (📡 Tracking) – otherwise switching off the phone costs nothing; the settings check
   points this out.
 
@@ -72,6 +77,9 @@ With background tracking, a stay in a forbidden zone follows a **timeline** (def
   *every n-th time* (e.g. pillory at the 3rd, 6th … penalty) or *only the n-th time* (e.g. freeze at the 4th).
 - **Time windows**: a zone can be forbidden only at certain times (e.g. *Bar* 20:00–02:00). If you are already inside when the
   window starts, the timeline starts at the window start.
+- **Frozen only while there:** add ❄️ *Freeze* to the penalty and tick **Until leaving the zone**. The lock is frozen at the
+  first penalty and unfrozen right when the wearer leaves – or when the forbidden time ends while they are still there.
+  Outside the forbidden time the zone is a normal place – nothing is frozen.
 - **Forbidden zones always need background tracking** – only it notices entering a zone. Marking a zone as forbidden
   switches tracking on.
 

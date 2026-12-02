@@ -38,7 +38,7 @@ import {
   syncSlots,
   type VisitState,
 } from './state.js';
-import { activeWindowStart, adjustForQuietHours, dayKey, formatLocalTime, isInQuietHours, MINUTE, nextWindowStart } from './time.js';
+import { activeWindowStart, adjustForQuietHours, dayKey, formatLocalTime, isInQuietHours, MINUTE, nextWindowStart, windowInstances } from './time.js';
 
 export interface Fix {
   lat: number;
@@ -337,6 +337,7 @@ export function evaluateCheckin(
 
   if (!plan.events.length) plan.event(record.zones.length ? `Checked in at ${record.zones.join(', ')}.` : 'Checked in (no zone).');
   storeLastAccepted(config, state, fix, now);
+  releaseFreezeHold(config, state, now, plan);
   trackFreeze(state, plan.list, now);
   finalizeRecord(record, plan.list);
   return { state, consequences: plan.list, events: plan.events, notices: plan.finish(), record };
@@ -407,6 +408,7 @@ export function evaluateTracked(config: LockationConfig, prevState: LockationSta
     for (const id of is) if (!was.has(id)) plan.event(`Entered "${names.get(id)?.name ?? id}".`);
     for (const id of was) if (!is.has(id)) plan.event(`Left "${names.get(id)?.name ?? id}".`);
   }
+  releaseFreezeHold(config, state, now, plan);
   if (!plan.events.length) plan.event(record.zones.length ? `Background update: in ${record.zones.join(', ')}.` : 'Background update.');
 
   trackFreeze(state, plan.list, now);
@@ -450,6 +452,7 @@ function runRules(config: LockationConfig, state: LockationState, fix: Fix | und
   evalHunt(config, state, fix, rctx, plan, o.source === 'manual' ? o.purpose : 'general', o.forcedCheckpoint);
   evalRequired(config, state, inside, rctx, plan, o.source);
   if (fix || o.forced) evalStayWindows(config, state, inside, rctx, plan);
+  evalStayInside(config, state, ctx.now, plan);
   evalForbidden(config, state, inside, left, zones, rctx, plan, o.source, ctx.now);
   evalReward(config, state, inside, left, zones, rctx, plan, o.source);
   evalMission(config, state, inside, fix, rctx, plan);
@@ -679,6 +682,34 @@ function evalStayWindows(config: LockationConfig, state: LockationState, inside:
   state.required.windowLastTriggered = ctx.now.toISOString();
   plan.add('required.onOutsideDuringWindow', [...r.onOutsideDuringWindow, ...active.flatMap((z) => z.required.onOutsideDuringWindow)], 1, ':window', { kind: 'leave', zoneIds: active.map((z) => z.id) });
   plan.event(`Outside ${active.map((z) => `"${z.name}"`).join(' / ')} during a "must stay inside" window!`);
+}
+
+/** When a zone's "inside N minutes during the window" consequence is due (undefined = not now / already given). */
+function stayInsideDue(config: LockationConfig, state: LockationState, z: Zone, now: Date): { at: number; start: Date; minutes: number; consequences: Consequence[] } | undefined {
+  const r = config.rules.required;
+  if (!r.enabled) return undefined;
+  const windows = stayWindowsOf(config, z);
+  const consequences = [...r.onInsideDuringWindow, ...z.required.onInsideDuringWindow];
+  const p = state.presence[z.id];
+  if (!windows.length || !consequences.length || !p) return undefined;
+  const start = activeWindowStart(windows, now, config.timezone);
+  if (!start || state.required.windowInside[z.id] === start.toISOString()) return undefined;
+  const minutes = z.required.insideMinutes ?? r.insideMinutes;
+  // counted from arriving (or the window start, if already inside); leaving resets it
+  return { at: Math.max(Date.parse(p.since), start.getTime()) + minutes * MINUTE, start, minutes, consequences };
+}
+
+/** 📡 Stayed inside N minutes during a stay window → its consequence (e.g. unfreeze), once per window and zone. */
+function evalStayInside(config: LockationConfig, state: LockationState, now: Date, plan: Planner) {
+  for (const z of zonesWithRole(config, 'required')) {
+    const due = stayInsideDue(config, state, z, now);
+    if (!due || now.getTime() < due.at) continue;
+    state.required.windowInside[z.id] = due.start.toISOString();
+    plan.addStable('required.onInsideDuringWindow', due.consequences, `inside:${z.id}:${due.start.toISOString()}`);
+    const what = due.minutes ? `${due.minutes} min inside "${z.name}"` : `Arrived in "${z.name}"`;
+    plan.event(`${what} during its stay-inside window.`);
+    plan.notify({ audience: 'keyholder', kind: 'requiredDone', title: 'Lockation: stayed inside', message: `${what} during its stay-inside window.`, key: `required:inside:${z.id}:${due.start.toISOString()}` });
+  }
 }
 
 // ---------- F3 forbidden (escalation timeline) ----------
@@ -1154,17 +1185,55 @@ export function travelBlocks(config: LockationConfig, state: LockationState): st
   });
 }
 
-/** Track timed freezes so the tick can unfreeze them. */
+/** Track timed freezes and "until leaving" freezes so the tick / the next location can unfreeze them. */
 function trackFreeze(state: LockationState, list: PlannedConsequence[], now: Date) {
   for (const p of list) {
     const c = p.consequence;
-    if (c.type === 'freeze' && c.durationMinutes) {
-      const until = now.getTime() + c.durationMinutes * MINUTE;
-      if (!state.freezeUntil || Date.parse(state.freezeUntil) < until) state.freezeUntil = new Date(until).toISOString();
+    if (c.type === 'freeze') {
+      if (c.durationMinutes) {
+        const until = now.getTime() + c.durationMinutes * MINUTE;
+        if (!state.freezeUntil || Date.parse(state.freezeUntil) < until) state.freezeUntil = new Date(until).toISOString();
+      }
+      // "until leaving" needs the zone that caused it (a zone entered / a forbidden zone); elsewhere it is a plain freeze
+      if (c.until === 'leave' && p.context?.kind === 'enter' && p.context.zoneIds.length) {
+        const forbidden = p.source.startsWith('forbidden.');
+        const keep = state.freezeHold && state.freezeHold.forbidden === forbidden ? state.freezeHold : undefined;
+        state.freezeHold = { zoneIds: [...new Set([...(keep?.zoneIds ?? []), ...p.context.zoneIds])], forbidden, since: keep?.since ?? now.toISOString() };
+      }
     } else if (c.type === 'unfreeze') {
       state.freezeUntil = undefined;
+      state.freezeHold = undefined;
     }
   }
+}
+
+/** Is the zone forbidden right now (role, rule on, inside its forbidden times)? */
+function forbiddenNow(config: LockationConfig, z: Zone, now: Date): boolean {
+  return config.rules.forbidden.enabled && z.roles.includes('forbidden') && forbiddenWindowStart(config, z, now) !== undefined;
+}
+
+/** End of the current forbidden time of a zone (undefined = always forbidden / not forbidden now). */
+function forbiddenEnds(config: LockationConfig, z: Zone, now: Date): number | undefined {
+  if (!z.forbidden.windows.length) return undefined;
+  const t = now.getTime();
+  return windowInstances(z.forbidden.windows, t - 2 * 1440 * MINUTE, t + 2 * 1440 * MINUTE, config.timezone).find(([s, e]) => s <= t && t < e)?.[1];
+}
+
+/** "Freeze until leaving": unfreeze once the wearer is out of the zone(s) – or, for a forbidden zone, its forbidden time ended. */
+function releaseFreezeHold(config: LockationConfig, state: LockationState, now: Date, plan: Planner) {
+  const h = state.freezeHold;
+  if (!h) return;
+  const still = h.zoneIds.some((id) => {
+    const z = config.zones.find((x) => x.id === id);
+    return !!z && !!state.presence[id] && (!h.forbidden || forbiddenNow(config, z, now));
+  });
+  if (still) return;
+  plan.addStable('freeze.released', [{ type: 'unfreeze' }], `unfreeze-hold:${h.since}`);
+  const names = h.zoneIds.map((id) => `"${config.zones.find((z) => z.id === id)?.name ?? id}"`).join(' / ');
+  const ended = h.zoneIds.some((id) => state.presence[id]);
+  plan.event(ended ? `The forbidden time of ${names} ended – unfrozen.` : `Left ${names} – unfrozen.`);
+  state.freezeHold = undefined;
+  state.freezeUntil = undefined;
 }
 
 // ---------- heartbeat helpers ----------
@@ -1232,6 +1301,9 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
     }
   }
 
+  // 📡 Stay windows: inside long enough → its consequence (also when no new location comes in)
+  evalStayInside(config, state, now, plan);
+
   // F14 heartbeat (with quiet hours and warning)
   const tr = config.tracking;
   if (tr.enabled) {
@@ -1274,11 +1346,15 @@ export function evaluateTick(config: LockationConfig, prevState: LockationState,
   // F3 forbidden escalation while inside
   tickForbidden(config, state, now, plan);
 
-  // Timed freeze
+  // "Freeze until leaving": the forbidden time may end while the wearer is still there
+  releaseFreezeHold(config, state, now, plan);
+
+  // Timed freeze (also the "at the latest" of a freeze until leaving)
   if (state.freezeUntil && now.getTime() >= Date.parse(state.freezeUntil)) {
     plan.addStable('freeze.expired', [{ type: 'unfreeze' }], `unfreeze:${state.freezeUntil}`);
     plan.event('Timed freeze ended.');
     state.freezeUntil = undefined;
+    state.freezeHold = undefined;
   }
 
   // F6 hunt: scheduled start, then timeout (paused time extends the limit)
@@ -1365,6 +1441,7 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
       const start = nextWindowStart(stayWindowsOf(config, z), now, config.timezone);
       if (start && state.required.windowReminders[z.id] !== start.toISOString()) push(start.getTime() - remind * MINUTE);
     }
+    for (const z of zonesWithRole(config, 'required')) push(stayInsideDue(config, state, z, now)?.at);
   }
   const tr = config.tracking;
   if (tr.enabled && state.tracking.nextHeartbeat) {
@@ -1390,6 +1467,12 @@ export function nextDueAt(config: LockationConfig, state: LockationState, now: D
     }
   }
   if (state.freezeUntil) push(Date.parse(state.freezeUntil));
+  if (state.freezeHold?.forbidden) {
+    for (const id of state.freezeHold.zoneIds) {
+      const z = config.zones.find((x) => x.id === id);
+      if (z) push(forbiddenEnds(config, z, now));
+    }
+  }
   const h = config.rules.hunt;
   if (h.enabled && state.hunt.status === 'active') push(huntDeadlineOf(config, state)?.getTime());
   if (h.enabled && state.hunt.status === 'not_started' && h.start === 'scheduled') push(huntScheduledStart(config, state)?.getTime());
