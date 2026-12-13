@@ -651,14 +651,16 @@ describe('hunt control, test notification, setup confirmation, settings file (de
     expect((await b.session()).tracking?.status).toBe('connected');
   });
 
-  it('settings file: export/import round trip, invalid files rejected', async () => {
+  it('settings file: export/import round trip, invalid values load and are reported', async () => {
     const { importConfigText } = await import('../src/config/ConfigApp.js');
     const cfg = demoConfig();
     const ok = importConfigText(JSON.stringify(cfg));
     expect(ok.ok && ok.config.zones.map((z) => z.name)).toEqual(cfg.zones.map((z) => z.name));
     expect(importConfigText('not json')).toMatchObject({ ok: false, error: expect.stringContaining('not JSON') });
+    expect(importConfigText('[1, 2]')).toMatchObject({ ok: false });
     const bad = importConfigText(JSON.stringify({ ...cfg, zones: [{ ...cfg.zones[0], radiusM: 1 }] }));
-    expect(bad).toMatchObject({ ok: false, error: expect.stringMatching(/Radius/) });
+    expect(bad).toMatchObject({ ok: true, warning: expect.stringMatching(/settings? needs? fixing/) });
+    expect(bad.ok && bad.config.zones[0]!.radiusM).toBe(1);
   });
 });
 

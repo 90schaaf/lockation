@@ -1,4 +1,4 @@
-import { parseConfig, type LockationConfig } from '@lockation/core';
+import { parseConfigLenient, type LockationConfig } from '@lockation/core';
 import { useState } from 'preact/hooks';
 import { downloadSettingsFile, SETTINGS_FILE_NAME } from '../../lib/settings-file.js';
 import { issueLabel } from '../issues.js';
@@ -45,7 +45,11 @@ export function SettingsFile({ config, onImport }: { config: LockationConfig; on
     const res = importConfigText(await file.text());
     if (res.ok) {
       onImport(res.config);
-      setMsg({ ok: true, text: `Imported "${file.name}" – check the tabs and save.` });
+      setMsg(
+        res.warning
+          ? { ok: false, text: `Imported "${file.name}" – ${res.warning}. Fix and save.` }
+          : { ok: true, text: `Imported "${file.name}" – check the tabs and save.` },
+      );
     } else setMsg({ ok: false, text: res.error });
   };
   // Two icons in the page header; the text is in the tooltip (and read out by screen readers).
@@ -68,18 +72,26 @@ export function SettingsFile({ config, onImport }: { config: LockationConfig; on
   );
 }
 
-/** Parse an exported settings file (v1 files are migrated). */
-export function importConfigText(text: string): { ok: true; config: LockationConfig } | { ok: false; error: string } {
+/**
+ * Parse an exported settings file (v1 files are migrated). Invalid values do not block the import: they are loaded as
+ * they are (missing ones get their defaults) and shown as problems on the fields – `warning` says how many.
+ */
+export function importConfigText(text: string): { ok: true; config: LockationConfig; warning?: string } | { ok: false; error: string } {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
     return { ok: false, error: 'This is not a valid settings file (not JSON).' };
   }
-  const res = parseConfig(raw);
+  const res = parseConfigLenient(raw);
   if (!res.ok) {
     const first = res.issues.slice(0, 3).map((i) => `${issueLabel(i.path, undefined) || i.path}: ${i.message}`).join('; ');
-    return { ok: false, error: `The file contains invalid settings (${res.issues.length} problem${res.issues.length === 1 ? '' : 's'}): ${first}` };
+    return { ok: false, error: `This is not a valid settings file (${first}).` };
   }
-  return { ok: true, config: res.config };
+  const n = res.issues.length;
+  const parts = [
+    n ? `${n} setting${n === 1 ? ' needs' : 's need'} fixing (marked in the tabs)` : '',
+    res.dropped.length ? `${res.dropped.length} unreadable value${res.dropped.length === 1 ? ' was' : 's were'} reset to the default (${res.dropped.slice(0, 3).map((p) => issueLabel(p, undefined) || p).join(', ')})` : '',
+  ].filter(Boolean);
+  return { ok: true, config: res.config, ...(parts.length ? { warning: parts.join('; ') } : {}) };
 }
