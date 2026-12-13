@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-13 (settings file import)
+
+- Importing a settings file no longer fails on invalid values: the file loads (missing values get their defaults), the
+  problems are marked on the fields and tabs like any other input, and saving waits until they are fixed. Values of the
+  wrong kind (e.g. text where a list belongs) fall back to the default and are named in the import message.
+
 ## 2026-12-01 (map and geo-dare places)
 
 - Distances: one box without a unit switch – m below 1000 m, km from 1000 m, also while typing (`800 m` / `2 km` can be

@@ -898,6 +898,87 @@ export function parseConfig(input: unknown): ParseConfigResult {
   };
 }
 
+export type LenientConfigResult =
+  | { ok: true; config: LockationConfig; issues: ConfigIssue[]; dropped: string[] }
+  | { ok: false; issues: ConfigIssue[] };
+
+/**
+ * Load a config even when some values are invalid (e.g. an imported settings file), so they can be fixed in the editor:
+ * missing values get their defaults, given values are kept as they are – `issues` are the problems that remain (the
+ * editor shows them on the fields), `dropped` the paths whose value had the wrong shape and fell back to the default.
+ */
+export function parseConfigLenient(input: unknown): LenientConfigResult {
+  const strict = parseConfig(input);
+  if (strict.ok) return { ...strict, issues: [], dropped: [] };
+  const migrated = migrateConfig(input ?? {});
+  if (!isObj(migrated)) return strict;
+  const dropped: string[] = [];
+  const filled = fillDefaults(LockationConfigSchema, migrated, [], dropped);
+  const res = LockationConfigSchema.safeParse(filled);
+  if (res.success) return { ok: true, config: res.data, issues: [], dropped };
+  const issues = res.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
+  return { ok: true, config: filled as LockationConfig, issues, dropped };
+}
+
+/** Walk a value along its schema: fill in defaults, keep given values (even invalid ones) when they have the right shape. */
+function fillDefaults(schema: z.ZodTypeAny, value: unknown, path: (string | number)[], dropped: string[]): unknown {
+  const whole = schema.safeParse(value);
+  if (whole.success) return whole.data;
+  const def = schema._def as { typeName?: string } & Record<string, any>;
+  /** the default – or, without one, an empty object / list with its own defaults */
+  const fallback = (empty?: unknown): unknown => {
+    const d = schema.safeParse(undefined);
+    if (value !== undefined) dropped.push(path.join('.'));
+    if (d.success) return d.data;
+    return empty === undefined ? value : fillDefaults(schema, empty, path, []);
+  };
+  switch (def.typeName) {
+    case z.ZodFirstPartyTypeKind.ZodDefault:
+      return value === undefined ? def.defaultValue() : fillDefaults(def.innerType, value, path, dropped);
+    case z.ZodFirstPartyTypeKind.ZodOptional:
+    case z.ZodFirstPartyTypeKind.ZodNullable:
+      return value === undefined || value === null ? value : fillDefaults(def.innerType, value, path, dropped);
+    case z.ZodFirstPartyTypeKind.ZodEffects:
+      // refinements are checked afterwards; preprocess runs first
+      return fillDefaults(def.schema, def.effect?.type === 'preprocess' ? def.effect.transform(value, { addIssue: () => undefined, path }) : value, path, dropped);
+    case z.ZodFirstPartyTypeKind.ZodLazy:
+      return fillDefaults(def.getter(), value, path, dropped);
+    case z.ZodFirstPartyTypeKind.ZodObject: {
+      if (!isObj(value)) return fallback({});
+      const shape = (schema as z.AnyZodObject).shape as Record<string, z.ZodTypeAny>;
+      const out: Record<string, unknown> = {};
+      for (const [k, s] of Object.entries(shape)) {
+        const v = fillDefaults(s, value[k], [...path, k], dropped);
+        if (v !== undefined) out[k] = v;
+      }
+      if (def.unknownKeys === 'passthrough') for (const k of Object.keys(value)) if (!(k in shape)) out[k] = value[k];
+      return out;
+    }
+    case z.ZodFirstPartyTypeKind.ZodArray:
+      if (!Array.isArray(value)) return fallback([]);
+      return value.map((v, i) => fillDefaults(def.type, v, [...path, i], dropped));
+    case z.ZodFirstPartyTypeKind.ZodRecord:
+      if (!isObj(value)) return fallback({});
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillDefaults(def.valueType, v, [...path, k], dropped)]));
+    case z.ZodFirstPartyTypeKind.ZodDiscriminatedUnion: {
+      const option = isObj(value) ? (schema as z.ZodDiscriminatedUnion<string, any>).optionsMap.get(value[def.discriminator] as any) : undefined;
+      return option ? fillDefaults(option, value, path, dropped) : fallback();
+    }
+    case z.ZodFirstPartyTypeKind.ZodNumber:
+      return typeof value === 'number' ? value : fallback();
+    case z.ZodFirstPartyTypeKind.ZodString:
+      return typeof value === 'string' ? value : fallback();
+    case z.ZodFirstPartyTypeKind.ZodBoolean:
+      return typeof value === 'boolean' ? value : fallback();
+    case z.ZodFirstPartyTypeKind.ZodEnum:
+    case z.ZodFirstPartyTypeKind.ZodLiteral:
+      return typeof value === 'string' || typeof value === 'number' ? value : fallback();
+    default:
+      // unions, maps, … – keep the value; the validation reports it
+      return value;
+  }
+}
+
 /** F28 – a settings file as the configuration of a scenario: its own scenario settings and disclaimer are dropped. */
 export function importableConfig(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object') return raw;
